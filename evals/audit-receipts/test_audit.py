@@ -534,6 +534,14 @@ class LedgerTests(unittest.TestCase):
         self.assertNotIn("NOT SWEPT", out)
         self.assertNotIn("NO RETURN", out)
 
+    def test_findings_from_parallel_sweep_agents_need_no_sweep_of_their_own(self):
+        self.repo.append("notes/SWEEP-2.txt", "FIND P2-1 src/orders.py:10 low readability: the refund message doesn't name the amount\nCITE P2-1 src/orders.py:10: return order.total - amount\nLIKE P2-1 S1-3\n")
+        self.repo.append("verify/SWEEP.txt", "VERDICT P2-1 Confirmed: the message at line 9 names neither the order nor the amount\n")
+        edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-2, S1-3, P2-1;")
+        code, out = self.repo.check()
+        self.assertNotIn("NOT SWEPT    P2-1", out)
+        self.assertEqual(code, 0, out)
+
     def test_quick_mode_needs_no_sweep(self):
         edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
         edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")

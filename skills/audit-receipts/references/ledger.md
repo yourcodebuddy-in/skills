@@ -12,7 +12,7 @@ The ledger is every line the agents and you write. `scripts/audit.py check` read
 | `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
 | `notes/<S3>-a.txt`, `-b`, `-c` | the three readers of a hotspot slice, in Deep mode | the same |
 | `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
-| `notes/SWEEP.txt`, `verify/SWEEP.txt` | the sweep agent, and its verifier | `SWEPT` for each verified finding, `FIND`, `CITE`, `FIX`, and `LIKE <P-n> <id>` for the finding each repeats; then verdicts |
+| `notes/SWEEP-<n>.txt`, `verify/SWEEP.txt` | each sweep agent, and their verifier | `SWEPT` for each verified finding, `FIND`, `CITE`, `FIX`, and `LIKE <P1-n> <id>` for the finding each repeats; then verdicts |
 | `inputs/<group>.txt` | you | what one verifier checks, for each group `verify-plan` prints: the `FIND`, `CITE`, `FIX` and `BARPOINT` lines, copied, and the spot files' `FILE` lines |
 | `verify/<group>.txt`, `verify/recheck-<n>.txt` | each verifier | `VERDICT`, `PROOF`, `SEVERITY`, `REFUTE`, `BARPOINT`, `SPOT`. A recheck's verdict replaces the earlier one, with its `SEVERITY`, `PROOF`, `REFUTE` and `BARPOINT` lines, so a recheck that leaves a finding at the bar writes its own `BARPOINT`. The highest recheck number wins |
 
@@ -40,11 +40,11 @@ DUP S5-02 of S2-03
 SCORE orders 7/10: S2-03 (-2, every first order), S2-05 and S2-06 (-1 together)
 DECISION D-1 docs/adr/0002-floats.md:9: money is stored as floats; evidence: S2-07 and S4-01 are rounding errors this causes
 ROUTE S2-03: existing issue #41 plans this fix
-SWEPT S2-09 S2-11: grep -rn "def .*order_id" src/routes, read each for an owner check -> P-2
+SWEPT S2-09 S2-11: grep -rn "def .*order_id" src/routes, read each for an owner check -> P1-2
 SWEPT S2-03: grep -rn "\.total +" src -> only orders.py:3
-LIKE P-2 S2-09
-LESSON L-1: handlers skip the ownership check their siblings make; findings S2-09 P-2; existing rule none; guard pattern: one load_order_for(user) helper, recorded in an ADR
-NOLESSON P-4: the vendored parser it repeats in is replaced in the planned upgrade (ROADMAP.md:12)
+LIKE P1-2 S2-09
+LESSON L-1: handlers skip the ownership check their siblings make; findings S2-09 P1-2; existing rule none; guard pattern: one load_order_for(user) helper, recorded in an ADR
+NOLESSON P1-4: the vendored parser it repeats in is replaced in the planned upgrade (ROADMAP.md:12)
 PRIOR S3-02: fixed: src/orders.py:42 now reads total = (order.total or 0) + fee
 SUMMARY Sound core with two cross-team leaks in the order routes.
 ```
@@ -53,7 +53,7 @@ SUMMARY Sound core with two cross-team leaks in the order routes.
 - `FILE <path>:` may say which lines were read, as `FILE <path> (lines 1-80):`. A note on a file outside the scope, such as one a flow followed a call into, is kept but counts for nothing.
 - `SPOT` is `accurate`, `partly accurate` (the note is right about what the file does, with small slips) or `wrong`.
 - `MODE` is `quick`, `standard` or `deep`. A follow-up uses the mode of its depth.
-- Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the three readers of a hotspot slice), `SYS-` for the system reviewer, `P-` for the sweep, and `T-` for your own findings from tools.
+- Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the three readers of a hotspot slice), `SYS-` for the system reviewer, `P1-`, `P2-` for the sweep agents, and `T-` for your own findings from tools.
 - Severities are `bar`, `high`, `medium`, `low` and `nit`, defined in [severity.md](severity.md). Every finding whose final severity is `bar` has a `BARPOINT` line naming one of the `BAR` lines, or a point of the default bar.
 - Verdicts are `Confirmed`, `Likely`, `Overstated` (with a `SEVERITY` line, lower than the finding's), `Refuted` (with a `REFUTE` line quoting the code that disproves it) and `Unverified`.
 - A severity changes only through a verifier. A verifier lowers one with Overstated. If a verifier says a finding meets a bar point it was rated below, a reviewer of that slice re-rates the `FIND` line in its notes file, and a verifier checks it again, with proof. You never change a verdict or a severity yourself.

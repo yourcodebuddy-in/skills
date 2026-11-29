@@ -1428,7 +1428,7 @@ def unswept(ledger):
     swept = {primary(ledger, f) for f in ledger["swept"] if f in ledger["finds"]}
     problems = []
     for fid in sorted(ledger["finds"], key=lambda f: (slice_order(f.split("-")[0]), int(f.split("-")[1]))):
-        if fid.startswith("P-") or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
+        if re.match(r"P\d*-", fid) or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
             continue
         problems.append(f"NOT SWEPT    {fid}: search the repo for more of its cause and add SWEPT {fid}: <what you searched> -> <what it found>")
     for fid, (text, where) in sorted(ledger["swept"].items()):
