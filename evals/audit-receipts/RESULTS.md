@@ -4,7 +4,7 @@
 
 Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its eight release rules were written before any build or run, in [PLAN-0.1.3.md](PLAN-0.1.3.md). 0.1.3 is 0.1.1 plus what measured better in 0.1.2: severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up reading only what changed, vendored files left out by default, count-only returns, batched verification of `low` findings and nits, and a shorter report top. 0.1.2's required checks per kind of code are left out, and its system reviewer runs in Deep mode only.
 
-**By the letter of its rules it fails two of eight. Reading each failure by hand, both come from the answer key or the measure, not from what the audits did.** Whether that's enough to release it is the maintainer's decision, recorded below.
+**By the letter of its rules it fails two of eight. Reading each failure by hand, both come from the answer key or the measure, not from what the audits did.** The maintainer decided to release it, as recorded below the rules table.
 
 ### The release test: a new unseen fixture
 
@@ -34,6 +34,8 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 | 6. A lesson for the repeated mistake in both runs, 80% of lessons sound | Passes: 2 of 2, 12 of 14 |
 | 7. Follow-up calls 90% of earlier plants right, finds the new ones, at 60% of the cost | Fails by the letter: 15 of 18, 3 of 3 new, $4.50 against a $4.48 limit |
 | 8. Cost within 10% and time within 50% of 0.1.1's | Passes: $7.46 against $7.64, 19.1 min against 17 |
+
+**Released on 2026-11-29, by the maintainer's decision**, since both failures were traced to the answer key and the measure. Follow-up's 31-minute run and the fixture's overlapping bar points are to be fixed in a later version.
 
 - **Rule 5.** The plant is a letter grade truncated where the README promises rounding. The fixture's bar has a "misleading docs" point, and also a "wrong grades" point that covers a letter on a student's grade page that differs from the grading rules, which this is. Every run of every configuration, the plain audit included, named "wrong grades"; the answer key accepts only "misleading docs". What the rule exists for, a broken docs promise rated at the bar rather than `low`, held in every run. The fixture's builder warned that a docs point overlaps other points.
 - **Rule 7.** Two of the three misses are plants the earlier audit never found, so the follow-up had nothing to recheck (it reads only what changed, by design). The third it called "partly fixed": the original route was fixed, and the second commit adds a new route with the same leak, which the answer key lists as a new plant and its note describes. Of the earlier plants the first audit found, it called 15 of 16 by the key, and all 16 by that reading. Its cost was 2 cents over the limit, but it took 31 minutes, longer than a full audit, which is a real cost the rules don't measure.

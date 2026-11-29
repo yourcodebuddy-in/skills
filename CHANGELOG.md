@@ -2,6 +2,19 @@
 
 Each skill has its own version, set in its `SKILL.md`.
 
+## audit-receipts 0.1.3
+
+- Severity is rated against each point of the project's own bar. The lead copies the bar into numbered `BAR` lines, a finding at the bar names its point, and the severity guide has an example of a docs promise at the bar and one below it. A gap that matters only for planned, unbuilt work is `low` at most.
+- After verification, the repo is swept for more of each verified finding's cause, and each group of findings that share one mistake gets a proposed lesson or a reason for none, which the check enforces. Nits don't count toward a lesson.
+- Follow-up audits only the files changed since an earlier audit, and rechecks each earlier finding and lesson where it was.
+- Scope leaves out vendored, generated and installed files by default, and lists each with its reason.
+- Agents return a count and write their own files, verifiers read their findings from a file, `low` findings and nits share one verifier, and a stopped run resumes from what the check lists as missing.
+- The report's top holds only findings at `bar`, `high` and `medium`, then lessons, then `low` findings grouped.
+- Every host is described by capabilities with fallbacks, and the lead waits for its subagents in the same turn.
+- In Deep mode, a system reviewer checks layering, cycles, package boundaries and contracts across parts.
+
+On a new unseen fixture it fails two of its eight release rules by the letter, and both failures were traced to the answer key and the measure. The maintainer released it on that reading. Follow-up took 31 minutes, longer than a full audit, which a later version is to fix. See [the results](evals/audit-receipts/RESULTS.md).
+
 ## audit-receipts 0.1.1
 
 - The default bar's points on money and docs are tied to actual harm. A wrong figure that's only displayed, while the right one is charged or stored, is `high` at most. A default or limit that differs from the docs is `medium`, or `high` if users will rely on it.

@@ -7,7 +7,7 @@ Agent skills built to work on any project and measured before release. Each one 
 | Skill | What it does | Details |
 | --- | --- | --- |
 | [review-receipts](skills/review-receipts/SKILL.md) | Reviews code and checks each finding against the code before reporting it, with a severity based on what would actually go wrong | [Docs and results](docs/skills/review-receipts.md) |
-| [audit-receipts](skills/audit-receipts/SKILL.md) | Audits a whole codebase, reading every file, checks each finding against the code, and scores each area with the reasons behind every point lost | [Docs and results](docs/skills/audit-receipts.md) |
+| [audit-receipts](skills/audit-receipts/SKILL.md) | Audits a whole codebase, reading every file, checks each finding against the code, scores each area with the reasons behind every point lost, and proposes guards against repeated mistakes | [Docs and results](docs/skills/audit-receipts.md) |
 
 ### How review-receipts was tested
 
@@ -28,17 +28,17 @@ Of the 8 published tools we scored with the same judge, the top one scored 61.9,
 
 ### How audit-receipts was tested
 
-Each version is tested on a project with 12 proven planted problems, built by an agent that never saw the skill's development runs, with Claude Sonnet auditing and Claude Opus judging. Version 0.1.1 was tested on a 3,945-line Node service, with two runs each:
+Each version is tested on a project with proven planted problems, built by an agent that never saw the skill's development runs, with Claude Sonnet auditing and Claude Opus judging. Version 0.1.3 was tested on a 3,397-line TypeScript monorepo with 18 planted problems and its own release bar, with two runs each:
 
-| | With no skill | 0.1.0 | 0.1.1 |
+| | With no skill | 0.1.1 | 0.1.3 |
 | --- | --- | --- | --- |
-| Planted problems found | 20 of 24 | 22 of 24 | 21 of 24 |
-| Other real problems found | 13 | 68 | 62 |
-| False alarms or invented code | 1 | 0 | 0 |
-| Files opened | 95% | 100% | 100% |
-| Time and cost per audit | 1.5 min, $0.47 | 9.9 min, $6.06 | 10.6 min, $5.92 |
+| Planted problems found | 27 of 36 | 34 of 36 | 33 of 36 |
+| Other real problems found | 19 | 88 | 76 |
+| False alarms or invented claims | 0 | 2 | 0 |
+| Lesson for the repeated mistake | 0 of 2 | 0 of 2 | 2 of 2 |
+| Time and cost per audit | 3.5 min, $0.61 | 17 min, $7.64 | 19.1 min, $7.46 |
 
-All three found all 6 problems at the release bar, so the skill's gain is in the rest, at more than 10 times the cost. 0.1.1 passed the rules set before the run to replace 0.1.0, but isn't shown to be better. The projects tested were small, at 2,700 to 6,000 lines. [Full results, limits and method](evals/audit-receipts/RESULTS.md).
+All three found all 8 problems at the release bar, so the skill's gain is in the rest, at more than 10 times the cost. 0.1.3 rates severity against the project's own bar, proposes lessons for repeated mistakes, leaves vendored and generated files out by default, runs on any host by the capabilities it needs, with fallbacks, and adds a system reviewer in Deep mode and Follow-up, which rechecks an earlier audit. Follow-up is slow for now: its one measured run took 31 minutes, longer than a full audit. It failed two of its eight release rules by the letter, both traced to the answer key and the measure, and was released by the maintainer's decision. The projects tested were small, at 2,700 to 6,000 lines. [Full results, limits and method](evals/audit-receipts/RESULTS.md).
 
 ## Install
 
