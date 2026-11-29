@@ -1,0 +1,14 @@
+(version 1)
+; The eval sandbox profile for Codex CLI: writes are denied everywhere except temp folders, Codex's own
+; state and caches. Codex's own sandbox is turned off inside it, since macOS can't nest one in another.
+; Run as: sandbox-exec -f sandbox-codex.sb -D HOME=<home> <command>
+(allow default)
+(deny file-write*)
+(allow file-write*
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (subpath "/dev")
+  (prefix (string-append (param "HOME") "/.codex"))
+  (subpath (string-append (param "HOME") "/Library/Caches"))
+  (subpath (string-append (param "HOME") "/.npm"))
+  (subpath (string-append (param "HOME") "/.cache")))
