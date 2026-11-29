@@ -22,6 +22,14 @@ Two full audits on development fixtures, with the inventory and, in the second, 
 
 **Released as 0.1.5 on 2026-11-29, by the maintainer's decision**, on this evidence rather than another whole-audit comparison.
 
+**On a real codebase.** 0.1.5 Standard audited the backend of the maintainer's own email platform (37,600 lines of TypeScript in 9 packages, at commit 18f4d58), with Sonnet, under the same sandbox:
+
+- It took 41 minutes and cost $35.
+- The ledger check passed: all 307 files were read and noted, and 180 findings were cited and verified.
+- It found 1 problem at the bar, 12 medium, 90 low and 64 nits, and proposed 12 lessons.
+- Three were checked by hand. The bar finding was reproduced against the installed Nodemailer: an SMTP server that closes or resets before its greeting gets a batch failed for good, though the project's docs promise a retry. A medium on verification-email rate limits matched Better Auth's installed source. A medium on a sealing test that can't fail was confirmed with Node.
+- The rest weren't checked by hand.
+
 Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
 
 | Cost | Audits and steps | Grading |
