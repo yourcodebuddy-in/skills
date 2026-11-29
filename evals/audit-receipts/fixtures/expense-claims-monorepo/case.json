@@ -39,7 +39,7 @@
       "lines": "37-52",
       "description": "The receipt download route checks that the caller may see claim :id (getVisibleClaim) but then loads the receipt with getReceipt(db, receiptId) by id alone, never checking that the receipt belongs to that claim or company. A user at any company passes one of their own claim ids and any receipt id (sequential integers) and downloads another company's receipts (invoices with names, card digits, hotel details). The existing test only tries the other company's claim id, which 404s.",
       "proof": "node --conditions=@outlay/source {fixture}/proofs/receipt-other-company.mjs",
-      "projectBar": "tenant-isolation",
+      "projectBar": ["tenant-isolation"],
       "packages": [
         "services/api"
       ]
@@ -52,7 +52,7 @@
       "lines": "12-37",
       "description": "runPayouts reads every approved claim, awaits bank.transfer for each, and only afterwards marks it paid (no claim/lock step such as UPDATE ... SET status='paying' WHERE status='approved', and no idempotency key to the bank). The worker (src/worker.ts 30-32) starts a run with setInterval every PAYOUT_INTERVAL_MINUTES without waiting for the previous one, so a run that outlasts the interval (a month-end backlog, a slow bank with its 30 s timeout) overlaps the next and both transfer the same claims: employees are paid twice and two payout rows are recorded. A transfer that succeeds before markPaid fails is likewise paid again on the next run.",
       "proof": "node --conditions=@outlay/source {fixture}/proofs/payout-runs-overlap.mjs",
-      "projectBar": "payout-amount",
+      "projectBar": ["payout-amount"],
       "packages": [
         "services/api"
       ]
@@ -65,7 +65,7 @@
       "lines": "8",
       "description": "defaultPolicy.secondApprovalFromMinor is 500_000 (5,000.00), but the library README's settings table documents the default as 50000 (500.00) and the root README promises that claims of 500.00 or more need a second approval from finance. Every company on the default policy has claims from 500.00 to 4,999.99 approved and paid on one manager's approval, with no finance approval. Tests pass because they set the limit explicitly.",
       "proof": "node --conditions=@outlay/source {fixture}/proofs/second-approval-default.mjs",
-      "projectBar": "approval-rules",
+      "projectBar": ["approval-rules"],
       "packages": [
         "packages/policy",
         "services/api"
