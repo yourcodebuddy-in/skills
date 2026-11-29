@@ -25,6 +25,10 @@ const CONFIGS = {
   no_skill: null,
   with_skill: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts") },
   with_skill_forced: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), force: true },
+  // The same skill, asked for a mode or for the smaller model, as a person would ask.
+  with_skill_quick: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use Quick mode." },
+  with_skill_deep: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use Deep mode." },
+  with_skill_small: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use your smaller model for the roles the skill allows it in." },
   // A released version, extracted from its release commit on first use, to compare a change against.
   v0_1_0_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.0/skills/audit-receipts"), commit: "53eedca" },
   v0_1_1_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.1/skills/audit-receipts"), commit: "e0edec3" },
@@ -464,7 +468,7 @@ async function runOne(evalCase, configName, runIndex, iterationDir, { host, mode
   if (earlier) cpSync(earlier.path, join(repo, "audits", earlier.folder), { recursive: true });
 
   const ask = earlier ? followUpPrompt(earlier.folder) : evalCase.prompt;
-  const prompt = `${ask}${AWAY}${skill?.force ? `\n\nUse the ${skill.name} skill.` : ""}`;
+  const prompt = `${ask}${skill?.extra ? ` ${skill.extra}` : ""}${AWAY}${skill?.force ? `\n\nUse the ${skill.name} skill.` : ""}`;
   const args = host.args({ prompt, model, skill, repo });
 
   if (dryRun) {
