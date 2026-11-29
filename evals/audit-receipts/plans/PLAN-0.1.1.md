@@ -19,7 +19,7 @@ Tests that can't fail were rated too low, and both runs on the unseen fixture mi
 
 ## Stage 2: an unseen fixture
 
-A fifth fixture, built to [FIXTURE-SPEC.md](FIXTURE-SPEC.md) by an agent that has never seen the skill's runs or the other fixtures. Its severities are rated by what a careful senior engineer would call release-blocking, high, medium or low, not with either version's `severity.md`, so the answer key favours neither. Nobody reads it until grading is done.
+A fifth fixture, built to [FIXTURE-SPEC.md](../FIXTURE-SPEC.md) by an agent that has never seen the skill's runs or the other fixtures. Its severities are rated by what a careful senior engineer would call release-blocking, high, medium or low, not with either version's `severity.md`, so the answer key favours neither. Nobody reads it until grading is done.
 
 `no_skill`, `v0_1_0_skill` and `with_skill` (0.1.1), two runs each: 6 audits and 6 gradings.
 

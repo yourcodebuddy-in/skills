@@ -4,7 +4,7 @@ Written before any build or run of 0.1.4, so the rules can't be fitted to the re
 
 ## Why
 
-0.1.3 is released ([RESULTS.md](RESULTS.md)). Reading its runs again shows three things to fix, and one that wasn't a problem:
+0.1.3 is released ([RESULTS.md](../RESULTS.md)). Reading its runs again shows three things to fix, and one that wasn't a problem:
 
 - **A weak test was missed by every audit.** `feed-release-test-weak`, a test named for a filter whose data never includes a row that only that filter excludes, was missed in all six runs of every configuration. The test passes with the filter removed.
 - **A runtime import cycle was missed in one of two 0.1.3 runs.** In Standard mode nobody looks at the whole import graph (the system reviewer runs in Deep only), so a cycle is found only if one slice's reviewer happens to read both ends.
@@ -24,7 +24,7 @@ Written before any build or run of 0.1.4, so the rules can't be fitted to the re
 
 ## Fixture
 
-A fourth TypeScript monorepo, built to [FIXTURE-SPEC.md](FIXTURE-SPEC.md) by a fresh agent that hasn't seen the skill, its runs or the other fixtures, with a second commit for Follow-up. Nobody reads its answer key until grading is done. `gradebook-monorepo` becomes a development fixture.
+A fourth TypeScript monorepo, built to [FIXTURE-SPEC.md](../FIXTURE-SPEC.md) by a fresh agent that hasn't seen the skill, its runs or the other fixtures, with a second commit for Follow-up. Nobody reads its answer key until grading is done. `gradebook-monorepo` becomes a development fixture.
 
 The spec is not changed to plant a weak filter test or a cycle. Its `tests*` and `layering` kinds already allow both, and naming them would point the builder at what 0.1.4 changed.
 

@@ -1,10 +1,10 @@
-# How to benchmark a code review skill
+# How we benchmark skills
 
-This is how `review-receipts` 1.0.0 was measured, written so a person or an AI agent can repeat it, extend it, and avoid our mistakes. The numbers are in [RESULTS.md](../evals/review-receipts/RESULTS.md), and the command reference is in [the suite's README](../evals/review-receipts/README.md). The rules apply to any skill. See "Benchmarking a different skill" for what carries over.
+How each skill in this repo is measured before release, written so a person or an AI agent can repeat it and avoid our mistakes. The rules apply to every skill. Each suite's commands are in its own README: [review-receipts](../evals/review-receipts/README.md) and [audit-receipts](../evals/audit-receipts/README.md). The numbers are in each suite's `RESULTS.md`.
 
 ## The rules
 
-Each rule exists because skipping it misled us or would have.
+Each rule exists because skipping it misled us, or would have.
 
 1. **Compare against a baseline.** Always run no skill, or the previous version, on the same cases. Without one you can't tell the skill's effect from the model's.
 2. **Use clean-room runs.** Each run gets a new temporary repo that can't see your personal instructions, other skills, MCP servers, or the web. Branch names and paths are neutral, so they can't hint at the answer.
@@ -17,8 +17,14 @@ Each rule exists because skipping it misled us or would have.
 9. **Repeat runs before believing a gap.** Identical runs on the same 15 PRs have scored as far apart as F1 44.2 and 32.1.
 10. **Have a stronger model recheck strong claims,** and run the code yourself when you can. Rechecking moved "0 false alarms" to 3, and running a C program overturned two judge verdicts.
 11. **Watch usage.** Model runs draw on your plan or budget. On Haiku runs, grading has cost about as much as the reviews.
+12. **Know your noise before comparing versions.** One version of audit-receipts varied by up to 4 of 18 planted problems between identical runs, so two runs per version couldn't show a difference of one or two. Three releases were compared that way before we noticed.
+13. **Find where the failure happens, then test that step alone.** Before changing a skill, read the recorded runs to see at which step results are lost. Test a change on that step with recorded inputs and enough repeats, with the pass bar written first. Run the whole skill only to confirm.
+14. **Let a script do what a script can.** Facts that can be counted, such as import cycles or a dependency used once, are found every time by a script and only sometimes by a model.
+15. **Test on real code too.** Made-up projects stop teaching once a skill finds nearly everything in them. Real code shows other problems, such as library code the ledger had no way to quote.
 
-## What we measure
+## Running the review-receipts suite
+
+### What we measure
 
 | Question | How | Command |
 | --- | --- | --- |
@@ -31,7 +37,7 @@ Each rule exists because skipping it misled us or would have.
 | Where do bugs get lost? | Scores the hunters' list and the merged list separately | `funnel` |
 | Would more passes help? | Recall as runs are combined | `union` |
 
-## Setup
+### Setup
 
 You need Node 24, Python 3, a C compiler with AddressSanitizer, git, the `gh` CLI signed in, and the `claude` CLI.
 
@@ -42,7 +48,7 @@ node evals/review-receipts/prepare-real-prs.mjs download             # PR text a
 node evals/review-receipts/prepare-real-prs.mjs snapshots            # dev set, about 3 GB. Add --all for all 50, about 9 GB
 ```
 
-## Measuring a change
+### Measuring a change
 
 Start small, and approve larger runs knowingly. On our plan, one Haiku pass over the 15 development PRs used about $1 of reported usage, and one Sonnet pass about $4 to $6.
 
@@ -75,7 +81,7 @@ node evals/review-receipts/run.mjs report --suite dev --iteration my-change-real
 
 If recall on the hunters' list is low, the hunt failed. If it's high and the report's recall is low, the merge or the verification lost the bugs. In one Sonnet run over the development PRs, the hunters' lists together covered 84% of known issues while the report covered 56%. On Haiku the gap was much smaller, at 78% and 76%. The funnel also writes a `kept` stage, the candidates that verification marked Confirmed, Likely, or Question, which separates what verification lost from what the rating and the report lost.
 
-## Reporting a result
+### Reporting a result
 
 Do this only when you've finished choosing changes.
 
@@ -92,9 +98,9 @@ node evals/review-receipts/run.mjs compliance --suite holdout --iteration final 
 
 Then run the fixtures and `trigger` on each model, and update `RESULTS.md` and the skill's page in `docs/skills/`.
 
-**No real-PR set is unseen any more:** the holdout has been used three times, and each of the two fresh samples once. A new claim of improvement needs a new sample. Write the plan and success rules first, as in [FRESH-TEST-PLAN.md](../evals/review-receipts/FRESH-TEST-PLAN.md), then draw it with a new seed using `prepare-fresh-prs.mjs`. Its answer key comes from what developers fixed after review, the same idea as [Martian's online benchmark](https://github.com/withmartian/code-review-benchmark). The key's judge sees the reviewed diff, so it counts only defects that were already there when the review ran. Read a few keys against their diffs before running anything.
+**No real-PR set is unseen any more:** the holdout has been used three times, and each of the two fresh samples once. A new claim of improvement needs a new sample. Write the plan and success rules first, as in [FRESH-TEST-PLAN.md](../evals/review-receipts/plans/FRESH-TEST-PLAN.md), then draw it with a new seed using `prepare-fresh-prs.mjs`. Its answer key comes from what developers fixed after review, the same idea as [Martian's online benchmark](https://github.com/withmartian/code-review-benchmark). The key's judge sees the reviewed diff, so it counts only defects that were already there when the review ran. Read a few keys against their diffs before running anything.
 
-## Extending it
+### Extending it
 
 **Add a fixture:**
 
@@ -107,19 +113,23 @@ Then run the fixtures and `trigger` on each model, and update `RESULTS.md` and t
 
 **Add a host:** the runner only drives Claude Code today. For Codex, we copied the skill into `.agents/skills/` in a test repo and ran `codex exec --json -m <model> --sandbox workspace-write --skip-git-repo-check -o <file> "<prompt>"`. Teaching `runOne` this would let every suite run on Codex.
 
-## Benchmarking a different skill
+## Running the audit-receipts suite
 
-Each skill gets its own `evals/<skill>/` folder, run data in `workspace/<skill>/`, and results in its own `RESULTS.md`.
+audit-receipts is measured on test projects with proven planted problems, each built by a fresh agent from [a written spec](../evals/audit-receipts/FIXTURE-SPEC.md) without seeing the skill. Its runner copies the clean-room approach above. [Its README](../evals/audit-receipts/README.md) has the commands.
 
-The rules above carry over, and so does the clean-room part of `evals/review-receipts/run.mjs`: building a temporary repo, installing the skill, running the agent, recording tokens and time, reading the transcript, and stopping at usage limits. What changes is what "good" means: the test cases, the judge's prompt, and the scores.
+## Benchmarking a new skill
 
-Copy that runner and change those parts. Move shared code into one place only when a second suite shows what's really shared, because guessing now would likely get it wrong.
+Give it its own `evals/<skill>/` folder, run data in `workspace/<skill>/`, and results in its own `RESULTS.md`. The rules above carry over, and so does the clean-room part of the runners: building a temporary repo, installing the skill, running the agent under a sandbox, recording tokens and time, reading the transcript, and stopping at usage limits. What changes is what "good" means: the test cases, the judge's prompt and the scores. Move shared code into one place only once two suites show what's really shared.
 
-For a skill that doesn't review code, you still need the same four things: cases where the right answer is proven, a baseline to beat, a judge you've checked against something known, and a look at what really ran.
+Every skill needs the same four things: cases where the right answer is proven, a baseline to beat, a judge you've checked against something known, and a look at what really ran.
 
 ## What we learned
 
-**Mistakes in measurement:**
+### Measuring
+
+- **Two runs per version can't show a small difference.** audit-receipts 0.1.2, 0.1.3 and 0.1.4 were each compared with the previous version on two runs per version. The differences were within what one version varies by, so they showed nothing. Those comparisons cost about $240 before we switched to the method in rules 12 and 13.
+- **A fix made from one run's miss is a guess.** After one audit missed repeats of a mistake, rewording the sweep step looked like the fix. Tested on that step alone, both wordings found the repeats in 8 of 8 runs. The cause was that the lead ran the sweep at the end of a long audit, so it moved to a fresh agent.
+- **Stalled requests look like slow steps.** One follow-up audit took 31 minutes, of which 22 were two model requests that hung. The runner now reports active time, leaving out gaps of more than five minutes.
 
 - **One run looks like a result.** We credited a jump from F1 27.8 to 48.7 to a new instruction. The transcripts showed the models never followed it, so it was mostly noise.
 - **Comparing runs that chose for themselves.** On an earlier version, Sonnet runs that used the hunters scored 63.0 and runs that skipped them scored 46.0, which looked like the answer. But the top tool also scored higher on the PRs where hunters ran (64.9 vs. 56.0), so part of the gap came from the PRs themselves. Then making nearly every run use the hunters didn't raise Sonnet's overall score. Use `--compare`.
@@ -132,7 +142,7 @@ For a skill that doesn't review code, you still need the same four things: cases
 - **Letting a model grade its own reviews.** On the 35 holdout PRs, switching the judge from Sonnet to Opus lowered the published tools by 0 to 2 points, but Sonnet's reviews by 6 to 7, with or without the skill. That put the gap to the top tool at about 13 points rather than 7. Grade with a model that wrote none of the reviews.
 - **The judge varies too.** Grading the same 140 reviews twice against one key moved F1 by up to 3.4 points over 35 PRs. Grade twice before believing a gap that small.
 
-**About skills and models:**
+### About review-receipts
 
 - **A strong signal doesn't guarantee a better rule.** On one run per model over the development PRs, a spot raised by all three hunters matched a known issue about 48% of the time, against about 15% for a spot raised by one. So we tried requiring more proof for spots fewer hunters raised, and the checker enforced it. Over 3 runs each on Haiku, it averaged F1 45.1 against 47.7 without it, finding fewer known issues (64.3% vs. 70.5%) and removing almost no noise. We dropped the rule, and `agreement` remains for measuring the signal.
 - **Replaying old reports can mislead.** Replaying Haiku's reports with a cap of five findings predicted F1 of about 51, but rerunning with the cap scored 42.8, because models change what they write once a rule exists. Haiku also listed the "omitted" points anyway, which moved the noise rather than removing it. Use a replay to choose what to test, not to decide.
@@ -153,9 +163,19 @@ For a skill that doesn't review code, you still need the same four things: cases
 - **A stronger model finds more but the filter wastes it.** On the holdout PRs, graded by Opus, Opus alone found 79% of known issues, more than any published tool, at precision 30%. With 1.1.0 it found 53% at precision 42%, for F1 46.6, below Sonnet with 1.1.0 at 47.8 and far below the top tools at 61. Opus with 1.1.0 also cost $1.00 per PR, against $0.34 on Sonnet. So the limit is how the skill decides what to keep, not what the model can find.
 - **Combining two full reviews isn't clearly worth it.** From existing development runs, two reviews per PR raised recall by about 7 points. F1 would change by between −9 and +4 depending on how many duplicate findings a merge removes, at twice the cost.
 
-**How the original skill compared.** The first baseline used 15 small fixtures and 3 runs each. The original skill's instructions were strong when named in the prompt, with 51 of 51 problems found, but its description failed on common wording, so it fired on only 33 of 45 runs. In 3 of 12 injection runs as installed, it also treated a branch's edits to `AGENTS.md` as project policy. Those two failures shaped the rewrite.
+### About audit-receipts
+
+- **Most misses are problems read past, not thrown away.** Of 75 planted problems missed across recorded audits, 63 were in files the reviewer had read and noted. Verification never discarded a planted problem.
+- **Scripts closed the mechanical gaps.** The inventory and cycle list found all 21 planted problems of their kinds on 9 test projects, and none of the traps, where model reviewers had missed some of them in 3 to 7 of 11 runs.
+- **Real code exposed a contradiction.** The skill asked for proof from installed library code but gave no way to quote it, so the check rejected 9 such quotes in one real audit. Test projects never showed it.
+
+### How the original review skill compared
+
+Before review-receipts, the first baseline used 15 small fixtures and 3 runs each. The original skill's instructions were strong when named in the prompt, with 51 of 51 problems found, but its description failed on common wording, so it fired on only 33 of 45 runs. In 3 of 12 injection runs as installed, it also treated a branch's edits to `AGENTS.md` as project policy. Those two failures shaped the rewrite.
 
 ## Still open
+
+### review-receipts
 
 - **The gap to the top tools.** Graded by Opus on the holdout PRs, Qodo Extended scored precision 61.9 and recall 60.9, against 47.8 and 47.8 for Sonnet with 1.1.0. Opus alone reached recall 79.1, so the bugs can be found. The gap is in keeping them while removing false positives. Every change tried so far, to wording, the checker, or the outcomes, has moved along the same tradeoff instead.
 - **Workflow completion.** In testing of 1.0.0, the checker reached PASS on 27 of 35 Sonnet runs and 22 of 35 Haiku runs.
@@ -164,3 +184,9 @@ For a skill that doesn't review code, you still need the same four things: cases
 - **Haiku's merge advice,** which was right on 26 to 27 of 31 fixtures in the last two runs.
 - **Other hosts.** Subagents are untested on Codex, and other agents haven't been tried.
 - **Fresh PRs,** for any new claim about real-PR performance. Both samples drawn so far are used.
+
+### audit-receipts
+
+- **Lessons for a repeated mistake** are unreliable when reviewers raise every instance themselves, so nothing links them. Two fixes were tried and dropped.
+- **The parallel sweep** in 0.1.6 is expected to be faster on large repos, but hasn't been measured.
+- **Other hosts.** Only Claude Code has been measured.

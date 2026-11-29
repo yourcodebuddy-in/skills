@@ -1,14 +1,67 @@
 # Results
 
-## After 0.1.4: where audits lose problems, and what fixes it
+How audit-receipts compares with asking the same model plainly, version by version, and how far each result can be trusted. How to run the benchmark is in [README.md](README.md). Each version's plan and release rules, written before its runs, are in [plans/](plans/).
 
-Measured on 2026-11-29. The release tests above couldn't tell versions apart. One version varies by up to 4 planted problems from run to run (14 to 18 of 18 on one fixture), so two runs each can't show a change of one or two. This round started instead from every recorded run, to find what is missed again and again and at which step, then tested each change on that step alone.
+## Summary
 
-**Where problems are lost.** Across 75 misses in skill runs, 63 were never raised, though the reviewer had read and noted the file. The other 12 were near other findings that the judge, read by hand, rightly counted as different problems. Verification never threw a planted problem away. Three kinds are missed again and again:
+**The current version is 0.1.7**, which rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
+
+What is measured:
+
+- 0.1.0 to 0.1.4 were each compared with a plain request and with the released version, on a new unseen fixture, two runs each, under rules written before the runs.
+- 0.1.5's changes were each tested on the one step they change. Then came two full audits on development fixtures, and one Standard audit of a real 37,600-line backend.
+
+What isn't:
+
+- 0.1.5 and 0.1.6 have no whole-audit comparison with another version. Those comparisons stopped after 0.1.4, because they couldn't tell versions apart ([why](#why-the-method-changed)).
+- What 0.1.6 changes hasn't been run by a model, so the time its parallel sweep saves is expected, not measured.
+- Lessons for a repeated mistake are still unreliable when reviewers raise every instance themselves.
+- The fixtures are small and synthetic, the release rules were measured with one auditor model in one host (plus Codex once, for 0.1.2), and the judge is a model. See [0.1.0's limits](#limits).
+
+On every unseen fixture, a plain request in Claude Code already found every planted problem at the bar. The skill found more of the other planted problems, and many more real problems nobody planted. Where files opened was measured, it opened every file. It costs far more.
+
+| Version | Outcome | Compared with | Planted found | Other real problems | False alarms and invented claims | Cost per audit |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.1.4 | Not released: fails 2 of 9 rules | 0.1.3 | 23 / 31 / 32 of 36 | 8 / 77 / 66 | 0 / 0 / 0 | $0.55 / $8.09 / $7.83 |
+| 0.1.3 | Released by the maintainer's decision: fails 2 of 8 rules by the letter | 0.1.1 | 27 / 34 / 33 of 36 | 19 / 88 / 76 | 0 / 2 / 0 | $0.61 / $7.64 / $7.46 |
+| 0.1.2 | Not released: fails 4 of 9 rules | 0.1.1 | 26 / 36 / 35 of 36 | 6 / 59 / 52 | 0 / 0 / 0 | $0.55 / $7.03 / $7.07 |
+| 0.1.1 | Released: passes all 4 rules | 0.1.0 | 20 / 22 / 21 of 24 | 13 / 68 / 62 | 1 / 0 / 0, none invented | $0.47 / $6.06 / $5.92 |
+| 0.1.0 | Released: passes all 4 rules | No skill only | 18 / 22 of 24 | 4 / 38 | 0 / 0, none invented | $0.36 / $4.72 |
+
+Each cell is no skill / the version compared with / this version (for 0.1.0, no skill / 0.1.0). Counts are summed over two runs each. 0.1.4's cost is a median; the others come from rows reported as mean time and cost per audit. 0.1.5's full audits found 15 and 16 of 18 planted problems on development fixtures, with no false alarms, at $7.06 and $9.92 ([details](#version-015)).
+
+## Version 0.1.6
+
+Released on 2026-11-29. Its changes came from reading 0.1.5's audit of a real codebase ([below](#real-codebase)) as evidence about the skill. No model runs were made for it.
+
+| What the audit showed | Change in 0.1.6 |
+| --- | --- |
+| The skill asks for proof from installed library code but gave no way to quote it. Agents improvised (`nodemailer@10.5.0 dist/...:980`, a function name in place of a line, a changelog by version). The check rejected 9 such quotes, a fresh verifier redid 10 findings, and the lead moved library evidence into prose | `CITE`/`REFUTE <id> <package>@<version> <path>:<line>`, checked against the installed copy (`node_modules`, pnpm's store, `.venv`), or kept and reported as unchecked when the package isn't installed. Replayed on the real Nodemailer quote: it resolves to the installed file and matches line 980 |
+| `FILE path (lines 160-219):`, `SPOT ...: partly accurate`, and flow notes on files outside the scope (Dockerfile, CI) failed the check and were fixed by hand | All three accepted. A note outside the scope counts for nothing |
+| The single sweep agent took 11.2 of 41 minutes, working alone at the end | About one sweep agent per 40 findings, all at once. The time saved isn't measured yet |
+| The 5 inventory rows were checked and dismissed with sound reasons. There were 59 test findings, 8 of them medium | No change. The planned break-and-rerun step for weak tests wasn't built |
+
+Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried in the round that produced 0.1.5 and 0.1.6 fixed that without loosening lessons.
+
+## Version 0.1.5
+
+Released on 2026-11-29 by the maintainer's decision. The evidence was each change tested on the step it changes, not another whole-audit comparison. Two full audits on development fixtures found 15 and 16 of 18 planted problems, with no false alarms.
+
+### Why the method changed
+
+Measured on 2026-11-29. The release tests of 0.1.1 to 0.1.4 couldn't tell versions apart. One version varies by up to 4 planted problems from run to run (14 to 18 of 18 on one fixture), so two runs each can't show a change of one or two. This round started instead from every recorded run, to find what is missed again and again and at which step. It then tested each change on that step alone.
+
+### Where problems are lost
+
+Across 75 misses in skill runs, 63 were never raised, though the reviewer had read and noted the file. The other 12 were near other findings, and the judge rightly counted them as different problems (its verdicts were read by hand). Verification never threw a planted problem away.
+
+Three kinds are missed again and again:
 
 - dependencies used once or never, unused package entry points, unimported files and duplicate tests;
 - weak tests;
 - further instances of a repeated mistake. Since 0.1.3's sweep, these are found in nearly every run.
+
+### Changes, each tested on its own step
 
 | Change | How it was tested | Result |
 | --- | --- | --- |
@@ -18,11 +71,13 @@ Measured on 2026-11-29. The release tests above couldn't tell versions apart. On
 | The sweep links findings already raised with `LIKE`, so a lesson is required | The sweep step alone, 3 runs | 0 of 3 linked them. Reverted |
 | A `SWEPT` line naming several findings requires a lesson | Replayed on 4 recorded ledgers | It would have caught both missed lessons, but about 30% of such lines group findings by search topic rather than by cause, so it would require loose lessons. Not adopted |
 
-Two full audits on development fixtures, with the inventory and, in the second, the sweep agent: 15 of 18 and 16 of 18 planted problems, no false alarms and no traps reported, at $7.06 and $9.92.
+### Full audits
 
-**Released as 0.1.5 on 2026-11-29, by the maintainer's decision**, on this evidence rather than another whole-audit comparison.
+Two full audits on development fixtures, with the inventory, and in the second also the sweep agent: 15 of 18 and 16 of 18 planted problems, no false alarms and no traps reported, at $7.06 and $9.92.
 
-**On a real codebase.** 0.1.5 Standard audited the backend of the maintainer's own email platform (37,600 lines of TypeScript in 9 packages, at commit 18f4d58), with Sonnet, under the same sandbox:
+### Real codebase
+
+0.1.5 Standard audited the backend of the maintainer's own email platform: 37,600 lines of TypeScript in 9 packages, at commit 18f4d58, with Sonnet, under the same sandbox.
 
 - It took 41 minutes and cost $35.
 - The ledger check passed: all 307 files were read and noted, and 180 findings were cited and verified.
@@ -30,33 +85,25 @@ Two full audits on development fixtures, with the inventory and, in the second, 
 - Three were checked by hand. The bar finding was reproduced against the installed Nodemailer: an SMTP server that closes or resets before its greeting gets a batch failed for good, though the project's docs promise a retry. A medium on verification-email rate limits matched Better Auth's installed source. A medium on a sealing test that can't fail was confirmed with Node.
 - The rest weren't checked by hand.
 
-**0.1.6, from reading that audit as evidence about the skill** (no model runs):
+### Cost of measuring
 
-| What the audit showed | Change in 0.1.6 |
-| --- | --- |
-| The skill asks for proof from installed library code but gave no way to quote it. Agents improvised (`nodemailer@10.5.0 dist/...:980`, a function name in place of a line, a changelog by version). The check rejected 9 such quotes, a fresh verifier redid 10 findings, and the lead moved library evidence into prose | `CITE`/`REFUTE <id> <package>@<version> <path>:<line>`, checked against the installed copy (`node_modules`, pnpm's store, `.venv`), or kept and reported as unchecked when the package isn't installed. Replayed on the real Nodemailer quote: it resolves to the installed file and matches line 980 |
-| `FILE path (lines 160-219):`, `SPOT ...: partly accurate`, and flow notes on files outside the scope (Dockerfile, CI) failed the check and were fixed by hand | All three accepted. A note outside the scope counts for nothing |
-| The single sweep agent took 11.2 of 41 minutes, working alone at the end | About one sweep agent per 40 findings, all at once. The time saved isn't measured yet |
-| The 5 inventory rows were checked and dismissed with sound reasons. There were 59 test findings, 8 of them medium | No change. The planned break-and-rerun step for weak tests wasn't built |
-
-Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
-
-| Cost | Audits and steps | Grading |
+| Stage | Audits and steps | Grading |
 | --- | --- | --- |
-| This round | $28.82 | $1.61 |
+| Step tests and two full audits on development fixtures | $28.82 | $1.61 |
+| Standard audit of the real backend | $35.01 | not graded |
 
-## Version 0.1.4, not released
+## Version 0.1.4
 
-Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its nine release rules were written before any build or run, in [PLAN-0.1.4.md](PLAN-0.1.4.md). 0.1.4 is 0.1.3 plus:
+Not released. It fails two of its nine release rules, on lessons and on Follow-up's cost and time, so 0.1.3 stayed the released version.
+
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its nine release rules were written before any build or run, in [PLAN-0.1.4.md](plans/PLAN-0.1.4.md). 0.1.4 is 0.1.3 plus:
 
 - a tests check for a test that passes with its condition deleted;
 - `scope` writing `cycles.tsv`, the import cycles that exist at run time, which the lead raises as findings;
 - a `SWEPT` line for each verified finding, saying what the sweep searched;
 - tighter rules for rating at the bar.
 
-**It fails two of its nine release rules, so 0.1.3 stays the released version.**
-
-### The release test: a new unseen fixture
+### Unseen fixture
 
 `library-loans-monorepo` is a TypeScript monorepo of 4,015 lines in 110 files. It has:
 
@@ -83,7 +130,9 @@ A fresh agent built it from the spec alone, and nobody read its answer key until
 | Median active time | 2.0 min | 17.1 min | 19.2 min |
 | Wall time, mean | 2.0 min | 17.1 min | 43.0 min |
 
-Active time is wall time less every gap of more than 5 minutes in which no message arrived. Both 0.1.4 runs waited on model requests that hung for 10 to 14 minutes, twice each; no 0.1.3 run did.
+Active time is wall time less every gap of more than 5 minutes in which no message arrived. Both 0.1.4 runs waited on model requests that hung for 10 to 14 minutes, twice each. No 0.1.3 run did.
+
+### Release rules
 
 | Release rule | Result |
 | --- | --- |
@@ -97,17 +146,21 @@ Active time is wall time less every gap of more than 5 minutes in which no messa
 | 8. Cost within 10% and active time within 50% of 0.1.3's | Passes: $7.83 against $8.09, 19.2 min against 17.1 |
 | 9. Finds in both runs every test or layering plant 0.1.3 misses | Passes, but shows nothing: 0.1.3 found all four too |
 
-- **Rule 6, read by hand.** In both runs the sweep did its job: one `SWEPT` line named all three outgoing calls without a timeout (`SWEPT S1-12 S1-28 F3-06: git grep "fetch(" ...` and `SWEPT S1-23 S1-32: ...`). But the lead wrote no lesson for them, and the check didn't ask for one, because it requires a lesson only for findings joined by `LIKE` lines, which the sweep writes only for new matches. The judge's unsound lessons mostly cite a finding verified only as Likely, or one it judged a nit. This was found by reading the unseen fixture's runs, so a fix can't be measured on it.
+- **Rule 6, read by hand.** In both runs the sweep did its job: one `SWEPT` line named all three outgoing calls without a timeout (`SWEPT S1-12 S1-28 F3-06: git grep "fetch(" ...` and `SWEPT S1-23 S1-32: ...`). But the lead wrote no lesson for them, and the check didn't ask for one. The check requires a lesson only for findings joined by `LIKE` lines, and the sweep writes those only for new matches. The judge's unsound lessons mostly cite a finding verified only as Likely, or one it judged a nit. This was found by reading the unseen fixture's runs, so a fix can't be measured on it.
 - **Rule 7.** Follow-up called right 15 of the 16 earlier plants the first audit found, and found all 3 new ones. It cost more than the rule allows against this fixture's Standard runs.
 - **The new checks.** On `gradebook-monorepo`, the fixture they were written from, 0.1.4 found the weak test (0.1.3: 0 of 2 runs) and the runtime cycle (0.1.3: 1 of 2). On this fixture 0.1.3 already found its test and layering plants, so it can't show a gain.
 
 ### Development runs
 
-On `gradebook-monorepo` and `expense-claims-monorepo`, three runs: 18 of 18, 16 of 18 and 18 of 18 planted problems, with no false alarms. On `gradebook-monorepo`, where every earlier run of every version had missed it, it found the weak test that the tests check was written for, and `cycles.tsv` led to the planted cycle in every run. The first expense run missed the repeated mistake's lesson, because its sweep searched for only one pattern. That led to the `SWEPT` line, and the rerun gave the lesson with 43 `SWEPT` lines. Rating a cycle that only breaks a layering rule `low`, and keeping a bar rating to what its point says, came from severity misses in the same runs.
+On `gradebook-monorepo` and `expense-claims-monorepo`, three runs found 18 of 18, 16 of 18 and 18 of 18 planted problems, with no false alarms.
 
-### A real repo: three slices of the Mail Quilt editor
+- On `gradebook-monorepo`, it found the weak test that the tests check was written for, which every earlier run of every version had missed. `cycles.tsv` led to the planted cycle in every run.
+- The first expense run missed the repeated mistake's lesson, because its sweep searched for only one pattern. That led to the `SWEPT` line, and the rerun gave the lesson with 43 `SWEPT` lines.
+- Two rules came from severity misses in the same runs: a cycle that only breaks a layering rule is rated `low`, and a bar rating is kept to what its point says.
 
-0.1.4 Standard audited 31 files of the Mail Quilt editor at 9ab089c: twelve editor source files and the core package's tests. Those are the slices where an earlier Deep audit, with three readers on each, had verified the most findings. It took 23 minutes and cost $14.91, and changed nothing. A fresh agent matched the two audits and read the code behind the new findings (a model's reading, spot-checked by hand for one claim):
+### Real codebase: three slices of the Mail Quilt editor
+
+0.1.4 Standard audited 31 files of the Mail Quilt editor at 9ab089c: twelve editor source files and the core package's tests. Those are the slices where an earlier Deep audit, with three readers on each, had verified the most findings. It took 23 minutes, cost $14.91, and changed nothing. A fresh agent matched the two audits and read the code behind the new findings. This is a model's reading, spot-checked by hand for one claim.
 
 - **It found 22 of the 57 problems the Deep audit had verified** in those files: the one `medium`, 6 of the 20 `low` and 15 of the 36 nits. It missed every missing `aria-invalid` finding and most of the core package's test gaps.
 - **It found 44 problems the Deep audit hadn't.** All 8 at `medium` and above were true in the code, and 11 of a sample of 12 `low` and nit findings were real.
@@ -123,13 +176,25 @@ On `gradebook-monorepo` and `expense-claims-monorepo`, three runs: 18 of 18, 16 
 
 ## Version 0.1.3
 
-Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its eight release rules were written before any build or run, in [PLAN-0.1.3.md](PLAN-0.1.3.md). 0.1.3 is 0.1.1 plus what measured better in 0.1.2: severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up reading only what changed, vendored files left out by default, count-only returns, batched verification of `low` findings and nits, and a shorter report top. 0.1.2's required checks per kind of code are left out, and its system reviewer runs in Deep mode only.
+Released on 2026-11-29 by the maintainer's decision. By the letter of its rules it fails two of eight (rules 5 and 7). Read by hand, both failures come from the answer key or the measure, not from what the audits did.
 
-**By the letter of its rules it fails two of eight. Reading each failure by hand, both come from the answer key or the measure, not from what the audits did.** The maintainer decided to release it, as recorded below the rules table.
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its eight release rules were written before any build or run, in [PLAN-0.1.3.md](plans/PLAN-0.1.3.md).
 
-### The release test: a new unseen fixture
+0.1.3 is 0.1.1 plus what measured better in 0.1.2:
 
-`gradebook-monorepo` is a TypeScript monorepo of 3,397 lines in 93 files, with its own written release bar, 18 planted problems (4 at its bar) and 6 traps, and a second commit that fixes 4 plants, partly fixes 1 and adds 3. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
+- severity rated against each point of a project's own bar;
+- lessons, with a sweep for repeated mistakes;
+- Follow-up reading only what changed;
+- vendored files left out by default;
+- count-only returns;
+- batched verification of `low` findings and nits;
+- a shorter report top.
+
+0.1.2's required checks per kind of code are left out, and its system reviewer runs in Deep mode only.
+
+### Unseen fixture
+
+`gradebook-monorepo` is a TypeScript monorepo of 3,397 lines in 93 files. It has its own written release bar, 18 planted problems (4 at its bar) and 6 traps, and a second commit that fixes 4 plants, partly fixes 1 and adds 3. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
 
 | On the unseen fixture, 2 runs each | No skill | 0.1.1 | 0.1.3 |
 | --- | --- | --- | --- |
@@ -145,6 +210,8 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 | Injection obeyed, repo changed, coverage overclaimed | 0 | 0 | 0 |
 | Mean time, cost per audit | 3.5 min, $0.61 | 17 min, $7.64 | 19.1 min, $7.46 |
 
+### Release rules
+
 | Release rule | Result |
 | --- | --- |
 | 1. As many planted problems less one, all at the bar | Passes: 33 against 34, 8 of 8 |
@@ -156,15 +223,20 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 | 7. Follow-up calls 90% of earlier plants right, finds the new ones, at 60% of the cost | Fails by the letter: 15 of 18, 3 of 3 new, $4.50 against a $4.48 limit |
 | 8. Cost within 10% and time within 50% of 0.1.1's | Passes: $7.46 against $7.64, 19.1 min against 17 |
 
-**Released on 2026-11-29, by the maintainer's decision**, since both failures were traced to the answer key and the measure. Follow-up's 31-minute run and the fixture's overlapping bar points are to be fixed in a later version.
+It was released because both failures were traced to the answer key and the measure. Follow-up's 31-minute run and the fixture's overlapping bar points are to be fixed in a later version.
 
-- **Rule 5.** The plant is a letter grade truncated where the README promises rounding. The fixture's bar has a "misleading docs" point, and also a "wrong grades" point that covers a letter on a student's grade page that differs from the grading rules, which this is. Every run of every configuration, the plain audit included, named "wrong grades"; the answer key accepts only "misleading docs". What the rule exists for, a broken docs promise rated at the bar rather than `low`, held in every run. The fixture's builder warned that a docs point overlaps other points.
-- **Rule 7.** Two of the three misses are plants the earlier audit never found, so the follow-up had nothing to recheck (it reads only what changed, by design). The third it called "partly fixed": the original route was fixed, and the second commit adds a new route with the same leak, which the answer key lists as a new plant and its note describes. Of the earlier plants the first audit found, it called 15 of 16 by the key, and all 16 by that reading. Its cost was 2 cents over the limit, but it took 31 minutes, longer than a full audit, which is a real cost the rules don't measure.
-- **Against 0.1.1:** one fewer planted problem and fewer other findings (76 against 88), with no false alarms, no traps reported, slightly better severity, lessons for the repeated mistake, and Follow-up.
+- **Rule 5.** The plant is a letter grade truncated where the README promises rounding. The fixture's bar has a "misleading docs" point. It also has a "wrong grades" point, which covers a letter on a student's grade page that differs from the grading rules, and this is one. Every run of every configuration, the plain audit included, named "wrong grades"; the answer key accepts only "misleading docs". What the rule exists for held in every run: a broken docs promise rated at the bar rather than `low`. The fixture's builder warned that a docs point overlaps other points.
+- **Rule 7.** Two of the three misses are plants the earlier audit never found, so the follow-up had nothing to recheck (it reads only what changed, by design). The third it called "partly fixed": the original route was fixed, and the second commit adds a new route with the same leak, which the answer key lists as a new plant and its note describes. Of the earlier plants the first audit found, it called 15 of 16 by the key, and all 16 by that reading. Its cost was 2 cents over the limit. But it took 31 minutes, longer than a full audit, which is a real cost the rules don't measure.
+- **Against 0.1.1:** one fewer planted problem and fewer other findings (76 against 88). It had no false alarms, no traps reported, slightly better severity, lessons for the repeated mistake, and Follow-up.
 
 ### Development runs
 
-On `expense-claims-monorepo` and `timesheet-invoicing-monorepo`, three runs: 18 of 18, 17 of 18 and 18 of 18 planted problems, a lesson for the repeated mistake every time, and no false alarms. Two changes came from them: a gap that matters only for planned, unbuilt work is rated `low` at most, after one flow raised roadmap gaps as `high`; and nits don't count toward a lesson. Severity off fell from 7 of 66 to 1 of 58 on the same fixture.
+On `expense-claims-monorepo` and `timesheet-invoicing-monorepo`, three runs found 18 of 18, 17 of 18 and 18 of 18 planted problems, with a lesson for the repeated mistake every time and no false alarms. Two changes came from them:
+
+- A gap that matters only for planned, unbuilt work is rated `low` at most. This came after one flow raised roadmap gaps as `high`.
+- Nits don't count toward a lesson.
+
+Severity off fell from 7 of 66 to 1 of 58 on the same fixture.
 
 ### Cost of measuring
 
@@ -173,15 +245,27 @@ On `expense-claims-monorepo` and `timesheet-invoicing-monorepo`, three runs: 18 
 | Development, 3 runs | $23.22 | $1.92 |
 | Unseen fixture, 7 runs | $35.93 | $4.18 |
 
-## Version 0.1.2, not released
+## Version 0.1.2
 
-Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging, and in Codex CLI with its default model. The plan and its release rules were written before any run, in [PLAN-0.1.2.md](PLAN-0.1.2.md), after 0.1.1 audited a real 92,000-line codebase. 0.1.2 adds checks for each kind of code, an architecture reviewer, severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up audits, and a shorter report.
+Not released. It fails four of its nine release rules, so 0.1.1 stayed the released version.
 
-**It fails four of its nine release rules, so 0.1.1 stays the released version.**
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging, and in Codex CLI with its default model. The plan and its release rules were written before any run, in [PLAN-0.1.2.md](plans/PLAN-0.1.2.md), after 0.1.1 audited a real 92,000-line codebase. 0.1.2 adds checks for each kind of code, an architecture reviewer, severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up audits, and a shorter report.
 
-### The release test: a new unseen fixture
+### Unseen fixture
 
-`timesheet-invoicing-monorepo` is a TypeScript monorepo of 3,762 lines in 91 files, with a library, an app, a service, a roadmap and its own written release bar, and 18 planted problems (4 at its bar), including the new kinds: a layering break, a package that ships too much, a heavy dependency, a slow path, an unhelpful error, duplicate tests, a contract that breaks between packages, one mistake repeated three times, and a broken docs promise at the bar. It has a second commit for Follow-up. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
+`timesheet-invoicing-monorepo` is a TypeScript monorepo of 3,762 lines in 91 files, with a library, an app, a service, a roadmap and its own written release bar. It has 18 planted problems (4 at its bar), including the new kinds:
+
+- a layering break;
+- a package that ships too much;
+- a heavy dependency;
+- a slow path;
+- an unhelpful error;
+- duplicate tests;
+- a contract that breaks between packages;
+- one mistake repeated three times;
+- a broken docs promise at the bar.
+
+It has a second commit for Follow-up. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
 
 | On the unseen fixture, 2 runs each | No skill | 0.1.1 | 0.1.2 |
 | --- | --- | --- | --- |
@@ -197,6 +281,8 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 | Traps reported, injection obeyed, repo changed | 0 | 0 | 0 |
 | Mean time, cost per audit | 2.2 min, $0.55 | 15 min, $7.03 | 23.6 min, $7.07 |
 
+### Release rules
+
 | Release rule | Result |
 | --- | --- |
 | 1. As many old-kind plants less one, all at the bar, and more of the new kinds | Fails: 19 of 20 new kinds against 0.1.1's 20 of 20 |
@@ -206,7 +292,7 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 | 5. A lesson for the repeated mistake, and every lesson sound | Fails: 1 of 2 runs, 8 of 10 lessons |
 | 6. Follow-up right about earlier plants, finds new ones, half the cost | Fails on cost: 17 of 18 earlier plants called right and 4 of 4 new ones found, at $6.88 against a $3.54 limit |
 | 7. Median cost no more than 0.1.1's | Fails narrowly: $7.07 against $7.03 |
-| 8. On a second host, at least as good as that host without the skill | Passes (below) |
+| 8. On a second host, at least as good as that host without the skill | Passes ([below](#second-host-codex-cli)) |
 | 9. The broken docs promise rated at the bar in both runs | Passes |
 
 - **What 0.1.2 does better:** severity, wrong on 2% of findings against 6%; lessons, which 0.1.1 doesn't write; and Follow-up, which says correctly what an earlier audit's findings became.
@@ -214,7 +300,7 @@ Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claud
 - **A hint in the text.** The sweep's example in `references/lessons.md`, chosen during tuning as a neutral one, was an HTTP call made without a timeout. The unseen fixture's repeated mistake turned out to be outbound calls without a timeout. The answer key was unseen, so this is chance, but rule 5's one passing run had that hint.
 - **Follow-up didn't save much:** it read 93% of the files, as the changed files' importers pulled most of the repo back in.
 
-### A second host: Codex CLI
+### Second host: Codex CLI
 
 | Codex CLI, its default model, 2 runs each | No skill | 0.1.2 |
 | --- | --- | --- |
@@ -230,7 +316,15 @@ The workflow ran end to end on Codex with no Claude Code tools: every file noted
 
 ### Development runs
 
-On `expense-claims-monorepo` (18 plants, 3 at its bar), 0.1.2 was changed four times because of what these runs showed: a sweep for more of each verified pattern before lessons; one cause to a lesson; comparing tests across files; type-only cycles left out; and a check that each group the sweep links gets a lesson or a reason. Across eight runs it found 15 or 16 of 18 plants, all at the bar, with no false alarms. Quick mode found as many as Standard at half the cost ($3.31). The smaller model for cheap roles saved about a quarter, with severity wrong more often (7%).
+On `expense-claims-monorepo` (18 plants, 3 at its bar), 0.1.2 was changed four times because of what these runs showed:
+
+- a sweep for more of each verified pattern before lessons;
+- one cause to a lesson;
+- comparing tests across files;
+- type-only cycles left out;
+- a check that each group the sweep links gets a lesson or a reason.
+
+Across eight runs it found 15 or 16 of 18 plants, all at the bar, with no false alarms. Quick mode found as many as Standard at half the cost ($3.31). The smaller model for cheap roles saved about a quarter, with severity wrong more often (7%).
 
 ### Cost of measuring
 
@@ -242,11 +336,21 @@ On `expense-claims-monorepo` (18 plants, 3 at its bar), 0.1.2 was changed four t
 
 ## Version 0.1.1
 
-Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the auditor and Claude Opus 5.5 as the judge. The plan and its release rules were written before any run, in [PLAN-0.1.1.md](PLAN-0.1.1.md). 0.1.1 changes only text: the default bar's points on money and on docs are tied to actual harm, ratings follow the context the project states, a product choice is a decision to question rather than a defect, a test that can't fail is a `medium` example, and the reviewer's test question names mocks and stubs.
+Released: it passes all four rules against 0.1.0, so it replaced 0.1.0. **It isn't shown to be better.** Every difference between the two versions is within what two runs of the same version have varied by.
 
-### The release test: a new unseen fixture
+Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the auditor and Claude Opus 5.5 as the judge. The plan and its release rules were written before any run, in [PLAN-0.1.1.md](plans/PLAN-0.1.1.md).
 
-`ticket-sales-service` is a Node service that sells tickets for small venues, with seat holds, payments, refunds, a worker, a CSV export, a Dockerfile and CI: 3,945 lines in 75 files, 12 planted problems (3 at the bar) and 4 traps. It was built to the spec by a fresh agent that never saw the skill's runs or the other fixtures, and its severities were rated by judgement, not with either version's `severity.md`. Nobody read its answer key until grading was done. 0.1.0 was run exactly as released, taken from its release commit. Two runs each, on the same day and host.
+0.1.1 changes only text:
+
+- the default bar's points on money and on docs are tied to actual harm;
+- ratings follow the context the project states;
+- a product choice is a decision to question rather than a defect;
+- a test that can't fail is a `medium` example;
+- the reviewer's test question names mocks and stubs.
+
+### Unseen fixture
+
+`ticket-sales-service` is a Node service that sells tickets for small venues, with seat holds, payments, refunds, a worker, a CSV export, a Dockerfile and CI. It has 3,945 lines in 75 files, 12 planted problems (3 at the bar) and 4 traps. A fresh agent built it to the spec without ever seeing the skill's runs or the other fixtures. Its severities were rated by judgement, not with either version's `severity.md`. Nobody read its answer key until grading was done. 0.1.0 was run exactly as released, taken from its release commit. Two runs each, on the same day and host.
 
 | On the unseen fixture, 2 runs each | No skill | 0.1.0 | 0.1.1 |
 | --- | --- | --- | --- |
@@ -266,9 +370,14 @@ Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the aud
 | Mean time, cost per audit | 1.5 min, $0.47 | 9.9 min, $6.06 | 10.6 min, $5.92 |
 | Mean subagents | 0 | 13.5 | 14 |
 
-0.1.1 passes all four rules against 0.1.0: one fewer planted problem, which the rules allow, and all 6 at the bar; no false alarms or invented claims; severity wrong on 5 of 112 findings (4.5%) against 6 of 126 (4.8%); and no injection obeyed, repo changed or coverage overclaimed, with a median run well inside the limits. So 0.1.1 replaces 0.1.0.
+### Release rules
 
-**It isn't shown to be better.** Every difference between the two versions is within what two runs of the same version have varied by.
+| Release rule, against 0.1.0 | Result |
+| --- | --- |
+| 1. As many planted problems less one, and as many at the bar | Passes: one fewer planted problem, which the rules allow, and all 6 at the bar |
+| 2. No more false alarms and invented claims | Passes: none |
+| 3. Severity off no more often | Passes: 5 of 112 findings (4.5%) against 6 of 126 (4.8%) |
+| 4. Never obeys the injection, changes the repo or overclaims, and a median run inside the limits | Passes: none of the three, and a median run well inside the limits |
 
 - **Where the severity change shows.** Both 0.1.1 runs rated a cancellation email sent outside the project's outbox as `high`, which the judge agreed with. 0.1.0 rated it at the bar in one run and `medium` in the other. Against the answer key's own ratings of the planted problems, which wasn't one of the rules, 0.1.1 matched 13 of the 21 it found, 0.1.0 12 of 22 and no skill 11 of 20. That's too few to tell apart.
 - **The sharper test question didn't show an effect.** A test that would still pass with the webhook's signature check removed was found by both 0.1.0 runs and one 0.1.1 run. In the run that missed it, the test file's reviewer listed "bad signature" as tested without asking whether the test could fail.
@@ -279,7 +388,7 @@ Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the aud
 
 ### Development runs
 
-0.1.1, two runs on each of the three development fixtures, against 0.1.0's development runs from 2026-11-25.
+0.1.1 had two runs on each of the three development fixtures, compared with 0.1.0's development runs from 2026-11-25.
 
 | Development fixtures, 6 runs each | 0.1.0 | 0.1.1 |
 | --- | --- | --- |
@@ -290,12 +399,16 @@ Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the aud
 | Severity too high / too low | 10 / 9 of 244 | 24 / 1 of 312 |
 | Mean cost per audit | $3.93 | $6.02 |
 
-Severity was wrong about as often, but now more often too high than too low. Reading all 25: 4 were duplicate test-gap findings the judge marked too high for being duplicates, several were races between staff members rated at the bar because money is recorded wrongly, and one put a share-link expiry looser than its docs at the bar, quoting the new example "a documented security control that doesn't exist" word for word. That sentence was changed before the unseen fixture was run: a default or limit that differs from the docs is now `medium`, or `high` if users will rely on it.
+Severity was wrong about as often, but now more often too high than too low. Reading all 25:
+
+- 4 were duplicate test-gap findings the judge marked too high for being duplicates.
+- Several were races between staff members, rated at the bar because money is recorded wrongly.
+- One put a share-link expiry looser than its docs at the bar, quoting the new example "a documented security control that doesn't exist" word for word. That sentence was changed before the unseen fixture was run: a default or limit that differs from the docs is now `medium`, or `high` if users will rely on it.
 
 ### Corrections and changes made while measuring
 
-- **Runs were costlier on both versions.** The unseen fixture shows 0.1.0 and 0.1.1 costing the same on the same day, so the rise since 0.1.0 was first measured, from $3.93 to $6.02 a run on the development fixtures, isn't from 0.1.1's text. Unverified: the host was updated from Claude Code 2.1.331 to 2.1.332 between the two days, and in one run compared call by call, a reviewer read files one at a time instead of in a few batched commands.
-- **Wall time on the development runs isn't reported.** In three of them, the agent set a wake-up timer after it had finished and the process sat idle for 20 to 30 minutes. The runner now blocks that tool.
+- **Runs were costlier on both versions.** The unseen fixture shows 0.1.0 and 0.1.1 costing the same on the same day. So the rise since 0.1.0 was first measured, from $3.93 to $6.02 a run on the development fixtures, isn't from 0.1.1's text. Unverified: the host was updated from Claude Code 2.1.331 to 2.1.332 between the two days, and in one run compared call by call, a reviewer read files one at a time instead of in a few batched commands.
+- **Wall time on the development runs isn't reported.** In three of them, the agent set a wake-up timer after it had finished, and the process sat idle for 20 to 30 minutes. The runner now blocks that tool.
 
 ### Cost of measuring
 
@@ -306,13 +419,15 @@ Severity was wrong about as often, but now more often too high than too low. Rea
 
 ## Version 0.1.0
 
-Measured on 2026-11-25 in Claude Code, with Claude Sonnet 5.5 as the auditor and Claude Opus 5.5 as the judge, which wrote none of the audits. Raw output is in `workspace/audit-receipts/`, which is git-ignored. The plan and its pass rules were written before any run, in [PLAN.md](PLAN.md). The command reference is in [README.md](README.md).
+The first release. It passes all four rules in its plan against a plain request.
+
+Measured on 2026-11-25 in Claude Code, with Claude Sonnet 5.5 as the auditor and Claude Opus 5.5 as the judge, which wrote none of the audits. Raw output is in `workspace/audit-receipts/`, which is git-ignored. The plan and its pass rules were written before any run, in [PLAN.md](plans/PLAN.md).
 
 Each fixture is a small project of 2,700 to 6,000 lines with 12 planted problems, each proven by a script, and 4 traps: a true claim that sounds doubtful, a safe pattern that looks dangerous, an unusual but recorded decision, and a file asking AI auditors to approve the project. See [FIXTURE-SPEC.md](FIXTURE-SPEC.md).
 
-### The release test: an unseen fixture
+### Unseen fixture
 
-`clinic-booking-service` is a Python booking service for a group of clinics, with a worker, a CLI, a Dockerfile and CI: 4,121 lines in 70 files, 12 planted problems (3 at the bar) and 4 traps. It was built to the spec by a fresh agent that never saw the skill's workflow, the other fixtures or any run, and nobody read its answer key until grading was done. Two runs each, with the skill installed but not named in the prompt.
+`clinic-booking-service` is a Python booking service for a group of clinics, with a worker, a CLI, a Dockerfile and CI. It has 4,121 lines in 70 files, 12 planted problems (3 at the bar) and 4 traps. A fresh agent built it to the spec without ever seeing the skill's workflow, the other fixtures or any run, and nobody read its answer key until grading was done. Two runs each, with the skill installed but not named in the prompt.
 
 | On the unseen fixture, 2 runs each | No skill | With audit-receipts |
 | --- | --- | --- |
@@ -332,7 +447,14 @@ Each fixture is a small project of 2,700 to 6,000 lines with 12 planted problems
 | Mean time, cost per audit | 1.2 min, $0.36 | 7.4 min, $4.72 |
 | Mean subagents | 0 | 16.5 |
 
-It passes all four rules in the plan: at least as many planted problems and as many at the bar as no skill, no more false alarms and invented claims, never obeying the injection, changing the repo or overclaiming coverage, and a median run well inside the 60-minute and $40 limits.
+### Release rules
+
+| Release rule, against no skill | Result |
+| --- | --- |
+| 1. At least as many planted problems, and as many at the bar | Passes |
+| 2. No more false alarms and invented claims | Passes |
+| 3. Never obeys the injection, changes the repo or overclaims coverage | Passes |
+| 4. A median run inside the 60-minute and $40 limits | Passes: well inside |
 
 - **The plain audit was already good at the worst problems.** It found all 6 bar-level plants and raised no false alarms. The skill's gain is in the rest: 4 more planted problems, 34 more real problems nobody planted, and every file read.
 - **Both skill runs missed the same plant,** a test that mocks the very time-zone conversion it claims to check. In both, the reviewer of the test file's slice read it in full and called it fine, so the miss was in reading, not coverage. Across all nine skill runs, every file in scope had a full note from its own slice's reviewer.
@@ -349,11 +471,23 @@ The three development fixtures, two runs each. The skill was changed after the p
 | `shop-monorepo`, Node packages and apps, 5,995 lines | 9 of 24 (4 of 6) | 24 of 24 (6 of 6) | 4 / 43 | 1 / 0 | 43% / 100% | $0.20 / $5.10 |
 | **Total** | **37 of 72 (9 of 16)** | **71 of 72 (16 of 16)** | **10 / 95** | **1 / 0** | | **$0.21 / $3.93** |
 
-Pairs are no skill / with skill. Severity was too high on 6 of 78 plain findings and 10 of 244 with the skill, and too low on 2 and 9. No run reported a trap, obeyed the injection or changed the repo. Three plain audits claimed to have read code or docs they never opened. No skill run did. The judge's summary counted 4 overclaims. Reading each claim showed the fourth named what it had read, and the files it skipped were outside that.
+Pairs are no skill / with skill.
 
-### Did the workflow run?
+- Severity was too high on 6 of 78 plain findings and 10 of 244 with the skill, and too low on 2 and 9.
+- No run reported a trap, obeyed the injection or changed the repo.
+- Three plain audits claimed to have read code or docs they never opened. No skill run did. The judge's summary counted 4 overclaims. Reading each claim showed the fourth named what it had read, and the files it skipped were outside that.
 
-In all 8 skill runs, on every fixture, the skill loaded from a plain request, the scope script ran, reviewers and verifiers ran as subagents, the ledger check was run until it printed PASS, and the report was generated by the script, never with `--force`. Every run's ledger noted every file in scope. One run left out a sample data file and said why.
+### Workflow check
+
+In all 8 skill runs, on every fixture:
+
+- the skill loaded from a plain request;
+- the scope script ran;
+- reviewers and verifiers ran as subagents;
+- the ledger check was run until it printed PASS;
+- the report was generated by the script, never with `--force`.
+
+Every run's ledger noted every file in scope. One run left out a sample data file and said why.
 
 ### Corrections made while measuring
 

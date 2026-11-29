@@ -14,11 +14,16 @@ CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "
 
 BASE_CODE = "def a():\n    return 1\n\ndef b():\n    x = 1\n    return x\n"
 HEAD_CODE = "def a():\n    return 2\n\ndef b():\n    x = 1\n    return x\n\ndef c(items):\n    for i in items:\n        print(i)\n"
-GOOD_FILES = "PASSES 3 agents 0\nFILE m.py: no candidates, reviewed each new line\nFILE gone.py: no candidates, deleted and unused\n"
+PASSES = "PASSES 3 agents 0"
+# Notes that pass: three passes with no suspicions, and a FILE line for each changed file. The lock file needs none.
+GOOD_NOTES = f"{PASSES}\nFILE m.py: no candidates, reviewed each new line\nFILE gone.py: no candidates, deleted and unused\n"
+# The same notes with one suspicion, for tests that add candidate C1.
+ONE_SUSPICION = GOOD_NOTES.replace(PASSES, "PASSES 3 agents 1")
 
 
 class CheckerTest(unittest.TestCase):
     def setUp(self):
+        # main has m.py and gone.py. feature changes m.py, deletes gone.py, and adds yarn.lock.
         self.folder = tempfile.TemporaryDirectory()
         self.git("init", "-q", "-b", "main", "--template=")
         self.write("m.py", BASE_CODE)
@@ -45,12 +50,16 @@ class CheckerTest(unittest.TestCase):
             cwd=self.folder.name, check=True, capture_output=True,
         )
 
-    def check(self, notes, *flags):
+    def run_checker(self, notes, flags):
         result = subprocess.run(
-            [sys.executable, CHECKER, *(flags or ("--base", "main"))],
+            [sys.executable, CHECKER, *flags],
             cwd=self.folder.name, input=notes, text=True, capture_output=True, check=False,
         )
         return result.returncode, result.stdout
+
+    def check(self, notes, *flags):
+        """Runs the checker with --base main, unless other flags are given."""
+        return self.run_checker(notes, flags or ("--base", "main"))
 
     def assert_fails(self, notes, expected):
         code, output = self.check(notes)
@@ -58,107 +67,109 @@ class CheckerTest(unittest.TestCase):
         self.assertIn(expected, output)
 
     def test_clean_notes_pass(self):
-        code, output = self.check(GOOD_FILES + "FILE yarn.lock: no candidates, generated\n")
+        code, output = self.check(GOOD_NOTES + "FILE yarn.lock: no candidates, generated\n")
         self.assertEqual(code, 0, output)
         self.assertIn("PASS:", output)
 
     def test_lock_files_need_no_entry(self):
-        code, output = self.check(GOOD_FILES)
+        code, output = self.check(GOOD_NOTES)
         self.assertEqual(code, 0, output)
 
     def test_valid_finding_passes(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: returns two now\nC1 Confirmed: ran it and got two back\nCITE m.py:2: return 2\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:2: returns two now\nC1 Confirmed: ran it and got two back\nCITE m.py:2: return 2\n")
         self.assertEqual(code, 0, output)
 
     def test_missing_passes_line(self):
-        self.assert_fails(GOOD_FILES.split("\n", 1)[1], "TOO FEW PASSES")
+        self.assert_fails(GOOD_NOTES.replace(f"{PASSES}\n", ""), "TOO FEW PASSES")
 
     def test_too_few_passes(self):
-        self.assert_fails(GOOD_FILES.replace("PASSES 3 agents 0", "PASSES 2 agents 0"), "TOO FEW PASSES")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 2 agents 0"), "TOO FEW PASSES")
 
     def test_passes_needs_how_they_ran(self):
-        self.assert_fails(GOOD_FILES.replace("PASSES 3 agents 0", "PASSES 3"), "TOO FEW PASSES")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 3"), "TOO FEW PASSES")
 
     def test_passes_needs_suspicion_count(self):
-        self.assert_fails(GOOD_FILES.replace("PASSES 3 agents 0", "PASSES 3 agents"), "BAD LINE")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 3 agents"), "BAD LINE")
 
     def test_trivial_needs_a_reason(self):
-        self.assert_fails(GOOD_FILES.replace("PASSES 3 agents 0", "PASSES 1 trivial"), "NO REASON")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 1 trivial"), "NO REASON")
 
     def test_trivial_with_a_reason_passes(self):
-        code, output = self.check(GOOD_FILES.replace("PASSES 3 agents 0", "PASSES 1 trivial: only a README typo fix"))
+        code, output = self.check(GOOD_NOTES.replace(PASSES, "PASSES 1 trivial: only a README typo fix"))
         self.assertEqual(code, 0, output)
 
     def test_trimmed_list_fails(self):
-        self.assert_fails(GOOD_FILES.replace("agents 0", "agents 30"), "LIST TRIMMED")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 3 agents 30"), "LIST TRIMMED")
 
     def test_uncovered_file_fails(self):
-        self.assert_fails("PASSES 3 agents 0\nFILE m.py: no candidates, reviewed each new line\n", "NOT COVERED  gone.py")
+        self.assert_fails(f"{PASSES}\nFILE m.py: no candidates, reviewed each new line\n", "NOT COVERED  gone.py")
 
     def test_globs_cover_files(self):
-        code, output = self.check("PASSES 3 agents 0\nFILE *.py: no candidates, reviewed each new line\n")
+        code, output = self.check(f"{PASSES}\nFILE *.py: no candidates, reviewed each new line\n")
         self.assertEqual(code, 0, output)
 
     def test_file_needs_a_reason(self):
-        self.assert_fails(GOOD_FILES.replace("no candidates, reviewed each new line", "none"), "NO REASON")
+        self.assert_fails(GOOD_NOTES.replace("no candidates, reviewed each new line", "none"), "NO REASON")
 
     def test_candidate_needs_outcome(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: returns two now\n", "NO OUTCOME")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: returns two now\n", "NO OUTCOME")
 
     def test_outcome_needs_evidence(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: returns two now\nC1 Dropped: fine\n", "NO EVIDENCE")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: returns two now\nC1 Dropped: fine\n", "NO EVIDENCE")
 
     def test_outcome_needs_candidate(self):
-        self.assert_fails(GOOD_FILES + "C1 Dropped: disproved by reading line 4\n", "NO CANDIDATE")
+        self.assert_fails(GOOD_NOTES + "C1 Dropped: disproved by reading line 4\n", "NO CANDIDATE")
 
     def test_kept_finding_needs_citation(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: returns two now\nC1 Likely: traced it through the caller\n", "NO CITATION")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: returns two now\nC1 Likely: traced it through the caller\n", "NO CITATION")
 
     def test_preexisting_needs_no_citation(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:6: returns x\nC1 Preexisting: this was already wrong on main\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:6: returns x\nC1 Preexisting: this was already wrong on main\n")
         self.assertEqual(code, 0, output)
 
     def test_invented_code_fails(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:2: return 99\n", "NOT FOUND")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:2: return 99\n", "NOT FOUND")
 
     def test_invented_file_fails(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 nope.py:1: bad\nC1 Confirmed: ran it and it broke\nCITE nope.py:1: x\n", "no such file")
+        self.assert_fails(ONE_SUSPICION + "C1 nope.py:1: bad\nC1 Confirmed: ran it and it broke\nCITE nope.py:1: x\n", "no such file")
 
     def test_wrong_line_fails(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:1: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:1: for i in items:\n", "WRONG LINE")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:1: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:1: for i in items:\n", "WRONG LINE")
 
     def test_empty_quote_fails(self):
-        self.assert_fails(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:2:\n", "no quote given")
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:2:\n", "no quote given")
 
     def test_nearby_line_is_tolerated(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:10: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:9: for i in items:\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:10: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:9: for i in items:\n")
         self.assertEqual(code, 0, output)
 
     def test_quote_across_lines(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:9: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:9: for i in items: print(i)\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:9: bad\nC1 Confirmed: ran it and it broke\nCITE m.py:9: for i in items: print(i)\n")
         self.assertEqual(code, 0, output)
 
     def test_removed_line_found_in_base(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:2: was removed\nC1 Confirmed: compared with the base version\nCITE m.py:2: return 1\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:2: was removed\nC1 Confirmed: compared with the base version\nCITE m.py:2: return 1\n")
         self.assertEqual(code, 0, output)
 
     def test_deleted_file_found_in_base(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 gone.py:1: removed\nC1 Likely: nothing else provides this\nCITE gone.py:1: keep\n")
+        code, output = self.check(ONE_SUSPICION + "C1 gone.py:1: removed\nC1 Likely: nothing else provides this\nCITE gone.py:1: keep\n")
         self.assertEqual(code, 0, output)
 
     def test_unchanged_line_is_a_warning_only(self):
-        code, output = self.check(GOOD_FILES.replace("0\n", "1\n", 1) + "C1 m.py:6: stale\nC1 Likely: traced it through the caller\nCITE m.py:6: return x\n")
+        code, output = self.check(ONE_SUSPICION + "C1 m.py:6: stale\nC1 Likely: traced it through the caller\nCITE m.py:6: return x\n")
         self.assertEqual(code, 0, output)
         self.assertIn("OUTSIDE DIFF", output)
 
     def test_junk_line_fails(self):
-        self.assert_fails(GOOD_FILES + "some stray line\n", "BAD LINE")
+        self.assert_fails(GOOD_NOTES + "some stray line\n", "BAD LINE")
 
     def test_without_base_coverage_is_skipped(self):
+        # --help exits cleanly.
         code, output = self.check("PASSES 3 agents 0\n", "--help")
         self.assertEqual(code, 0, output)
-        result = subprocess.run([sys.executable, CHECKER], cwd=self.folder.name, input="PASSES 3 agents 0\n", text=True, capture_output=True, check=False)
-        self.assertEqual(result.returncode, 0, result.stdout)
+        # With no flags at all, no changed file needs a FILE line, so these notes pass.
+        code, output = self.run_checker("PASSES 3 agents 0\n", ())
+        self.assertEqual(code, 0, output)
 
 
 if __name__ == "__main__":

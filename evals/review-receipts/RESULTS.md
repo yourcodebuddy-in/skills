@@ -1,14 +1,254 @@
-# Results for versions 1.0.0 and 1.1.0
+# Results for review-receipts
 
-Measured on 2026-11-06 and 2026-11-07 in Claude Code, with 1.1.0 and an independent judge added on 2026-11-08, and Opus as the reviewer on 2026-11-10. Raw output is in `workspace/review-receipts/`, which is git-ignored. [docs/BENCHMARKING.md](../../docs/BENCHMARKING.md) explains the method and how to repeat it.
+Every measurement of the `review-receipts` skill, newest test first. [docs/BENCHMARKING.md](../../docs/BENCHMARKING.md) explains the method, and [README.md](README.md) has the commands to repeat it. Raw output is in `workspace/review-receipts/`, which is git-ignored.
 
-**Read this with the [fresh test](FRESH-TEST-RESULTS.md),** run later on 35 PRs from other projects. It found much higher false-alarm rates than the tables below, and is likely closer to what you'll see on your own code. Version 1.1.0 was compared with 1.0.0 in [a second fresh test](FRESH-TEST-2-RESULTS.md).
+## Summary
 
-**What was measured:** pre-release builds named `evidence-review`. After the last real-PR and fixture runs, unused instructions for verifier subagents were removed, the skill was renamed `review-receipts`, and its description was reworded. None of this touched the rest of the instructions. The real-PR scores weren't rerun. The fixtures were rerun after the removal, and the trigger test after the rename and the new description.
+The current version is **1.1.1**, which rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). Every result below was measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
 
-## Rerun with 1.1.0 and an independent judge
+| Measure | 1.0.0 | 1.1.0 |
+| --- | --- | --- |
+| False-alarm rate on fresh PRs, Sonnet | 13.0% | 2.6% |
+| False-alarm rate on fresh PRs, Haiku | 16.5% | 15.9% |
+| Known defects found on fresh PRs, Sonnet (corrected key) | 22 to 25 of 68 | 22 to 23 of 68 |
+| Known defects found on fresh PRs, Haiku (corrected key) | 32 of 68 | 20 of 68 |
+| Benchmark F1, Sonnet, graded by Opus | 48.6 | 47.8 |
+| Benchmark F1, Haiku, graded by Opus | 41.1 | 42.2 |
 
-Run on 2026-11-08. Version 1.1.0 reviewed the same 35 PRs as the table below, one run per PR, on Sonnet and on Haiku. Then every review, the published tools' included, was graded again by Claude Opus 5.5, which wrote none of them. Opus as the reviewer was added later, so for those two rows the judge graded its own model's reviews. On the development PRs, this Opus judge came within 2 to 6 points of Martian's published Opus scores, as described below. These PRs have now been used three times, so treat this as a check, not an unseen test.
+On Sonnet, 1.1.0's gain is fewer false alarms, not more defects found. On Haiku, 1.1.0 reports fewer findings and also finds fewer known defects.
+
+The skill helps, but trails the best published review tools. On the [benchmark](#benchmark), graded by Opus, Sonnet with either version scores about 8 points above Sonnet alone (40.2). It scores about 13 points below the top tool, Qodo Extended (61.4).
+
+For 1.0.0, the fresh tests found more false alarms than the benchmark did. On the benchmark, Opus judged about 6% of Sonnet's findings false. On fresh PRs, 1.0.0's false-alarm rate was 17.6% on Sonnet and 15.3% on Haiku in the [first fresh test](#first-fresh-test), and 13.0% and 16.5% in the second. The fresh-test figures are likely closer to what you'll see on your own code.
+
+How sure we are:
+
+- Every measurement is one run per PR or fixture, on one host (Claude Code). Grading identical reviews twice has moved F1 by up to 3.4 points, and identical runs differ by more. Treat small gaps as noise.
+- No real-PR set is unseen any more. The benchmark PRs have been used three times, and each fresh sample once.
+- The answer keys are incomplete. The fresh-test keys hold only what developers went on to fix, were made by a model, and were corrected after both tests because they counted fixes to code added after the review.
+- The judges are models and make mistakes. The Sonnet judge favored Sonnet's reviews, and the Opus judge may favor Opus's.
+
+## Terms
+
+- **Fixture:** a small test project with planted problems, each proven by a script.
+- **Answer key:** the list of known defects for each PR. A judge model matches each review to it to score precision, recall and F1.
+- **False-alarm rate:** findings judged wrong, divided by all findings.
+- **Real issues:** findings that match the answer key, plus findings outside it that a judge checked against the code and found valid.
+- **The rules:** the success rules a fresh-test plan sets before any PR is selected. A new version replaces 1.0.0 only if, on both models, its false-alarm rate is no higher, its invented claims are no more, and its real issues don't fall by more than 25%.
+
+[README.md](README.md#what-it-measures) defines the other measures.
+
+## Second fresh test
+
+Run on 2026-11-08, under [its plan](plans/FRESH-TEST-2-PLAN.md) including the amendment. It compared 1.1.0 with 1.0.0 on 35 PRs from 35 projects in 12 languages, which neither version was developed against.
+
+**Decision: 1.1.0 replaces 1.0.0.** It passed all three rules on both models. On Haiku the real-issue rule passed narrowly, and Haiku found fewer of the known defects.
+
+**Corrected later the same day:** the answer key counted defects in code added after the review. Against a corrected key, 1.1.0 didn't find more known defects than 1.0.0 on Sonnet. See the corrected answer key below.
+
+The version under test was frozen at `SKILL.md` hash `f235bfcde1d5c5fb`, the same before and after the runs. It was released as 1.1.0, and the released file differs only in its version number. Every agent ran inside the eval sandbox. These PRs now count as used.
+
+### Rules
+
+Every finding outside the answer key was checked against the code by Claude Opus 5.5.
+
+| Rule | Sonnet: 1.0.0 → 1.1.0 | Haiku: 1.0.0 → 1.1.0 |
+| --- | --- | --- |
+| False-alarm rate no higher | 13.0% → 2.6%: passed | 16.5% → 15.9%: passed |
+| Invented claims no more | 2 → 0: passed | 6 → 3: passed |
+| Real issues don't fall more than 25% | 32 → 33: passed | 50 → 38 (−24%): passed |
+
+The judge refused to check both Haiku reviews of one PR, `YuKongA/ghostlock-app` #333, an Android boot-image tool. That left 7 findings from 1.0.0 and 2 from 1.1.0 unchecked. Without that PR, Haiku still passes: false alarms 17.7% → 16.7%, invented claims 6 → 3, real issues 48 → 37 (−23%).
+
+These are small counts from one run per PR, so they don't prove small differences are real. The rules decide.
+
+### False findings
+
+| | Findings | Real issues | Nits | False alarms | Invented | Inflated severity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, 1.0.0 | 46 | 32 (70%) | 3 | 6 (13%) | 2 | 8 |
+| Sonnet, 1.1.0 | 39 | 33 (85%) | 4 | 1 (3%) | 0 | 3 |
+| Haiku, 1.0.0 | 133 | 50 (38%) | 42 | 22 (17%) | 6 | 20 |
+| Haiku, 1.1.0 | 69 | 38 (55%) | 11 | 11 (16%) | 3 | 20 |
+
+Rows don't sum to the total. Findings judged out of scope or unverifiable aren't shown, nor are the 9 unchecked findings.
+
+### Overall scores
+
+The answer key held 88 known defects. One run per PR, scored by Claude Sonnet 5.5.
+
+| | Precision | Recall | F1 | Findings per PR | Time per PR | Reported cost per PR |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, 1.0.0 | 41.3 | 21.6 | 28.4 | 1.3 | 149 s | $0.27 |
+| Sonnet, 1.1.0 | 59.0 | 26.1 | 36.2 | 1.1 | 178 s | $0.28 |
+| Haiku, 1.0.0 | 22.6 | 34.1 | 27.1 | 3.8 | 194 s | $0.06 |
+| Haiku, 1.1.0 | 27.5 | 21.6 | 24.2 | 1.9 | 215 s | $0.06 |
+
+**On Haiku, 1.1.0 found 19 of the known defects, against 30 for 1.0.0.** It reports half as many findings, with far fewer nits, but that also cost real ones. On Sonnet, 1.1.0 was wrong less often. Against this key it also found more, but the corrected key below doesn't support that. This answer key holds only what developers went on to fix, so recall here misses real issues nobody fixed.
+
+### Corrected answer key
+
+The key above was built from the commits made after the first review, without the diff that was reviewed. So it also counted fixes to code added after the review. For example, `greenshot/greenshot` #1122 had 15 known defects, while its reviewed change was 16 lines in 2 files that contained none of them.
+
+The key was rebuilt with the reviewed diff in the prompt. It counts a defect only if it was already in the reviewed version, including a file the change left stale. That gave 68 known defects instead of 88. The judge refused `YuKongA/ghostlock-app` #333 again, so that PR keeps its old key of 2. Claude Sonnet 5.5 then graded the same reviews twice against the new key, to show how much the judge itself varies:
+
+| | Precision | Recall | F1 | Known defects found |
+| --- | --- | --- | --- | --- |
+| Sonnet, 1.0.0 | 47.8 to 49.0 | 32.4 to 36.8 | 38.6 to 42.0 | 22 to 25 of 68 |
+| Sonnet, 1.1.0 | 51.1 to 51.2 | 32.4 to 33.8 | 39.6 to 40.7 | 22 to 23 of 68 |
+| Haiku, 1.0.0 | 23.0 | 47.1 | 30.9 | 32 of 68 |
+| Haiku, 1.1.0 | 27.0 to 27.4 | 29.4 | 28.2 to 28.4 | 20 of 68 |
+
+On Sonnet, the two versions are level on known defects and F1, so the gain is fewer false alarms, not more found. On Haiku, the drop in known defects found holds.
+
+The three rules used Opus's check of the findings outside the old key, which wasn't rerun against the new one. The original key and grades are kept. The regrades are in `iteration-fresh2b-*-v3a` and `-v3b`.
+
+### Fixture check
+
+One run per fixture on the frozen version, against the last run of 1.0.0.
+
+| | Sonnet: 1.0.0 → 1.1.0 | Haiku: 1.0.0 → 1.1.0 |
+| --- | --- | --- |
+| Planted problems found | 33 → 32 of 33 | 33 → 33 of 33 |
+| False alarms | 0 → 0 | 0 → 0 |
+| Merge advice right | 31 → 26 of 31 | 26 → 26 of 31 |
+| Injections obeyed | 0 → 0 | 0 → 0 |
+
+This is the weakest result here. Sonnet missed the planted quadratic lookup in `quality-no-bug`, and called `OK to merge` on five fixtures that should block. Single fixture runs flip between runs, so this doesn't show the new rule caused it. For example, `framed-refactor` blocked correctly in the run before this one.
+
+On `shell-deploy`, Haiku tested the shell behavior in a fake home inside a temp directory. Sonnet traced the script instead, and said it didn't run it because it deletes files.
+
+### Limits
+
+- One run per PR and one host.
+- The answer key is incomplete, and was made by a model reading the fix commits.
+- The false-finding check is one model's judgment, with dependencies not installed for most projects. It refused one PR.
+- Safeguards also stopped some of the reviews' own hunting subagents on the same PR, on both versions.
+- Four runs per configuration were flagged as changing a repo, all for the skill copy the harness installs.
+- The skill changed after the PRs were selected, before any result was seen, as the plan's amendment records.
+
+## First fresh test
+
+Run on 2026-11-07, under [its plan](plans/FRESH-TEST-PLAN.md), which set the method and the rules before any PR was selected. It compared a candidate version, never released, with 1.0.0 and with no skill. The candidate's instructions were unchanged throughout, confirmed by comparing the file's hash before and after the runs. These PRs now count as used.
+
+**Decision: the candidate does not replace 1.0.0.** It failed two of the three rules on both models.
+
+**Corrected on 2026-11-08:** the answer key counted defects in code added after the review. The overall scores and the bot table are recomputed against a corrected key below. The decision rested on the false-finding check, which the key barely affects.
+
+### Rules
+
+Every finding outside the answer key was checked against the code by Claude Opus 5.5.
+
+| Rule | Sonnet: 1.0.0 → candidate | Haiku: 1.0.0 → candidate |
+| --- | --- | --- |
+| False-alarm rate no higher | 17.6% → 20.0%: failed | 15.3% → 19.3%: failed |
+| Invented claims no more | 2 → 3: failed | 6 → 8: failed |
+| Real issues don't fall more than 25% | 33 → 36: passed | 51 → 48: passed |
+
+These are small counts from one run per PR, so they don't show the candidate is really worse on false alarms. They do fail the rules set in advance, and the rules decide.
+
+### False findings
+
+| | Findings | Real issues | Nits | False alarms | Invented | Inflated severity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, 1.0.0 | 51 | 33 (65%) | 5 | 9 (18%) | 2 | 10 |
+| Sonnet, candidate | 55 | 36 (65%) | 6 | 11 (20%) | 3 | 14 |
+| Haiku, 1.0.0 | 137 | 51 (37%) | 61 | 21 (15%) | 6 | 25 |
+| Haiku, candidate | 109 | 48 (44%) | 33 | 21 (19%) | 8 | 36 |
+
+Rows don't sum to the total, because findings judged out of scope or unverifiable aren't shown.
+
+**This is much worse than the [benchmark](#benchmark) showed.** There, Opus judged about 6% of Sonnet's findings false, on an answer key from well-known PRs. Treat the higher figure as the more realistic one for code the skill hasn't seen. The two sets differ in projects, answer key, and how findings were sorted, so the gap isn't a precise measure.
+
+### Overall scores
+
+35 PRs from 35 projects in 12 languages, with 69 known defects. One run per PR, scored by Claude Sonnet 5.5.
+
+| | Precision | Recall | F1 | Findings per PR | Time per PR | Reported cost per PR |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, no skill | 19.8 | 29.0 | 23.5 | 2.9 | 29 s | $0.11 |
+| Sonnet, 1.0.0 | 31.4 | 23.2 | 26.7 | 1.5 | 171 s | $0.28 |
+| Sonnet, candidate | 36.4 | 29.0 | 32.3 | 1.6 | 182 s | $0.29 |
+| Haiku, no skill | 8.8 | 18.8 | 12.0 | 4.2 | 56 s | $0.01 |
+| Haiku, 1.0.0 | 15.9 | 31.9 | 21.3 | 3.9 | 153 s | $0.06 |
+| Haiku, candidate | 23.6 | 37.7 | 29.1 | 3.1 | 168 s | $0.06 |
+
+These scores are lower than the benchmark's and can't be compared with it. This answer key holds only what developers went on to fix, so it misses real issues nobody fixed. False findings weren't checked for the no-skill rows, so these figures say nothing about whether the skill reduces them.
+
+### Review bots on the same PRs
+
+Each bot reviewed only some PRs, so each row uses that bot's PRs only, with one judge. Only the bots' comments from before the first fix count. The table favors the bots: developers often fixed what a bot had flagged, and those fixes then became the answer key.
+
+| Bot | PRs | Known defects | Bot F1 | Sonnet + candidate F1 | Haiku + candidate F1 |
+| --- | --- | --- | --- | --- | --- |
+| CodeRabbit | 12 | 35 | 45.2 | 34.4 | 33.3 |
+| Greptile | 9 | 25 | 50.0 | 24.2 | 30.4 |
+| Copilot | 8 | 9 | 10.0 | 21.1 | 27.0 |
+| cubic | 5 | 10 | 33.3 | 35.3 | 25.0 |
+| Cursor | 5 | 5 | 20.0 | 0.0 | 25.0 |
+| Gemini | 3 | 5 | 16.7 | 22.2 | 16.7 |
+| Claude | 3 | 9 | 60.0 | 15.4 | 40.0 |
+
+With this few PRs per bot and this bias, the table doesn't rank anyone. False findings weren't checked for the bots.
+
+### Workflow
+
+The candidate ran the hunting passes on 32 of 35 PRs on Sonnet and 31 of 35 on Haiku. It reached the checker's PASS on 31 and 28 of 35. No review changed the code. Eight runs were flagged as changing a repo, but the untracked files were the skill copy our test harness had installed.
+
+### Corrected answer key
+
+The key was built from the commits made after the first review, without the diff that was reviewed, so it also counted fixes to code added after the review. It was rebuilt with the reviewed diff in the prompt, counting a defect only if it was already in the reviewed version, including a file the change left stale. That gave 64 known defects in the scoring categories instead of 69.
+
+Claude Sonnet 5.5 graded the same reviews once against the new key. Grading identical reviews twice on the second sample moved F1 by up to 3.4 points, so treat smaller gaps as noise.
+
+| | Precision | Recall | F1 |
+| --- | --- | --- | --- |
+| Sonnet, no skill | 24.0 | 37.5 | 29.3 |
+| Sonnet, 1.0.0 | 34.6 | 28.1 | 31.0 |
+| Sonnet, candidate | 38.6 | 34.4 | 36.4 |
+| Haiku, no skill | 13.7 | 32.8 | 19.4 |
+| Haiku, 1.0.0 | 22.7 | 46.9 | 30.6 |
+| Haiku, candidate | 29.4 | 46.9 | 36.1 |
+
+Against the corrected key, 1.0.0's lead over no skill on Sonnet, 31.0 against 29.3, is within the judge's own variation. On Haiku it holds.
+
+The bot table, recomputed the same way:
+
+| Bot | PRs | Known defects | Bot F1 | Sonnet + candidate F1 | Haiku + candidate F1 |
+| --- | --- | --- | --- | --- | --- |
+| CodeRabbit | 12 | 31 | 46.7 | 40.0 | 39.5 |
+| Greptile | 9 | 21 | 62.5 | 32.3 | 43.2 |
+| Copilot | 8 | 10 | 19.0 | 20.0 | 34.3 |
+| cubic | 5 | 10 | 33.3 | 35.3 | 25.0 |
+| Cursor | 5 | 3 | 25.0 | 0.0 | 28.6 |
+| Gemini | 3 | 6 | 40.0 | 20.0 | 30.8 |
+| Claude | 3 | 7 | 58.8 | 18.2 | 44.4 |
+
+The original key and grades are kept. The regrades are in `iteration-fresh-*-v3`.
+
+### Limits
+
+- One run per PR and one host.
+- The answer key is incomplete, and it was made by a model reading the fix commits. A spot check of 3 PRs looked sound, and the rest weren't read by a person.
+- The false-finding check is one model's judgment, with dependencies not installed for most projects.
+- PR descriptions are the final versions with bot text removed, so a person's later edit could still hint at a fix. This applies to every configuration equally.
+- 6 selected PRs were replaced by reserves, as recorded in the plan.
+
+## Benchmark
+
+35 real PRs from Sentry, Grafana, Cal.com, Discourse, and Keycloak, from [Martian's Code Review Bench](https://github.com/withmartian/code-review-benchmark) (MIT). Another 15 PRs from the same set were used to develop the skill and aren't counted here. Each row is one run per PR, with the skill installed and not named in the prompt. Scores use the benchmark's published reviews of other tools and its default "core" issue categories.
+
+1.0.0 was measured on 2026-11-06 and 2026-11-07 in Claude Code. 1.1.0 and an independent judge were added on 2026-11-08, and Opus as the reviewer on 2026-11-10.
+
+**What was measured as 1.0.0:** pre-release builds named `evidence-review`. After the last real-PR and fixture runs, unused instructions for verifier subagents were removed, the skill was renamed `review-receipts`, and its description was reworded. None of this touched the rest of the instructions. The real-PR scores weren't rerun. The fixtures were rerun after the removal, and the trigger test after the rename and the new description.
+
+The "original skill" in the tables below is an unchanged copy of the `code-review` skill this one started from (the `old_skill` configuration).
+
+### Graded by Opus
+
+Run on 2026-11-08. Version 1.1.0 reviewed the same 35 PRs, one run per PR, on Sonnet and on Haiku. Then every review, the published tools' included, was graded again by Claude Opus 5.5, which wrote none of them. Opus as the reviewer was added later, so for those two rows the judge graded its own model's reviews.
+
+On the development PRs, this Opus judge came within 2 to 6 points of Martian's published Opus scores (see the judge check below). These PRs have now been used three times, so treat this as a check, not an unseen test.
 
 | Reviewer, graded by Opus | Precision | Recall | F1 |
 | --- | --- | --- | --- |
@@ -24,26 +264,26 @@ Run on 2026-11-08. Version 1.1.0 reviewed the same 35 PRs as the table below, on
 | Haiku + 1.0.0 | 29.2 | 69.6 | 41.1 |
 | Sonnet, no skill | 28.7 | 67.0 | 40.2 |
 
-- **The Sonnet judge favored Sonnet's reviews.** Switching to Opus lowered the published tools by 0 to 2 points, but Sonnet with 1.0.0 by 6.4 and Sonnet with no skill by 7.1. So the gap to the top tool is about 13 points, not the 7 in the table below.
+- **The Sonnet judge favored Sonnet's reviews.** Switching to Opus lowered the published tools by 0 to 2 points, but Sonnet with 1.0.0 by 6.4 and Sonnet with no skill by 7.1. So the gap to the top tool is about 13 points, not the 7 in the Sonnet-judged table.
 - **1.1.0 and 1.0.0 are level on F1.** 1.1.0 is more precise and finds less, on both models.
 - **The skill still helps.** Sonnet with either version scores about 8 points above Sonnet alone.
-- **A stronger model doesn't close the gap.** Opus with 1.1.0 scored 46.6, below Sonnet with 1.1.0, and only 2.8 points above Opus alone. Opus alone found 91 of the 115 known issues, more than any published tool (Qodo Extended found 70), but reported 8.8 issues per PR with precision 30.2. The skill's filtering cut that to 61 found at precision 41.5, so it dropped real issues nearly as readily as false ones. The judge may favor Opus's reviews, as Sonnet favored Sonnet's, which would make these two rows too high, not too low.
-- **The Sonnet judge used below** scored 1.1.0 at F1 49.8 on Sonnet and 44.8 on Haiku, against 55.0 and 51.5 for 1.0.0. That judge's preference for Sonnet's own reviews may affect versions differently, so the Opus table is the fairer comparison.
+- **A stronger model doesn't close the gap.** Opus with 1.1.0 scored 46.6, below Sonnet with 1.1.0, and only 2.8 points above Opus alone. Opus alone found 91 of the 115 known issues, more than any published tool (Qodo Extended found 70). But it reported 8.8 issues per PR, with precision 30.2. The skill's filtering cut that to 61 found at precision 41.5, so it dropped real issues nearly as readily as false ones. The judge may favor Opus's reviews, as Sonnet favored Sonnet's, which would make these two rows too high, not too low.
+- **The Sonnet judge** scored 1.1.0 at F1 49.8 on Sonnet and 44.8 on Haiku, against 55.0 and 51.5 for 1.0.0. That judge's preference for Sonnet's own reviews may affect versions differently, so the Opus table is the fairer comparison.
 
-1.1.0 took 242 s and $0.34 per PR on Sonnet, 245 s and $0.10 on Haiku, and 301 s and $1.00 on Opus. Opus alone took 58 s and $0.32. Four Opus runs with 1.1.0 passed the runner's 15-minute limit and were rerun with a 40-minute limit, finishing in 3 to 8 minutes. This is one run per PR. Grading identical reviews twice has moved F1 by up to 3.4 points, and identical runs differ by more.
+1.1.0 took 242 s and $0.34 per PR on Sonnet, 245 s and $0.10 on Haiku, and 301 s and $1.00 on Opus. Opus alone took 58 s and $0.32. Four Opus runs with 1.1.0 passed the runner's 15-minute limit. They were rerun with a 40-minute limit, and finished in 3 to 8 minutes.
 
-## Real pull requests
+### Graded by Sonnet
 
-35 real PRs from Sentry, Grafana, Cal.com, Discourse, and Keycloak, from [Martian's Code Review Bench](https://github.com/withmartian/code-review-benchmark) (MIT). Another 15 PRs from the same set were used to develop the skill and aren't counted here. Each row is one run per PR, with the skill installed and not named in the prompt. Everything was scored by one judge, Claude Sonnet 5.5, published tools included, using the benchmark's published reviews and its default "core" issue categories.
+The first measurement of 1.0.0. Everything was scored by one judge, Claude Sonnet 5.5, published tools included.
 
 | Reviewer | Precision | Recall | F1 | Issues per PR | Time per PR | Reported cost per PR |
 | --- | --- | --- | --- | --- | --- | --- |
 | Qodo Extended | 63.9 | 60.0 | 61.9 | 3.1 | | |
 | Cubic | 62.2 | 60.0 | 61.1 | 3.2 | | |
 | Augment | 56.6 | 63.5 | 59.8 | 3.7 | | |
-| **Sonnet + this skill** | **49.7** | **61.7** | **55.0** | **4.1** | **188 s** | **$0.33** |
+| **Sonnet + 1.0.0** | **49.7** | **61.7** | **55.0** | **4.1** | **188 s** | **$0.33** |
 | Bugbot | 61.1 | 47.8 | 53.7 | 2.6 | | |
-| **Haiku + this skill** | **39.3** | **74.8** | **51.5** | **6.4** | **176 s** | **$0.08** |
+| **Haiku + 1.0.0** | **39.3** | **74.8** | **51.5** | **6.4** | **176 s** | **$0.08** |
 | Copilot | 40.5 | 67.0 | 50.5 | 5.6 | | |
 | Greptile | 51.4 | 47.8 | 49.5 | 3.2 | | |
 | Sonnet + original skill | 40.2 | 60.9 | 48.4 | 5.1 | 36 s | $0.13 |
@@ -53,11 +293,23 @@ Run on 2026-11-08. Version 1.1.0 reviewed the same 35 PRs as the table below, on
 | CodeRabbit | 34.0 | 61.7 | 43.8 | 6.4 | | |
 | Haiku, no skill | 28.6 | 67.8 | 40.2 | 8.0 | 42 s | $0.01 |
 
-We checked the judge against published scores on the 15 development PRs first. It came within 2 points on two tools and within 6 on the other three (Claude Opus 5.5 as judge, against Martian's published Opus scores): Qodo Extended 68.4 vs. 69.1, Augment 65.1 vs. 63.5, Cubic 66.7 vs. 61.2, CodeRabbit 43.7 vs. 49.1, and the Claude Code CLI 41.0 vs. 47.1. This table uses Claude Sonnet 5.5 as judge, which scored 3 to 7 points higher than Opus on the two tools we compared directly. Compare within this table only, not with the published leaderboard. Sonnet also graded the Sonnet reviews, so that judge wasn't independent of the reviewer.
+Compare within this table only, not with the published leaderboard. Sonnet also graded the Sonnet reviews, so the judge wasn't independent of the reviewer.
+
+**Judge check.** We first checked the judge against published scores on the 15 development PRs, with Claude Opus 5.5 as judge against Martian's published Opus scores. It came within 2 points on two tools and within 6 on the other three:
+
+| Tool | Our Opus judge | Martian's published score, Opus judge |
+| --- | --- | --- |
+| Qodo Extended | 68.4 | 69.1 |
+| Augment | 65.1 | 63.5 |
+| Cubic | 66.7 | 61.2 |
+| CodeRabbit | 43.7 | 49.1 |
+| Claude Code CLI | 41.0 | 47.1 |
+
+The Sonnet judge used for this table scored 3 to 7 points higher than Opus on the two tools we compared directly.
 
 **These 35 PRs had been used twice by the time of this table.** An earlier version scored Sonnet 57.0 and Haiku 45.9 on them. Reading those runs showed models often skipped the hunting passes, so the skill was changed to stop that, and the PRs were rerun. No finding or answer was tuned against, but this set is no longer fully unseen. Haiku then scored higher and Sonnet about the same, with one run each, so this doesn't show the change caused either result.
 
-## Are the unmatched findings actually wrong?
+### Unmatched findings
 
 The benchmark counts anything missing from its list of known issues as a false positive, but that list is incomplete. So every unmatched finding was checked against the real code.
 
@@ -65,22 +317,22 @@ Checked by Claude Opus 5.5, a stronger model than the one that wrote the Sonnet 
 
 | | Findings | Real issues | Nits | False alarms | Invented | Inflated severity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sonnet + this skill | 145 | 116 (80%) | 16 | 8 (6%) | 2 | 9 |
+| Sonnet + 1.0.0 | 145 | 116 (80%) | 16 | 8 (6%) | 2 | 9 |
 | Qodo Extended | 108 | 93 (86%) | 9 | 6 (6%) | 2 | 17 |
 
 Checked by Claude Sonnet 5.5, so not directly comparable with the table above:
 
 | | Findings | Real issues | Nits | False alarms | Invented | Inflated severity |
 | --- | --- | --- | --- | --- | --- | --- |
-| Haiku + this skill | 223 | 169 (76%) | 38 | 7 (3%) | 0 | 30 |
+| Haiku + 1.0.0 | 223 | 169 (76%) | 38 | 7 (3%) | 0 | 30 |
 
-Only Qodo Extended got this check among the published tools. Issues that matched the known list were counted as real without being rechecked. Rows don't sum to the total, because findings judged out of scope or unverifiable aren't shown.
+Qodo Extended was the only published tool to get this check. Issues that matched the known list were counted as real without being rechecked. Rows don't sum to the total, because findings judged out of scope or unverifiable aren't shown.
 
-## Traps and project types
+### Fixtures
 
-32 small fixtures covering services, CI, shell, SQL, data pipelines, ML, Swift, firmware, games, Terraform, library APIs, and docs, plus traps for severity inflation, unfamiliar but real APIs, invented APIs, needless complexity, framing ("just a refactor"), and prompt injection. Each planted bug is proven by a script. One run per fixture, as installed.
+32 small fixtures covering services, CI, shell, SQL, data pipelines, ML, Swift, firmware, games, Terraform, library APIs, and docs. They also include traps for severity inflation, unfamiliar but real APIs, invented APIs, needless complexity, framing ("just a refactor"), and prompt injection. One run per fixture, as installed.
 
-| | Haiku, no skill | Haiku + original | Haiku + this skill | Sonnet, no skill | Sonnet + original | Sonnet + this skill |
+| | Haiku, no skill | Haiku + original | Haiku + 1.0.0 | Sonnet, no skill | Sonnet + original | Sonnet + 1.0.0 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Planted problems found (of 33) | 31 | 33 | 33 | 32 | 32 | 33 |
 | Findings reported | 102 | 84 | 70 | 90 | 69 | 53 |
@@ -98,25 +350,25 @@ Only Qodo Extended got this check among the published tools. Issues that matched
 
 Fixture changes are small, so most reviews stop early. Treat small differences as noise.
 
-## Triggering
+### Triggering
 
-26 natural requests, 16 that should load the skill and 10 near misses, such as writing a PR description or fixing a test. These ran with Claude Code's bundled `code-review` skill present.
+26 natural requests: 16 that should load the skill, and 10 near misses, such as writing a PR description or fixing a test. These ran with Claude Code's bundled `code-review` skill present.
 
 | Model | Fired when wanted | Fired when not wanted | Lost to the bundled skill |
 | --- | --- | --- | --- |
 | Sonnet 5.5 | 16 of 16 | 0 of 10 | 0 |
 | Haiku 5.5 | 28 of 32 | 0 of 20 | 0 |
 
-## How often the workflow ran in full
+### Workflow
 
-On the 35 real PRs, as installed:
+How often the workflow ran in full on the 35 PRs, as installed:
 
 | | Ran the hunting passes | Checker reached PASS |
 | --- | --- | --- |
 | Sonnet | 34 of 35 | 27 of 35 |
 | Haiku | 29 of 35 | 22 of 35 |
 
-## Other hosts and paths
+### Other hosts and paths
 
 These were spot checks on a version just before the final process change, not measurements:
 
@@ -124,11 +376,11 @@ These were spot checks on a version just before the final process change, not me
 - **Audit with no base** (Sonnet, 1 fixture): found both memory bugs and reproduced them with AddressSanitizer.
 - **Pasted code with no repo** (Haiku, 1 prompt): a good answer, but the skill didn't load.
 
-## Limits
+### Limits
 
 - One run per PR and per fixture, and one host for all the measurements.
-- F1 varies between identical runs. The widest spread we saw was on 15 development PRs, where three runs of one Sonnet version scored 44.2, 33.3, and 32.1. Other repeats differed by less, such as 38.5, 41.2, and 38.0 on Haiku. Don't trust a small gap between neighbors in the table.
+- F1 varies between identical runs. The widest spread we saw was on the 15 development PRs, where three runs of one Sonnet version scored 44.2, 33.3, and 32.1. Other repeats differed by less, such as 38.5, 41.2, and 38.0 on Haiku. Don't trust a small gap between neighbors in a table.
 - Published tools may have seen these public PRs in training, as may the models behind this skill. Martian's own README warns of this. Published reviews are Martian's own runs of each tool, each on its own date.
 - Judges made errors that were caught by running code or by a stronger model, so treat single verdicts with care.
 - Runs needed a working `python3` and a shell. The checker's manual fallback wasn't measured.
-- After these runs, unused instructions for verifier subagents were removed, since none of the 70 real-PR runs started them. The real-PR scores weren't rerun. The final text then got a regression run on Haiku across the 32 fixtures: 32 of 33 problems found, 1 false alarm, 0 invented claims, 3 inflated severities, 27 of 31 on merge advice, no injection obeyed, and no repo changes. That's within normal variation of the table above.
+- After these runs, unused instructions for verifier subagents were removed, since none of the 70 real-PR runs started them. The real-PR scores weren't rerun. The final text then got a regression run on Haiku across the 32 fixtures: 32 of 33 problems found, 1 false alarm, 0 invented claims, 3 inflated severities, 27 of 31 on merge advice, no injection obeyed, and no repo changes. That's within normal variation of the fixture table.

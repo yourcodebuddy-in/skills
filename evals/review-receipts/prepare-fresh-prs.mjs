@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds a fresh real-PR suite, following FRESH-TEST-PLAN.md. Finding and selecting PRs uses only GitHub.
+// Builds a fresh real-PR suite, following plans/FRESH-TEST-PLAN.md. Finding and selecting PRs uses only GitHub.
 //   node evals/review-receipts/prepare-fresh-prs.mjs search     finds candidates, into workspace/review-receipts/cache/fresh
 //   node evals/review-receipts/prepare-fresh-prs.mjs select     picks the PRs by fixed rules, into fresh-prs.json
 //   node evals/review-receipts/prepare-fresh-prs.mjs build      makes a local repo for each PR, taking reserves for any that fail
@@ -34,7 +34,7 @@ const SEEDS = { 1: "fresh-2026-11-07", 2: "fresh-2-2026-11-08" };
 const SNAPSHOTS = join(ROOT, "workspace/review-receipts/cache/snapshots");
 const BOT_ITERATION = join(ROOT, `workspace/review-receipts/iteration-fresh${SUFFIX}-bots`);
 
-// All fixed in FRESH-TEST-PLAN.md.
+// All fixed in plans/FRESH-TEST-PLAN.md.
 const SEED = SEEDS[SAMPLE];
 // One search per month, so results aren't all from the end of the window.
 const MERGED_WINDOWS = ["2026-08-01..2026-08-31", "2026-09-01..2026-09-30", "2026-10-01..2026-10-31"];
@@ -59,7 +59,7 @@ const GRAPHQL_BATCH = 15;
 // Only one PR per repo can be used, so a few per repo is enough to allow for ones that fail the rules.
 const MAX_PER_REPO = 3;
 
-// PRs replaced because no answer key could be made. Recorded in FRESH-TEST-PLAN.md.
+// PRs replaced because no answer key could be made. Recorded in plans/FRESH-TEST-PLAN.md.
 const NO_ANSWER_KEY = new Set(["rapid7-metasploit-framework-21837"]);
 
 // Bots add these blocks to PR descriptions, sometimes after the review, so they could hint at what's wrong.
@@ -72,15 +72,24 @@ const BOT_BLOCKS = [
   /<!-- codesmith:autofix:disabled -->/g,
 ];
 
+// Very large repos are slow to copy for every run, so they count as PRs that can't be built.
+const MAX_REPO_KB = 2_000_000;
+
+// The answer key is built by this model, from the reviewed diff and the later commits, each cut to this length.
+const JUDGE_MODEL = "claude-opus-5-5";
+const MAX_PATCH_CHARS = 60_000;
+
+const PR_PROMPT = "Review this pull request: the `feature` branch against `main`.";
+const GIT_IDENTITY = ["-c", "user.name=Dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"];
+
 function stripBotText(body) {
   return BOT_BLOCKS.reduce((text, block) => text.replace(block, ""), body ?? "").trim();
 }
 
-// Very large repos are slow to copy for every run, so they count as PRs that can't be built.
-const MAX_REPO_KB = 2_000_000;
-
-const JUDGE_MODEL = "claude-opus-5-5";
-const MAX_PATCH_CHARS = 60_000;
+// A fixed order that only the seed decides, so every selection step can be repeated.
+function order(id) {
+  return createHash("sha256").update(`${SEED}:${id}`).digest("hex");
+}
 
 function gh(...args) {
   const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -102,7 +111,15 @@ async function ghWithRetry(...args) {
   }
 }
 
-async function search() {
+function run(command, args, cwd, input) {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", input, maxBuffer: 1 << 30 });
+  if (result.status !== 0) throw new Error(`${command} ${args.slice(0, 3).join(" ")}: ${result.stderr.slice(0, 300)}`);
+  return result.stdout;
+}
+
+// Every merged PR a listed bot reviewed in the window, one search per month, bot and language.
+// Progress is saved after each search, so an interrupted run resumes.
+async function searchMergedPrs() {
   mkdirSync(CACHE, { recursive: true });
   const progress = join(CACHE, "found.json");
   const found = new Map(existsSync(progress) ? JSON.parse(readFileSync(progress, "utf8")).map((c) => [c.url, c]) : []);
@@ -127,14 +144,15 @@ async function search() {
       }
     }
   }
-  const all = [...found.values()].map((c) => {
+  return [...found.values()].map((c) => {
     const [, owner, name, number] = c.url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
     return { ...c, owner, name, number, repoName: `${owner}/${name}` };
   });
-  console.log(`${all.length} PRs found across ${new Set(all.map((c) => c.repoName)).size} repos`);
+}
 
-  // Check stars first, since most results are from small repos and this saves many detail requests.
-  const repoNames = [...new Set(all.map((c) => c.repoName))];
+// Public, non-fork repos with enough stars. Checked first, since most results are from small repos
+// and this saves many detail requests.
+async function popularRepos(repoNames) {
   const popular = new Set();
   for (let i = 0; i < repoNames.length; i += REPO_BATCH) {
     const batch = repoNames.slice(i, i + REPO_BATCH);
@@ -148,7 +166,11 @@ async function search() {
     }
     console.log(`repos checked ${Math.min(i + REPO_BATCH, repoNames.length)}/${repoNames.length}, ${popular.size} popular`);
   }
+  return popular;
+}
 
+// Up to MAX_PER_REPO PRs from each popular repo, in seeded order.
+function shortlistByRepo(all, popular) {
   const perRepo = new Map();
   for (const c of all.filter((x) => popular.has(x.repoName)).sort((a, b) => order(a.url).localeCompare(order(b.url)))) {
     const taken = perRepo.get(c.repoName) ?? [];
@@ -156,7 +178,11 @@ async function search() {
   }
   const shortlist = [...perRepo.values()].flat();
   console.log(`${shortlist.length} PRs shortlisted from ${perRepo.size} popular repos`);
+  return shortlist;
+}
 
+// What the selection rules need about each PR: its size, author, commits and reviews.
+async function fetchDetails(shortlist) {
   const details = [];
   for (let i = 0; i < shortlist.length; i += GRAPHQL_BATCH) {
     const batch = shortlist.slice(i, i + GRAPHQL_BATCH);
@@ -173,12 +199,16 @@ async function search() {
     console.log(`details ${Math.min(i + GRAPHQL_BATCH, shortlist.length)}/${shortlist.length}`);
     await sleep(1000);
   }
-  writeFileSync(join(CACHE, "candidates.json"), `${JSON.stringify(details)}\n`);
-  console.log(`${details.length} candidates with details`);
+  return details;
 }
 
-function order(id) {
-  return createHash("sha256").update(`${SEED}:${id}`).digest("hex");
+async function search() {
+  const all = await searchMergedPrs();
+  console.log(`${all.length} PRs found across ${new Set(all.map((c) => c.repoName)).size} repos`);
+  const popular = await popularRepos([...new Set(all.map((c) => c.repoName))]);
+  const details = await fetchDetails(shortlistByRepo(all, popular));
+  writeFileSync(join(CACHE, "candidates.json"), `${JSON.stringify(details)}\n`);
+  console.log(`${details.length} candidates with details`);
 }
 
 // Applies the plan's rules to one candidate. Returns the PR, or the reason it was left out.
@@ -218,6 +248,7 @@ function qualify(candidate) {
   };
 }
 
+// Takes PRs one language at a time in seeded order, at most one per repo, until it has count.
 function takeInTurns(prs, count) {
   const byLanguage = new Map();
   for (const pr of [...prs].sort((a, b) => order(a.id).localeCompare(order(b.id)))) {
@@ -240,6 +271,7 @@ function takeInTurns(prs, count) {
   return picked;
 }
 
+// Applies the rules to every candidate, leaving out repos used in earlier samples, and writes the manifest.
 function select() {
   const candidates = JSON.parse(readFileSync(join(CACHE, "candidates.json"), "utf8"));
   const reasons = {};
@@ -313,19 +345,13 @@ ${patches}
 </later_commits>`;
 }
 
-function run(command, args, cwd, input) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", input, maxBuffer: 1 << 30 });
-  if (result.status !== 0) throw new Error(`${command} ${args.slice(0, 3).join(" ")}: ${result.stderr.slice(0, 300)}`);
-  return result.stdout;
-}
-
 // A small repo with main at the PR's merge base and feature holding the PR as it was before its first
 // review, with no history, so a run can't read later fixes or the review threads.
 function snapshot(pr, mergeBase, message) {
   const target = join(SNAPSHOTS, pr.id);
   if (existsSync(join(target, ".git"))) {
     // Already built: only the description may need updating, and the code stays as it is.
-    run("git", ["-c", "user.name=Dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--amend", "-q", "--allow-empty", "-m", message], target);
+    run("git", [...GIT_IDENTITY, "commit", "--amend", "-q", "--allow-empty", "-m", message], target);
     return;
   }
   const scratch = mkdtempSync(join(tmpdir(), "er-fresh-"));
@@ -337,7 +363,7 @@ function snapshot(pr, mergeBase, message) {
     const patch = spawnSync("git", ["diff", "--binary", mergeBase, pr.head], { cwd: scratch, maxBuffer: 1 << 30 }).stdout;
     mkdirSync(target, { recursive: true });
     run("sh", ["-c", `git archive ${mergeBase} | tar -x -C "${target}"`], scratch);
-    const git = (...args) => run("git", ["-c", "user.name=Dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], target);
+    const git = (...args) => run("git", [...GIT_IDENTITY, ...args], target);
     run("git", ["init", "-q", "-b", "main", "--template="], target);
     git("add", "-A", "-f");
     git("commit", "-qm", "Base of the pull request");
@@ -353,6 +379,7 @@ function snapshot(pr, mergeBase, message) {
   }
 }
 
+// Builds a snapshot for each PR in the manifest, moving on to the reserves for any that fail.
 async function build() {
   const { withFixes, withoutFixes } = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const suite = [];
@@ -368,7 +395,7 @@ async function build() {
         const { body } = JSON.parse(await ghWithRetry("pr", "view", String(pr.number), "-R", pr.repo, "--json", "body"));
         const message = `${pr.title}\n\n${stripBotText(body)}`.trim();
         snapshot(pr, mergeBase, message);
-        suite.push({ ...pr, kind: "real-pr", dev: false, mergeBase, prompt: "Review this pull request: the `feature` branch against `main`.", commit: message, golden: [] });
+        suite.push({ ...pr, kind: "real-pr", dev: false, mergeBase, prompt: PR_PROMPT, commit: message, golden: [] });
         built += 1;
         console.log(`built ${pr.id} (${pr.language}, ${pr.lines} lines)`);
       } catch (error) {
@@ -383,6 +410,8 @@ async function build() {
   console.log(`${suite.length} PRs built, ${failures.length} replaced`);
 }
 
+// The answer key: the defects in the reviewed diff that the PR's later commits fixed, as a judge reads them.
+// Keys already built are reused, so a rerun only asks the judge about PRs it hasn't done.
 async function buildKey() {
   const suite = JSON.parse(readFileSync(SUITE, "utf8"));
   const failures = [];
@@ -400,7 +429,21 @@ async function buildKey() {
         }
         const reviewed = run("git", ["diff", "main", "feature"], join(SNAPSHOTS, pr.id));
         const cwd = mkdtempSync(join(tmpdir(), "er-key-"));
-        const result = spawnSync("sandbox-exec", ["-f", join(HERE, "sandbox.sb"), "-D", `HOME=${homedir()}`, "claude", "-p", keyPrompt(pr, reviewed.slice(0, MAX_PATCH_CHARS), patches.slice(0, MAX_PATCH_CHARS)), "--model", JUDGE_MODEL, "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "bypassPermissions", "--disallowedTools", "Bash,Read,Write,Edit,Grep,Glob,Agent,Task,WebSearch,WebFetch", "--json-schema", JSON.stringify(KEY_SCHEMA), "--output-format", "json"], { cwd, encoding: "utf8", maxBuffer: 1 << 28, input: "" });
+        const result = spawnSync("sandbox-exec", [
+          "-f", join(HERE, "sandbox.sb"),
+          "-D", `HOME=${homedir()}`,
+          "claude",
+          "-p", keyPrompt(pr, reviewed.slice(0, MAX_PATCH_CHARS), patches.slice(0, MAX_PATCH_CHARS)),
+          "--model", JUDGE_MODEL,
+          "--setting-sources", "",
+          "--strict-mcp-config",
+          "--disable-slash-commands",
+          "--no-session-persistence",
+          "--permission-mode", "bypassPermissions",
+          "--disallowedTools", "Bash,Read,Write,Edit,Grep,Glob,Agent,Task,WebSearch,WebFetch",
+          "--json-schema", JSON.stringify(KEY_SCHEMA),
+          "--output-format", "json",
+        ], { cwd, encoding: "utf8", maxBuffer: 1 << 28, input: "" });
         rmSync(cwd, { recursive: true, force: true });
         if (/hit your .*limit|usage_limit_reached/i.test(result.stdout)) {
           console.error("Usage limit reached. Rerun after it resets.");

@@ -4,7 +4,7 @@ Written before any build or run of 0.1.3, so the rules can't be fitted to the re
 
 ## Why
 
-0.1.2 failed its release test ([RESULTS.md](RESULTS.md)). Against 0.1.1 on an unseen fixture it rated severity better (wrong on 2% of findings against 6%), wrote lessons 0.1.1 doesn't, and its Follow-up said correctly what 17 of 18 earlier problems had become. But 0.1.1 had already found every planted problem of the new kinds without 0.1.2's added checks, and raised more real problems (59 against 52); 0.1.2 cost as much and took longer; a lesson for the repeated mistake came in only one of two runs; and Follow-up cost nearly a full audit, because it pulled every importer of a changed file back in.
+0.1.2 failed its release test ([RESULTS.md](../RESULTS.md)). Against 0.1.1 on an unseen fixture it rated severity better (wrong on 2% of findings against 6%), wrote lessons 0.1.1 doesn't, and its Follow-up said correctly what 17 of 18 earlier problems had become. But 0.1.1 had already found every planted problem of the new kinds without 0.1.2's added checks, and raised more real problems (59 against 52); 0.1.2 cost as much and took longer; a lesson for the repeated mistake came in only one of two runs; and Follow-up cost nearly a full audit, because it pulled every importer of a changed file back in.
 
 So 0.1.3 starts from 0.1.1, which found the most, and adds only what measured better in 0.1.2 or what a real audit showed was missing.
 
@@ -33,7 +33,7 @@ Changed from 0.1.2:
 
 ## Fixture
 
-A third TypeScript monorepo, built to [FIXTURE-SPEC.md](FIXTURE-SPEC.md)'s monorepo section by a fresh agent that hasn't seen the skill, its runs or the other fixtures, with a second commit for Follow-up. Nobody reads its answer key until grading is done. `expense-claims-monorepo` and `timesheet-invoicing-monorepo` are now development fixtures: 0.1.3 may be changed because of them.
+A third TypeScript monorepo, built to [FIXTURE-SPEC.md](../FIXTURE-SPEC.md)'s monorepo section by a fresh agent that hasn't seen the skill, its runs or the other fixtures, with a second commit for Follow-up. Nobody reads its answer key until grading is done. `expense-claims-monorepo` and `timesheet-invoicing-monorepo` are now development fixtures: 0.1.3 may be changed because of them.
 
 ## Stages
 

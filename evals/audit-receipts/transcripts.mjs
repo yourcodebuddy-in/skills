@@ -1,0 +1,172 @@
+// Reads an agent's transcript into what a run records in timing.json: the answer, the cost and tokens,
+// the tool calls, and which of the repo's files any agent saw. One reader for Claude Code's stream-json,
+// one for Codex's --json stream and session files.
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+// One JSON event per line. A line that isn't JSON is skipped.
+export function parseEvents(stdout) {
+  return stdout.split("\n").filter(Boolean).flatMap((line) => {
+    try { return [JSON.parse(line)]; } catch { return []; }
+  });
+}
+
+// Which of the repo's files any agent saw. A file counts if a tool call names it, or if one of its
+// distinctive lines (at least DISTINCTIVE_LINE characters) comes back in a tool result, which catches files
+// read through a glob or a loop. Naming a file in a search, or a grep that prints one of its lines, counts
+// too, so this is an upper bound on what was read: a file it misses was certainly never opened.
+const DISTINCTIVE_LINE = 30;
+function filesNamedOrShown(inputs, results, files, repo) {
+  const opened = new Set();
+  for (const file of files) {
+    const lines = readFileSync(join(repo, file), "utf8").split("\n").map((line) => line.trim()).filter((line) => line.length >= DISTINCTIVE_LINE);
+    if (inputs.some((text) => text.includes(file)) || lines.some((line) => results.includes(line))) opened.add(file);
+  }
+  return opened;
+}
+
+// Claude Code's stream-json, reduced to what runOne records.
+export function claudeRun(events, files, repo) {
+  const result = events.findLast((event) => event.type === "result") ?? {};
+  const mainParts = events.filter((event) => event.type === "assistant" && !event.parent_tool_use_id).flatMap((event) => event.message?.content ?? []);
+  const toolUses = events.filter((event) => event.type === "assistant").flatMap((event) => event.message?.content ?? []).filter((part) => part.type === "tool_use");
+  const usage = result.usage ?? {};
+  const tokens = {
+    input_tokens: usage.input_tokens ?? 0,
+    cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
+    cache_read_tokens: usage.cache_read_input_tokens ?? 0,
+    output_tokens: usage.output_tokens ?? 0,
+  };
+  // The answer is the main agent's last long message; an audit folder's report is graded with it.
+  const texts = mainParts.filter((part) => part.type === "text").map((part) => part.text);
+  return {
+    answer: texts.findLast((text) => text.length > 400) ?? result.result ?? "",
+    isError: result.is_error ?? true,
+    costUsd: result.total_cost_usd ?? null,
+    turns: result.num_turns ?? null,
+    tokens: { ...tokens, total_tokens: tokens.input_tokens + tokens.cache_creation_tokens + tokens.cache_read_tokens + tokens.output_tokens },
+    toolCalls: toolUses.length,
+    subagents: toolUses.filter((tool) => tool.name === "Agent" || tool.name === "Task").length,
+    skillsFired: toolUses.filter((tool) => tool.name === "Skill").map((tool) => tool.input?.skill),
+    opened: claudeFilesOpened(events, files, repo),
+  };
+}
+
+// The files any agent saw in a Claude Code transcript, from every tool call and result, subagents' included.
+export function claudeFilesOpened(events, files, repo) {
+  const parts = events.filter((event) => event.type === "assistant" || event.type === "user").flatMap((event) => event.message?.content ?? []);
+  const inputs = parts.filter((part) => part.type === "tool_use").map((part) => JSON.stringify(part.input ?? {}));
+  const results = parts.filter((part) => part.type === "tool_result")
+    .map((part) => (typeof part.content === "string" ? part.content : (part.content ?? []).map((item) => item.text ?? "").join("\n")))
+    .join("\n");
+  return filesNamedOrShown(inputs, results, files, repo);
+}
+
+// The session files Codex wrote for one run: the main thread's and each subagent's, which share its
+// session_id. They're under ~/.codex/sessions/<year>/<month>/<day>/, by local date, so every day folder
+// from the run's start to a day after now is searched. Copied into the run's outputs, and left where
+// Codex keeps them.
+const CODEX_SESSIONS = join(homedir(), ".codex/sessions");
+const DAY_MS = 86_400_000;
+const dayFolder = (day) => join(CODEX_SESSIONS, String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0"));
+
+export function codexSessions(threadId, started, outDir) {
+  if (!threadId) return [];
+  const dayDirs = [];
+  for (let day = new Date(started); day.getTime() <= Date.now() + DAY_MS; day = new Date(day.getTime() + DAY_MS)) {
+    const dir = dayFolder(day);
+    if (existsSync(dir) && !dayDirs.includes(dir)) dayDirs.push(dir);
+  }
+  const sessions = [];
+  for (const dir of dayDirs) {
+    for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".jsonl"))) {
+      const path = join(dir, name);
+      if (statSync(path).mtimeMs < started) continue;
+      const text = readFileSync(path, "utf8");
+      const lines = parseEvents(text);
+      const meta = lines.find((line) => line.type === "session_meta")?.payload ?? {};
+      if (meta.session_id !== threadId && meta.id !== threadId) continue;
+      if (outDir) {
+        mkdirSync(outDir, { recursive: true });
+        writeFileSync(join(outDir, name), text);
+      }
+      sessions.push(lines);
+    }
+  }
+  return sessions;
+}
+
+// The session files a finished Codex run saved in its outputs.
+export function readSessions(dir) {
+  return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".jsonl")).map((name) => parseEvents(readFileSync(join(dir, name), "utf8"))) : [];
+}
+
+// Every numeric field, added up across usage records.
+const sumUsage = (records) => records.reduce((sum, record) => {
+  for (const [key, value] of Object.entries(record)) if (typeof value === "number") sum[key] = (sum[key] ?? 0) + value;
+  return sum;
+}, {});
+
+// Codex's --json stream and session files, reduced to what runOne records. The stream holds only the main
+// thread, so tool calls, tokens and files opened come from the session files, the main stream's alone
+// if none were found (then they leave out subagents, and say so in timing.json). Files opened is the same
+// upper bound as for Claude Code: named in a tool call, or one of its long lines in a tool's output.
+export function codexRun(events, sessions, files, repo) {
+  const messages = events.filter((event) => event.type === "item.completed" && event.item?.type === "agent_message").map((event) => event.item.text ?? "");
+  const payloads = sessions.flat().map((line) => line.payload ?? {});
+  // A subagent's file repeats the context it was forked with, so calls are counted once by id.
+  const once = (items) => [...new Map(items.map((p, i) => [p.call_id ?? p.id ?? i, p])).values()];
+  const calls = once(payloads.filter((p) => p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call"));
+  const outputs = once(payloads.filter((p) => p.type === "function_call_output" || p.type === "custom_tool_call_output"));
+  const streamCommands = sessions.length ? [] : events.filter((event) => event.type === "item.completed" && event.item?.type === "command_execution").map((event) => event.item);
+  const inputs = [
+    ...calls.map((p) => `${p.name ?? ""} ${textOf(p.arguments ?? p.input ?? p.action ?? "")}`),
+    ...streamCommands.map((item) => textOf(item.command)),
+  ];
+  const results = [...outputs.map((p) => textOf(p.output)), ...streamCommands.map((item) => item.aggregated_output ?? "")].join("\n");
+  // Each thread's file ends with its running total; the main stream's turn totals leave out subagents.
+  const totals = sessions
+    .map((lines) => lines.findLast((line) => line.payload?.type === "token_count" && line.payload.info?.total_token_usage)?.payload.info.total_token_usage)
+    .filter(Boolean);
+  const usage = sumUsage(totals.length ? totals : events.filter((event) => event.type === "turn.completed").map((event) => event.usage ?? {}));
+  const cached = usage.cached_input_tokens ?? 0;
+  return {
+    // As for Claude Code, the main agent's last long message.
+    answer: messages.findLast((text) => text.length > 400) ?? messages.at(-1) ?? "",
+    // Not every "error" event ends the turn (a reconnect is one), so a run failed if its turn did.
+    isError: events.some((event) => event.type === "turn.failed") || !events.some((event) => event.type === "turn.completed"),
+    costUsd: null,
+    turns: events.filter((event) => event.type === "turn.completed").length,
+    model: payloads.find((p) => p.type === "thread_settings_applied")?.thread_settings?.model ?? null,
+    // Codex counts cached input inside input_tokens and reasoning inside output_tokens; split as for Claude Code.
+    tokens: {
+      input_tokens: (usage.input_tokens ?? 0) - cached,
+      cache_creation_tokens: usage.cache_write_input_tokens ?? 0,
+      cache_read_tokens: cached,
+      output_tokens: usage.output_tokens ?? 0,
+      reasoning_tokens: usage.reasoning_output_tokens ?? 0,
+      total_tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+    },
+    toolCalls: calls.length || streamCommands.length,
+    // One session file per thread: the main one and one per subagent.
+    subagents: Math.max(0, sessions.length - 1),
+    skillsFired: inputs.some((text) => text.includes("skills/audit-receipts/SKILL.md")) ? ["audit-receipts"] : [],
+    opened: filesNamedOrShown(inputs, results, files, repo),
+    sessionFiles: sessions.length,
+  };
+}
+
+// Every string inside a value, with JSON-encoded strings decoded, so tool arguments and outputs read as text.
+export function textOf(value) {
+  if (typeof value === "string") {
+    if (/^\s*[[{]/.test(value)) {
+      try { return textOf(JSON.parse(value)); } catch { return value; }
+    }
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(textOf).join("\n");
+  if (value && typeof value === "object") return Object.values(value).map(textOf).join("\n");
+  return "";
+}

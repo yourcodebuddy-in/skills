@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for skills/audit-receipts/scripts/audit.py. Each one builds a small git repo in a temp folder.
+"""Tests for skills/audit-receipts/scripts/audit.py and the modules beside it, run as a command the way the skill runs it.
+Each one builds a small git repo in a temp folder.
 
     python3 evals/audit-receipts/test_audit.py
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1037,6 +1039,17 @@ class SliceTests(unittest.TestCase):
             self.assertTrue(all(len(tops) == 1 for tops in slices.values()), slices)
         finally:
             repo.close()
+
+
+class InstallTests(unittest.TestCase):
+    def test_a_copied_scripts_folder_runs_isolated_and_writes_no_bytecode(self):
+        # The skill's folder is copied into users' repos, where a __pycache__ folder would show as an uncommitted change.
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "scripts"
+            shutil.copytree(SCRIPT.parent, copy, ignore=shutil.ignore_patterns("__pycache__"))
+            result = subprocess.run([sys.executable, "-I", str(copy / "audit.py"), "--help"], cwd=folder, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((copy / "__pycache__").exists())
 
 
 if __name__ == "__main__":
