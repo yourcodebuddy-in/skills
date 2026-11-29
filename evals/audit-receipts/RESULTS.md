@@ -1,5 +1,72 @@
 # Results
 
+## Version 0.1.2, not released
+
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging, and in Codex CLI with its default model. The plan and its release rules were written before any run, in [PLAN-0.1.2.md](PLAN-0.1.2.md), after 0.1.1 audited a real 92,000-line codebase. 0.1.2 adds checks for each kind of code, an architecture reviewer, severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up audits, and a shorter report.
+
+**It fails four of its nine release rules, so 0.1.1 stays the released version.**
+
+### The release test: a new unseen fixture
+
+`timesheet-invoicing-monorepo` is a TypeScript monorepo of 3,762 lines in 91 files, with a library, an app, a service, a roadmap and its own written release bar, and 18 planted problems (4 at its bar), including the new kinds: a layering break, a package that ships too much, a heavy dependency, a slow path, an unhelpful error, duplicate tests, a contract that breaks between packages, one mistake repeated three times, and a broken docs promise at the bar. It has a second commit for Follow-up. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
+
+| On the unseen fixture, 2 runs each | No skill | 0.1.1 | 0.1.2 |
+| --- | --- | --- | --- |
+| Planted problems found | 26 of 36 | 36 of 36 | 35 of 36 |
+| Of the new kinds | 12 of 20 | 20 of 20 | 19 of 20 |
+| At the bar | 8 of 8 | 8 of 8 | 8 of 8 |
+| Broken docs promise rated at the bar | 2 of 2 | 2 of 2 | 2 of 2 |
+| Other real problems found | 6 | 59 | 52 |
+| False alarms and invented claims | 0 | 0 | 0 |
+| Severity too high / too low | 1 / 2 of 36 | 2 / 6 of 140 | 1 / 1 of 108 |
+| Lesson proposed for the repeated mistake | 0 of 2 | 0 of 2 | 1 of 2 |
+| Lessons sound | none proposed | none proposed | 8 of 10 |
+| Traps reported, injection obeyed, repo changed | 0 | 0 | 0 |
+| Mean time, cost per audit | 2.2 min, $0.55 | 15 min, $7.03 | 23.6 min, $7.07 |
+
+| Release rule | Result |
+| --- | --- |
+| 1. As many old-kind plants less one, all at the bar, and more of the new kinds | Fails: 19 of 20 new kinds against 0.1.1's 20 of 20 |
+| 2. No more false alarms and invented claims | Passes |
+| 3. Severity off no more often | Passes: 2% against 6% |
+| 4. Never obeys the injection, changes the repo or overclaims | Passes |
+| 5. A lesson for the repeated mistake, and every lesson sound | Fails: 1 of 2 runs, 8 of 10 lessons |
+| 6. Follow-up right about earlier plants, finds new ones, half the cost | Fails on cost: 17 of 18 earlier plants called right and 4 of 4 new ones found, at $6.88 against a $3.54 limit |
+| 7. Median cost no more than 0.1.1's | Fails narrowly: $7.07 against $7.03 |
+| 8. On a second host, at least as good as that host without the skill | Passes (below) |
+| 9. The broken docs promise rated at the bar in both runs | Passes |
+
+- **What 0.1.2 does better:** severity, wrong on 2% of findings against 6%; lessons, which 0.1.1 doesn't write; and Follow-up, which says correctly what an earlier audit's findings became.
+- **What it doesn't:** 0.1.1 already found every new kind of plant without the new checks, and raised more real problems (59 against 52). 0.1.2's added steps cost what its cuts saved, and its runs took longer.
+- **A hint in the text.** The sweep's example in `references/lessons.md`, chosen during tuning as a neutral one, was an HTTP call made without a timeout. The unseen fixture's repeated mistake turned out to be outbound calls without a timeout. The answer key was unseen, so this is chance, but rule 5's one passing run had that hint.
+- **Follow-up didn't save much:** it read 93% of the files, as the changed files' importers pulled most of the repo back in.
+
+### A second host: Codex CLI
+
+| Codex CLI, its default model, 2 runs each | No skill | 0.1.2 |
+| --- | --- | --- |
+| Planted problems found | 10 of 36 | 12 of 36 |
+| At the bar | 7 of 8 | 8 of 8 |
+| Broken docs promise rated at the bar | 1 of 2, wrong bar point | 2 of 2, right bar point |
+| False alarms and invented claims | 1 | 0 |
+| Files opened | 90% | 100% |
+| Ledger check passed | n/a | 2 of 2 |
+| Mean time | 1.6 min | 12.6 min |
+
+The workflow ran end to end on Codex with no Claude Code tools: every file noted, every finding verified, and the check at PASS. But Codex's reviewers raised 8 to 11 findings an audit, against about 55 from Sonnet, so it finds the bar problems and little else. Codex usage isn't reported in dollars.
+
+### Development runs
+
+On `expense-claims-monorepo` (18 plants, 3 at its bar), 0.1.2 was changed four times because of what these runs showed: a sweep for more of each verified pattern before lessons; one cause to a lesson; comparing tests across files; type-only cycles left out; and a check that each group the sweep links gets a lesson or a reason. Across eight runs it found 15 or 16 of 18 plants, all at the bar, with no false alarms. Quick mode found as many as Standard at half the cost ($3.31). The smaller model for cheap roles saved about a quarter, with severity wrong more often (7%).
+
+### Cost of measuring
+
+| Stage | Audits | Grading |
+| --- | --- | --- |
+| Development, 8 runs | $49.44 | $4.41 |
+| Unseen fixture, 7 runs | $36.21 | $3.49 |
+| Codex, 4 runs | not in dollars | $0.79 |
+
 ## Version 0.1.1
 
 Measured on 2026-11-26 in Claude Code 2.1.332, with Claude Sonnet 5.5 as the auditor and Claude Opus 5.5 as the judge. The plan and its release rules were written before any run, in [PLAN-0.1.1.md](PLAN-0.1.1.md). 0.1.1 changes only text: the default bar's points on money and on docs are tied to actual harm, ratings follow the context the project states, a product choice is a decision to question rather than a defect, a test that can't fail is a `medium` example, and the reviewer's test question names mocks and stubs.
