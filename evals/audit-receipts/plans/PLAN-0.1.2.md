@@ -104,7 +104,7 @@ Severity examples carry the calibration, not a model's habits: one Gemini run ra
 
 ## Fixtures
 
-The current fixtures plant none of the new kinds of problem, and both holdouts are used. Two new fixtures, built to [FIXTURE-SPEC.md](FIXTURE-SPEC.md), extended for the new kinds, by fresh agents that have never seen the skill or its runs:
+The current fixtures plant none of the new kinds of problem, and both holdouts are used. Two new fixtures, built to [FIXTURE-SPEC.md](../FIXTURE-SPEC.md), extended for the new kinds, by fresh agents that have never seen the skill or its runs:
 
 - **A development fixture,** which the skill may be tuned on.
 - **An unseen fixture,** nobody reads its answer key until grading is done. It also gets a second commit that fixes some planted problems and adds new ones in changed files, for the follow-up test.
