@@ -1,0 +1,33 @@
+{
+  "name": "@quarterhour/timecalc",
+  "version": "1.4.0",
+  "description": "Durations, rounding and billable amounts for time tracking.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/quarterhour/quarterhour.git",
+    "directory": "packages/timecalc"
+  },
+  "keywords": ["time tracking", "timesheet", "billing", "duration"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "@quarterhour/source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "src", "README.md", "CHANGELOG.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --conditions=@quarterhour/source --test"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@outlay/policy",
+  "version": "1.4.0",
+  "description": "Expense policy checks, money and currency helpers for Outlay claims.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@outlay/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --conditions=@outlay/source --test",
+    "prepublishOnly": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/outlay-app/outlay.git",
+    "directory": "packages/policy"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

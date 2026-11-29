@@ -1,0 +1,23 @@
+{
+  "name": "@outlay/cli",
+  "version": "0.9.2",
+  "private": true,
+  "description": "The outlay command: submit, list and export expense claims.",
+  "type": "module",
+  "bin": {
+    "outlay": "./src/main.ts"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node --conditions=@outlay/source src/main.ts",
+    "test": "node --conditions=@outlay/source --test"
+  },
+  "dependencies": {
+    "@outlay/policy": "^1.4.0"
+  }
+}

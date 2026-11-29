@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  --text: #1d2125;
+  --muted: #5d6670;
+  --line: #d9dee3;
+  --accent: #2f6f5e;
+  --surface: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6e9ec;
+    --muted: #9aa4ae;
+    --line: #353b41;
+    --accent: #7cc4ad;
+    --surface: #16191c;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  color: var(--muted);
+}
+
+.status-approved {
+  color: var(--accent);
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "quarterhour",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Time tracking, weekly timesheets and monthly invoices for small agencies.",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*", "services/*"],
+  "scripts": {
+    "test": "node scripts/link-workspaces.mjs && node --conditions=@quarterhour/source --test",
+    "typecheck": "tsc -p tsconfig.json",
+    "start:web": "npm run start --workspace @quarterhour/web",
+    "start:invoicer": "npm run start --workspace @quarterhour/invoicer"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
