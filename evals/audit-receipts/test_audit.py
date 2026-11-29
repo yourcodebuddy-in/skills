@@ -55,6 +55,20 @@ class Repo:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(textwrap.dedent(text), encoding="utf-8")
 
+    def append(self, name, text):
+        path = self.audit / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(textwrap.dedent(text))
+
+    def commit(self, files):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text, encoding="utf-8")
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+        for command in (["git", "add", *files], ["git", "commit", "-q", "-m", "change"]):
+            subprocess.run(command, cwd=self.root, check=True, env=env, capture_output=True)
+
     def check(self):
         return run(["check", str(self.audit)], self.root)
 
@@ -90,6 +104,7 @@ def complete_ledger(repo):
     repo.write(
         "lead.txt",
         """\
+        MODE quick
         SCORE orders 7/10: S1-1 breaks every first order
         SUMMARY: one bug at the bar breaks first orders
         """,
@@ -189,7 +204,7 @@ class AuditTests(unittest.TestCase):
             "VERDICT S1-1 Refuted: refund() raises before subtracting when the amount is larger\n"
             "REFUTE S1-1 src/orders.py:8: if amount > order.total:\n" + spot_lines + "\n",
         )
-        self.repo.write("lead.txt", "SCORE orders 10/10: nothing found above nit\nSUMMARY: healthy\n")
+        self.repo.write("lead.txt", "MODE quick\nSCORE orders 10/10: nothing found above nit\nSUMMARY: healthy\n")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
 
@@ -258,7 +273,7 @@ class AuditTests(unittest.TestCase):
             CITE F1-1 src/orders.py:3: total = order.total + fee
             """,
         )
-        self.repo.write("lead2.txt", "DUP F1-1 of S1-1\n")
+        self.repo.append("lead.txt", "DUP F1-1 of S1-1\n")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
         run(["report", str(self.repo.audit)], self.repo.root)
@@ -274,7 +289,7 @@ class AuditTests(unittest.TestCase):
 
     def test_decision_needs_evidence(self):
         complete_ledger(self.repo)
-        self.repo.write("lead2.txt", "DECISION D-1 src/util.py:1: doubling should be tripling\n")
+        self.repo.append("lead.txt", "DECISION D-1 src/util.py:1: doubling should be tripling\n")
         code, out = self.repo.check()
         self.assertIn("NO EVIDENCE  D-1", out)
 
@@ -289,6 +304,499 @@ class AuditTests(unittest.TestCase):
         code, out = self.repo.scope("--exclude", "src/util.py")
         scope = (self.repo.audit / "scope.tsv").read_text()
         self.assertIn("excluded\tsrc/util.py\t0\t0\texcluded with --exclude src/util.py", scope)
+
+
+def standard_ledger(repo):
+    """A Standard-mode ledger that should pass: a bar, parts with lenses, a flow, the system reviewer, a lesson and a recheck."""
+    repo.write("map.md", "# Map\n\n## Flows\n\n- F1. Can a new customer's first order fail?\n")
+    repo.write(
+        "notes/S1.txt",
+        """\
+        FILE src/orders.py: creates orders and refunds; checked the fee path, refunds over the total; S1-1, S1-3
+        FILE src/util.py: a single helper that doubles a number; checked callers and the return value; S1-2
+        LENS S1 services: traced create_order for a new customer; S1-1
+        LENS S1 tests: no tests exist for either file
+        FIND S1-1 src/orders.py:3 bar bug: a first order has no total, so adding the fee raises and the order fails
+        CITE S1-1 src/orders.py:3: total = order.total + fee
+        BARPOINT S1-1 B-1: a valid new customer can't place an order
+        FIND S1-2 src/util.py:2 low readability: the helper's name doesn't say what it doubles
+        CITE S1-2 src/util.py:2: return x * 2
+        FIND S1-3 src/orders.py:9 low readability: the error doesn't say the order or the amount
+        CITE S1-3 src/orders.py:9: raise ValueError("refund larger than order")
+        """,
+    )
+    repo.write(
+        "notes/F1.txt",
+        """\
+        FILE src/orders.py: followed create_order into find() for a customer with no orders; S1-1 again
+        LENS F1 services: followed a first order end to end
+        """,
+    )
+    repo.write("notes/SYS.txt", "LENS SYS services: src/orders.py depends on nothing else in src; no cycles\n")
+    spot_lines = "\n".join(f"SPOT {p}: accurate: the note matches what the file does" for p in repo.spots())
+    repo.write(
+        "verify/S1.txt",
+        "VERDICT S1-1 Confirmed: ran create_order for a new customer in a temp copy and it raised AttributeError\n"
+        "PROOF S1-1: python -c \"create_order(new, 1)\" raised AttributeError\n"
+        "VERDICT S1-2 Confirmed: the name is double and the docstring is missing\n"
+        "VERDICT S1-3 Confirmed: the message names neither the order nor the amount\n" + spot_lines + "\n",
+    )
+    repo.write(
+        "lead.txt",
+        """\
+        MODE standard
+        BAR B-1: no valid customer is ever stopped from ordering (docs/RELEASE.md:3)
+        PART src/**: order service; Python 3; lenses services,tests
+        LESSON L-1: names and messages that don't say what they hold; findings S1-2, S1-3; existing rule none; guard rule: name the value and the input in every error
+        PRIOR S1-9: fixed: refund now checks the amount at src/orders.py:8
+        SCORE orders 6/10: S1-1 breaks every first order; S1-2 and S1-3 are unclear
+        SUMMARY: one bug at the bar breaks first orders
+        """,
+    )
+
+
+def edit(repo, name, old, new):
+    path = repo.audit / name
+    text = path.read_text()
+    assert old in text, old
+    path.write_text(text.replace(old, new))
+
+
+class LedgerTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo({"src/orders.py": ORDERS, "src/util.py": "def double(x):\n    return x * 2\n"})
+        code, out = self.repo.scope()
+        self.assertEqual(code, 0, out)
+        standard_ledger(self.repo)
+
+    def tearDown(self):
+        self.repo.close()
+
+    def test_standard_ledger_passes(self):
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_a_ledger_without_parts_lenses_or_a_system_reviewer_passes(self):
+        edit(self.repo, "lead.txt", "PART src/**: order service; Python 3; lenses services,tests\n", "")
+        edit(self.repo, "notes/S1.txt", "LENS S1 services: traced create_order for a new customer; S1-1\n", "")
+        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        edit(self.repo, "notes/F1.txt", "LENS F1 services: followed a first order end to end\n", "")
+        (self.repo.audit / "notes/SYS.txt").unlink()
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_check_reads_only_its_own_files(self):
+        self.repo.write("for-verifier/S1.txt", "FIND S1-1 src/orders.py:3 bar bug: copied for the verifier\nFIND broken line\n")
+        self.repo.write("lead-draft.txt", "FIND S1-1 src/orders.py:3 bar bug: a draft\n")
+        self.repo.write("notes/old/S1.txt", "FIND S1-1 src/orders.py:3 bar bug: an older copy\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_missing_returns_are_listed_first(self):
+        (self.repo.audit / "notes/F1.txt").unlink()
+        (self.repo.audit / "notes/S1.txt").unlink()
+        code, out = self.repo.check()
+        self.assertEqual(code, 1)
+        rows = out.splitlines()
+        self.assertTrue(rows[0].startswith("NO RETURN    S1"), out)
+        self.assertTrue(rows[1].startswith("NO RETURN    F1"), out)
+
+    def test_an_empty_notes_file_is_no_return(self):
+        (self.repo.audit / "notes/F1.txt").write_text("\n")
+        code, out = self.repo.check()
+        self.assertIn("NO RETURN    F1", out)
+
+    def test_missing_lens_fails(self):
+        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        code, out = self.repo.check()
+        self.assertEqual(code, 1)
+        self.assertIn("NO LENS      S1 tests: part src/** needs it", out)
+
+    def test_lens_line_from_another_reviewer_does_not_count(self):
+        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        self.repo.append("notes/F1.txt", "LENS S1 tests: no tests exist for either file\n")
+        code, out = self.repo.check()
+        self.assertIn("NO LENS      S1 tests", out)
+
+    def test_unknown_lens_fails(self):
+        edit(self.repo, "lead.txt", "lenses services,tests", "lenses services,tests,security")
+        code, out = self.repo.check()
+        self.assertIn("BAD LENS", out)
+        self.assertIn("security isn't a lens", out)
+
+    def test_part_no_flow_or_system_reviewer_touches_is_unreached(self):
+        self.repo.append("lead.txt", "PART src/util.py: helper; Python 3; lenses tests\n")
+        code, out = self.repo.check()
+        self.assertIn("UNREACHED PART src/util.py", out)
+        self.repo.append("notes/SYS.txt", "LENS SYS tests: src/util.py has no test, and nothing else tests it\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_unreached_part_is_not_checked_in_quick_mode(self):
+        self.repo.append("lead.txt", "PART src/util.py: helper; Python 3; lenses tests\n")
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        code, out = self.repo.check()
+        self.assertNotIn("UNREACHED PART", out)
+
+    def test_bar_finding_must_name_its_point(self):
+        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
+        code, out = self.repo.check()
+        self.assertIn("BAR UNNAMED  S1-1", out)
+
+    def test_bar_point_must_be_a_bar_line(self):
+        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1:", "BARPOINT S1-1 B-7:")
+        code, out = self.repo.check()
+        self.assertIn("BAD BARPOINT S1-1: B-7 isn't one of the BAR lines", out)
+
+    def test_standard_mode_needs_a_bar(self):
+        edit(self.repo, "lead.txt", "BAR B-1: no valid customer is ever stopped from ordering (docs/RELEASE.md:3)\n", "")
+        code, out = self.repo.check()
+        self.assertIn("NO BAR", out)
+        self.repo.append("lead.txt", "BAR default\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_quick_mode_needs_no_bar(self):
+        edit(self.repo, "lead.txt", "BAR B-1: no valid customer is ever stopped from ordering (docs/RELEASE.md:3)\n", "")
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_mode_is_required(self):
+        edit(self.repo, "lead.txt", "MODE standard\n", "")
+        code, out = self.repo.check()
+        self.assertIn("NO MODE", out)
+        self.repo.append("lead.txt", "MODE thorough\n")
+        code, out = self.repo.check()
+        self.assertIn("BAD MODE", out)
+
+    def test_lesson_needs_two_verified_findings(self):
+        edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-2;")
+        code, out = self.repo.check()
+        self.assertIn("WEAK LESSON  L-1: it names 1 verified finding;", out)
+
+    def test_lesson_does_not_count_unverified_findings(self):
+        edit(self.repo, "verify/S1.txt", "VERDICT S1-3 Confirmed:", "VERDICT S1-3 Unverified:")
+        code, out = self.repo.check()
+        self.assertIn("WEAK LESSON  L-1", out)
+
+    def test_lesson_does_not_count_a_duplicate_twice(self):
+        self.repo.append(
+            "notes/F1.txt",
+            "FIND F1-1 src/util.py:2 low readability: double is a vague name\nCITE F1-1 src/util.py:2: return x * 2\n",
+        )
+        self.repo.append("lead.txt", "DUP F1-1 of S1-2\n")
+        self.repo.append("verify/S1.txt", "VERDICT F1-1 Confirmed: the same vague name as S1-2\n")
+        edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-2, F1-1;")
+        code, out = self.repo.check()
+        self.assertIn("WEAK LESSON  L-1", out)
+
+    def test_lesson_from_one_bar_finding_passes(self):
+        edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-1;")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_latest_recheck_replaces_the_earlier_verdict(self):
+        edit(self.repo, "verify/S1.txt", "VERDICT S1-1 Confirmed: ran create_order for a new customer in a temp copy and it raised AttributeError\n", "VERDICT S1-1 Overstated: only a customer's first order is affected\nSEVERITY S1-1 low: rare\n")
+        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
+        self.repo.write(
+            "verify/recheck-2.txt",
+            "VERDICT S1-1 Refuted: refund checks the amount first\nREFUTE S1-1 src/orders.py:8: if amount > order.total:\n",
+        )
+        self.repo.write(
+            "verify/recheck-10.txt",
+            "VERDICT S1-1 Confirmed: re-rated at the bar; a new customer's order raises AttributeError\n"
+            "PROOF S1-1: python -c \"create_order(new, 1)\" raised AttributeError\n"
+            "BARPOINT S1-1 B-1: a valid new customer can't place an order\n",
+        )
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        run(["report", str(self.repo.audit)], self.repo.root)
+        report = (self.repo.audit / "REPORT.md").read_text()
+        self.assertIn("## At the release bar (1)", report)
+        self.assertIn("- Verifier: re-rated at the bar", report)
+        self.assertNotIn("Refuted (", report)
+
+    def drop_lesson(self):
+        edit(self.repo, "lead.txt", "LESSON L-1: names and messages that don't say what they hold; findings S1-2, S1-3; existing rule none; guard rule: name the value and the input in every error\n", "")
+
+    def add_system_finding(self):
+        self.repo.append("notes/SYS.txt", "FIND SYS-1 src/util.py:2 low readability: helpers are named for how, not what\nCITE SYS-1 src/util.py:2: return x * 2\n")
+
+    def test_like_findings_with_a_lesson_pass(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_like_findings_without_a_lesson_fail(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
+        self.drop_lesson()
+        code, out = self.repo.check()
+        self.assertIn("NO LESSON    S1-2 S1-3:", out)
+
+    def test_nolesson_answers_a_cluster_and_shows_in_the_report(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
+        self.drop_lesson()
+        self.repo.append("lead.txt", "NOLESSON S1-2: two cosmetic slips in one file; a rule would cost more than it saves\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        run(["report", str(self.repo.audit)], self.repo.root)
+        report = (self.repo.audit / "REPORT.md").read_text()
+        self.assertIn("- No lesson for S1-2: two cosmetic slips in one file", report)
+        self.assertLess(report.index("## Lessons"), report.index("- No lesson for S1-2"))
+
+    def test_like_must_name_findings(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S9-9\n")
+        code, out = self.repo.check()
+        self.assertIn("BAD LIKE     S1-3: S9-9 isn't a finding", out)
+
+    def test_like_clusters_join_transitively(self):
+        self.add_system_finding()
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-2 SYS-1\nLIKE SYS-1 S1-3\n")
+        self.drop_lesson()
+        code, out = self.repo.check()
+        self.assertIn("NO LESSON    S1-2 S1-3:", out)
+
+    def test_like_follows_a_duplicate_to_its_primary(self):
+        self.repo.append("notes/F1.txt", "FIND F1-1 src/util.py:2 low readability: double is a vague name\nCITE F1-1 src/util.py:2: return x * 2\n")
+        self.repo.append("lead.txt", "DUP F1-1 of S1-2\n")
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 F1-1\n")
+        self.drop_lesson()
+        code, out = self.repo.check()
+        self.assertIn("NO LESSON    S1-2 S1-3:", out)
+
+    def test_one_bar_finding_in_a_cluster_needs_a_lesson_naming_it(self):
+        self.add_system_finding()
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-1 SYS-1\n")
+        code, out = self.repo.check()
+        self.assertIn("NO LESSON    S1-1:", out)
+        self.repo.append("lead.txt", "LESSON L-2: missing values reach arithmetic; findings S1-1; existing rule none; guard check: type find() as Optional and run mypy\n")
+        code, out = self.repo.check()
+        self.assertNotIn("NO LESSON", out)
+
+    def test_a_lesson_naming_one_of_a_cluster_below_the_bar_is_not_enough(self):
+        self.add_system_finding()
+        self.repo.append("verify/S1.txt", "VERDICT SYS-1 Confirmed: the helper's name says how, not what\n")
+        self.repo.write("notes/SWEEP.txt", "LIKE SYS-1 S1-2\n")
+        code, out = self.repo.check()
+        self.assertIn("NO LESSON    S1-2 SYS-1:", out)
+
+    def test_quick_mode_needs_no_lesson_for_a_cluster(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
+        self.drop_lesson()
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_report_puts_serious_findings_first_and_the_rest_after(self):
+        code, out = run(["report", str(self.repo.audit)], self.repo.root)
+        self.assertEqual(code, 0, out)
+        report = (self.repo.audit / "REPORT.md").read_text()
+        order = ["## Scores", "## At the release bar (1)", "## Lessons (1)", "## Low (2)", "## Appendix", "### Coverage", "### Earlier findings rechecked", "**Reconciled:**"]
+        positions = [report.index(title) for title in order]
+        self.assertEqual(positions, sorted(positions), report)
+        self.assertIn("- Bar point: B-1 (no valid customer is ever stopped from ordering (docs/RELEASE.md:3)): a valid new customer", report)
+        self.assertIn("### readability (2)\n\n- S1-3 `src/orders.py:9`", report)
+        self.assertIn("**L-1** names and messages that don't say what they hold. Findings: S1-2, S1-3.", report)
+        self.assertIn("  - S1: services, tests", report)
+        self.assertIn("- S1-9: fixed:", report)
+
+    def test_report_keeps_nits_in_the_appendix(self):
+        edit(self.repo, "notes/S1.txt", "FIND S1-2 src/util.py:2 low readability", "FIND S1-2 src/util.py:2 nit readability")
+        edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-1;")
+        code, out = run(["report", str(self.repo.audit)], self.repo.root)
+        self.assertEqual(code, 0, out)
+        report = (self.repo.audit / "REPORT.md").read_text()
+        self.assertGreater(report.index("### Nits (1)"), report.index("## Appendix"))
+
+
+class VerifyPlanTests(unittest.TestCase):
+    def test_medium_and_above_get_a_verifier_per_slice_and_the_rest_one_batch(self):
+        repo = Repo({"src/orders.py": ORDERS, "src/util.py": "def double(x):\n    return x * 2\n"})
+        try:
+            repo.scope()
+            repo.write(
+                "notes/S1.txt",
+                """\
+                FIND S1-1 src/orders.py:3 bar bug: a first order fails
+                FIND S1-2 src/util.py:2 low readability: vague name
+                FIND S1-3 src/orders.py:10 medium bug: a refund can go negative
+                FIND S1-4 src/orders.py:9 nit style: message style
+                """,
+            )
+            repo.write(
+                "notes/F1.txt",
+                """\
+                FIND F1-1 src/orders.py:3 high bug: the fee meets a missing total
+                FIND F1-2 src/orders.py:2 high bug: find() can return None
+                FIND F1-3 src/util.py:1 low docs: no docstring
+                """,
+            )
+            repo.write("verify/F1.txt", "VERDICT F1-2 Confirmed: find() returns None for a new customer\n")
+            repo.write("lead.txt", "DUP F1-1 of S1-1\n")
+            code, out = run(["verify-plan", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            rows = out.splitlines()
+            self.assertTrue(any(r.startswith("S1: one verifier for 2 at medium or above: S1-1 S1-3; spot checks ") for r in rows), out)
+            self.assertTrue(any(r.startswith("batch: one verifier for 3 low and nit findings: S1-2 S1-4 F1-3") for r in rows), out)
+            self.assertNotIn("F1-1", out)
+            self.assertNotIn("F1:", out)
+            self.assertIn("1 findings already have a verdict", out)
+        finally:
+            repo.close()
+
+
+SNAPSHOT_TEST = """\
+import { expect, test } from "vitest";
+import { render } from "../src/app.js";
+
+test("renders", async () => {
+  await expect(render("a")).resolves.toMatchFileSnapshot("expected/a.html");
+  for (const name of ["1", "2"]) {
+    await expect(render(name)).resolves.toMatchFileSnapshot(
+      `expected/b-${name}.html`
+    );
+  }
+});
+"""
+
+
+class ScopeTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(
+            {
+                "skills-lock.json": '{"version": 2, "skills": {"foo": {"source": "someone/skills"}}}\n',
+                ".agents/skills/foo/SKILL.md": "# Foo\n",
+                ".claude/skills/foo/SKILL.md": "# Foo\n",
+                ".claude/skills/own/SKILL.md": "# The project's own skill\n",
+                "vendor/lib.js": "module.exports = 1;\n",
+                "src/app.ts": "export const render = (x: string) => x;\n",
+                "src/messages_pb.ts": "// Code generated by protoc-gen-ts. DO NOT EDIT.\nexport const a = 1;\n",
+                "test/app.test.ts": SNAPSHOT_TEST,
+                "test/expected/a.html": "<p>a</p>\n",
+                "test/expected/b-1.html": "<p>1</p>\n",
+                "test/expected/b-2.html": "<p>2</p>\n",
+                "test/other/x.test.ts": 'expect(1).toMatchFileSnapshot("fixtures/c.html");\n',
+                "test/other/fixtures/c.html": "<p>c</p>\n",
+                "test/other/fixtures/d.json": "{}\n",
+            }
+        )
+
+    def tearDown(self):
+        self.repo.close()
+
+    def rows(self):
+        return {r.split("\t")[1]: r.split("\t") for r in (self.repo.audit / "scope.tsv").read_text().splitlines() if "\t" in r and not r.startswith("slice")}
+
+    def test_default_exclusions_are_listed_with_the_reason(self):
+        code, out = self.repo.scope()
+        self.assertEqual(code, 0, out)
+        rows = self.rows()
+        self.assertEqual(rows[".agents/skills/foo/SKILL.md"][4], "installed skill: foo, listed in skills-lock.json")
+        self.assertEqual(rows[".claude/skills/foo/SKILL.md"][4], "installed skill: foo, listed in skills-lock.json")
+        self.assertEqual(rows[".claude/skills/own/SKILL.md"][0], "S1")
+        self.assertEqual(rows["vendor/lib.js"][4], "vendored code: under vendor/")
+        self.assertEqual(rows["src/messages_pb.ts"][4], "generated: its first lines say so")
+        for name in ("a", "b-1", "b-2"):
+            self.assertEqual(rows[f"test/expected/{name}.html"][4], "test snapshot: read by test/app.test.ts")
+        self.assertEqual(rows["test/other/fixtures/c.html"][0], "S1")
+        self.assertIn("installed skill: 2 files", out)
+
+    def test_include_puts_a_default_exclusion_back(self):
+        code, out = self.repo.scope("--include", ".agents/skills/foo", "--include", "test/expected/*")
+        self.assertEqual(code, 0, out)
+        rows = self.rows()
+        self.assertEqual(rows[".agents/skills/foo/SKILL.md"][0], "S1")
+        self.assertEqual(rows["test/expected/a.html"][0], "S1")
+        self.assertEqual(rows[".claude/skills/foo/SKILL.md"][0], "excluded")
+
+
+class LinkTests(unittest.TestCase):
+    def test_links_follow_js_ts_python_and_go_imports_across_slices(self):
+        repo = Repo(
+            {
+                "packages/core/package.json": '{"name": "@x/core", "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}}}\n',
+                "packages/core/src/index.ts": "export const core = 1;\n",
+                "packages/app/src/main.ts": 'import { core } from "@x/core";\nimport { util } from "./util.js";\n',
+                "packages/app/src/util.ts": "export const util = 2;\n",
+                "py/pkg/__init__.py": "",
+                "py/pkg/a.py": "from .b import f\n",
+                "py/pkg/b.py": "def f():\n    return 1\n",
+                "py/tool.py": "from pkg.a import f\nimport os\n",
+                "go.mod": "module example.com/m\n\ngo 1.22\n",
+                "go/lib/lib.go": "package lib\n",
+                "go/svc/main.go": 'package main\n\nimport (\n\t"fmt"\n\tlib "example.com/m/go/lib"\n)\n',
+                "rs/main.rs": "use std::io;\n",
+            }
+        )
+        try:
+            code, out = repo.scope("--max-lines", "1")
+            self.assertEqual(code, 0, out)
+            links = (repo.audit / "links.tsv").read_text()
+            edges = {(r.split("\t")[1], r.split("\t")[3]) for r in links.splitlines() if r.count("\t") == 3 and not r.startswith("from_slice")}
+            for edge in [
+                ("packages/app/src/main.ts", "packages/core/src/index.ts"),
+                ("packages/app/src/main.ts", "packages/app/src/util.ts"),
+                ("py/pkg/a.py", "py/pkg/b.py"),
+                ("py/tool.py", "py/pkg/a.py"),
+                ("go/svc/main.go", "go/lib/lib.go"),
+            ]:
+                self.assertIn(edge, edges, links)
+            slices = dict(r.split("\t", 1) for r in links.splitlines() if r.startswith("S") and r.count("\t") == 2)
+            scope = dict(r.split("\t")[1::-1] for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S"))
+            main, core = scope["packages/app/src/main.ts"], scope["packages/core/src/index.ts"]
+            self.assertIn(core, slices[main].split("\t")[0].split())
+            self.assertIn(main, slices[core].split("\t")[1].split())
+            self.assertIn("# GAP links for 1 Rust files", links)
+            self.assertIn("GAP links for 1 Rust files", out)
+        finally:
+            repo.close()
+
+
+class SinceTests(unittest.TestCase):
+    def test_since_keeps_only_changed_files_and_lists_prior_findings(self):
+        repo = Repo(
+            {
+                "src/orders.py": ORDERS,
+                "src/util.py": "def double(x):\n    return x * 2\n",
+                "src/caller.py": "from util import double\n\nprint(double(2))\n",
+            }
+        )
+        try:
+            old = repo.audit
+            repo.scope()
+            repo.write(
+                "notes/S1.txt",
+                """\
+                FIND S1-1 src/util.py:2 low readability: vague name
+                FIND S1-2 src/orders.py:10 high bug: a refund can go negative
+                FIND S1-3 src/orders.py:3 medium bug: the fee is added twice
+                """,
+            )
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-2 Refuted: refund() checks the amount first\n"
+                "VERDICT S1-3 Overstated: only on retries\nSEVERITY S1-3 low: retries are rare\n",
+            )
+            repo.commit({"src/util.py": "def double(x):\n    return x + x\n"})
+            repo.audit = repo.root / "audits" / "b"
+            code, out = repo.scope("--since", str(old))
+            self.assertEqual(code, 0, out)
+            scope = {r.split("\t")[1]: r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if "\t" in r and not r.startswith("slice")}
+            self.assertEqual(scope["src/util.py"][0], "S1")
+            self.assertEqual(scope["src/orders.py"][0], "excluded")
+            self.assertEqual(scope["src/caller.py"][0], "excluded", "a file that imports a changed one isn't pulled back in")
+            sliced = [r for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S")]
+            self.assertEqual([r.split("\t")[1] for r in sliced], ["src/util.py"])
+            self.assertTrue(scope["src/orders.py"][4].startswith("unchanged: since "))
+            self.assertTrue(scope["src/caller.py"][4].startswith("unchanged: since "))
+            self.assertIn("1 changed file\n", out)
+            prior = (repo.audit / "prior.tsv").read_text()
+            self.assertIn("S1-1\tsrc/util.py\t2\tlow\tvague name", prior)
+            self.assertIn("S1-3\tsrc/orders.py\t3\tlow\t", prior)
+            self.assertNotIn("S1-2", prior)
+        finally:
+            repo.close()
 
 
 class SliceTests(unittest.TestCase):
