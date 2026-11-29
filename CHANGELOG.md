@@ -2,6 +2,24 @@
 
 Each skill has its own version, set in its `SKILL.md`.
 
+## audit-receipts 0.1.5
+
+- `scope` also writes `inventory.md`, counted by the script rather than noticed by a reader:
+  - dependencies imported by no file, or used once, with how many packages each installs;
+  - package entry points nothing outside the package imports and its README or docs don't name;
+  - `export *` in a published entry file;
+  - test files a package's `files` list ships;
+  - source files nothing imports or names;
+  - tests with the same body.
+
+  The lead checks each row and raises those that hold. On the 9 test projects it lists all 21 planted problems of these kinds and none of the traps.
+- `scope` also writes `cycles.tsv`, the import cycles that exist at run time, leaving out type-only and dynamic imports. The lead raises each one.
+- A fresh agent sweeps the repo for more of each verified finding's cause, instead of the lead at the end of a long audit, and writes a `SWEPT` line for each verified finding saying what it searched. Run alone on a recorded audit, it found the repeats the lead had missed in 8 of 8 runs.
+- The tests check asks whether a test of a filter or guard has an input only that condition rejects.
+- A finding is rated at the bar only for a harm the bar point's own words describe, and a cycle that only breaks a layering rule is `low`.
+
+0.1.4 was measured and not released. On a new unseen fixture it failed its rules for lessons and Follow-up cost, and its differences from 0.1.3 were within what runs of one version vary by. 0.1.5 was instead built from where recorded audits lost problems, and each change was tested on the step it changes. Lessons for a repeated mistake are still unreliable when reviewers raise every instance themselves. See [the results](evals/audit-receipts/RESULTS.md).
+
 ## audit-receipts 0.1.3
 
 - Severity is rated against each point of the project's own bar. The lead copies the bar into numbered `BAR` lines, a finding at the bar names its point, and the severity guide has an example of a docs promise at the bar and one below it. A gap that matters only for planned, unbuilt work is `low` at most.

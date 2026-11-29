@@ -20,6 +20,8 @@ Measured on 2026-11-29. The release tests above couldn't tell versions apart. On
 
 Two full audits on development fixtures, with the inventory and, in the second, the sweep agent: 15 of 18 and 16 of 18 planted problems, no false alarms and no traps reported, at $7.06 and $9.92.
 
+**Released as 0.1.5 on 2026-11-29, by the maintainer's decision**, on this evidence rather than another whole-audit comparison.
+
 Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
 
 | Cost | Audits and steps | Grading |
