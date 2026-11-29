@@ -30,6 +30,7 @@ const DEV = new Set([
   "ai-code-review-evaluation-sentry-greptile-1", "getsentry-sentry-80528", "getsentry-sentry-67876",
 ]);
 
+// Runs a command and returns its output, or throws with its error output if it fails.
 function run(command, args, cwd, input) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", input, maxBuffer: 1 << 30 });
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${result.stderr}`);
@@ -38,6 +39,7 @@ function run(command, args, cwd, input) {
 
 const gh = (...args) => run("gh", args, ROOT);
 
+// The benchmark's known issues for each PR, by the PR's URL.
 function goldenByUrl() {
   const byUrl = new Map();
   for (const file of GOLDEN_FILES) {
@@ -54,6 +56,7 @@ async function fetchFile(commit, path, target) {
   writeFileSync(target, Buffer.from(await response.arrayBuffer()));
 }
 
+// Fetches the known issues and published reviews, then writes the suite with each PR's description and known issues.
 async function download() {
   const { source, prs } = JSON.parse(readFileSync(MANIFEST, "utf8"));
   for (const file of GOLDEN_FILES) await fetchFile(source.commit, `golden_comments/${file}.json`, join(GOLDEN, `${file}.json`));
@@ -75,6 +78,7 @@ async function download() {
   writeFileSync(SUITE, `${JSON.stringify(suite, null, 2)}\n`);
 }
 
+// Lists every PR in the known-issue files, with the commits a snapshot is built from.
 function manifest() {
   const { source } = JSON.parse(readFileSync(MANIFEST, "utf8"));
   const prs = [...goldenByUrl().keys()].map((url) => {
@@ -88,6 +92,7 @@ function manifest() {
   writeFileSync(MANIFEST, `${JSON.stringify({ source, prs }, null, 2)}\n`);
 }
 
+// Builds one PR's snapshot, unless it's already built.
 function snapshot(pr) {
   const target = join(CACHE, "snapshots", pr.id);
   if (existsSync(join(target, ".git"))) return;
@@ -112,14 +117,10 @@ function snapshot(pr) {
   console.log("built", pr.id, run("du", ["-sh", target]).split("\t")[0]);
 }
 
-const [command, flag] = process.argv.slice(2);
-if (command === "download") {
-  await download();
-} else if (command === "manifest") {
-  manifest();
-} else if (command === "snapshots") {
+// A PR that can't be built is reported and its half-built folder removed, and the rest carry on.
+function snapshots(all) {
   const suite = JSON.parse(readFileSync(SUITE, "utf8"));
-  for (const pr of suite.filter((p) => flag === "--all" || p.dev)) {
+  for (const pr of suite.filter((p) => all || p.dev)) {
     try {
       snapshot(pr);
     } catch (error) {
@@ -127,6 +128,15 @@ if (command === "download") {
       rmSync(join(CACHE, "snapshots", pr.id), { recursive: true, force: true });
     }
   }
+}
+
+const [command, flag] = process.argv.slice(2);
+if (command === "download") {
+  await download();
+} else if (command === "manifest") {
+  manifest();
+} else if (command === "snapshots") {
+  snapshots(flag === "--all");
 } else {
   console.error("usage: prepare-real-prs.mjs download | snapshots [--all] | manifest");
   process.exit(2);
