@@ -14,7 +14,7 @@ Have an agent that didn't raise the finding read each match in place and write t
 
 Group the verified findings (Confirmed, Likely or Overstated) by the mistake behind them, not by file or category. "Three tests that mock the function they test" is a pattern; "three test findings" isn't. One pattern means one cause and one fix: if the findings would need different fixes, they're different patterns, however a theme such as "docs drift" or "rules not enforced" groups them. Typical ones: exports nothing uses, tests that can't fail, docs drifting from the code, a check one handler makes and its siblings skip, the same rule written in several places.
 
-A lesson needs at least two verified findings of one pattern, or one finding at the bar. Every group the sweep's `LIKE` lines join with two or more verified findings, or one at the bar, gets a lesson, or a `NOLESSON <id>: <why>` line in `lead.txt`, such as a pattern already fixed upstream; the check reports a group with neither as `NO LESSON`. Refuted and Unverified findings never count, and the check reports a lesson that rests on fewer as `WEAK LESSON`.
+A lesson needs at least two verified findings at `low` or above of one pattern, or one finding at the bar. Nits never count, judged by the final severity after any Overstated verdict. Every group the sweep's `LIKE` lines join with two or more such findings, or one at the bar, gets a lesson, or a `NOLESSON <id>: <why>` line in `lead.txt`, such as a pattern already fixed upstream; the check reports a group with neither as `NO LESSON`. Nits, Refuted and Unverified findings never count, and the check reports a lesson that rests on fewer as `WEAK LESSON`.
 
 ## Look for an existing rule
 

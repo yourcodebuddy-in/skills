@@ -491,6 +491,19 @@ class LedgerTests(unittest.TestCase):
         code, out = self.repo.check()
         self.assertIn("WEAK LESSON  L-1", out)
 
+    def test_lesson_does_not_count_a_nit(self):
+        edit(self.repo, "verify/S1.txt", "VERDICT S1-3 Confirmed: the message names neither the order nor the amount\n",
+             "VERDICT S1-3 Overstated: true, but the caller logs the order id next to it\nSEVERITY S1-3 nit: the log line already names the order\n")
+        code, out = self.repo.check()
+        self.assertIn("WEAK LESSON  L-1: it names 1 verified finding;", out)
+
+    def test_a_cluster_with_a_nit_needs_no_lesson(self):
+        self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
+        self.drop_lesson()
+        edit(self.repo, "notes/S1.txt", "FIND S1-3 src/orders.py:9 low readability:", "FIND S1-3 src/orders.py:9 nit readability:")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
     def test_lesson_from_one_bar_finding_passes(self):
         edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-1;")
         code, out = self.repo.check()

@@ -25,7 +25,7 @@ Where the project has none (`BAR default`), a finding is at the bar if, in reali
 | Severity | Means | Examples |
 | --- | --- | --- |
 | `bar` | Meets a point of the bar, named in a `BARPOINT` line. Needs proof to stay here | Any signed-in user can read another account's records. A retry can charge twice. A migration fails on a table with existing rows |
-| `high` | A real defect with real reach, short of the bar, or something that will reach the bar with work already planned | A failure leaves a job stuck until someone notices. Missing role checks while every user is still an admin, with roles on the roadmap |
+| `high` | A real defect with real reach, short of the bar, or a defect in built code that planned work will make reach the bar without that code changing | A failure leaves a job stuck until someone notices. Missing role checks while every user is still an admin, with roles on the roadmap |
 | `medium` | A real defect with limited reach, or a maintenance cost a senior engineer on this project would ask to fix | A rare edge case with a workaround. The same rule written in two places that must change together. A security control with no test. A test that would still pass with the code it's named for broken |
 | `low` | True and worth fixing, but small | A misleading name. An unused export. A test that duplicates another |
 | `nit` | Taste-adjacent tidiness with a concrete reason | An export used only in its own file. A stale comment that misleads nobody |
@@ -46,6 +46,12 @@ Without a project bar, the same `fmt --check` gap is judged by the default `B-6`
 - **Reach.** Can real input on a real path get there today? If only a future change could trigger it, say which change, and rate it no higher than `high`.
 - **Difficulty.** How hard is it to trigger: any user, a signed-in user, an admin, a timing window, a crash at one exact moment? Harder lowers severity unless the damage is severe.
 - **Context.** Rate in the setting the project states. If its docs say a part is a stand-in for development, or set an operating rule such as running one worker, a problem that only happens when that rule is broken isn't at the bar. Rate it by how likely the rule is to be broken, and say whether anything enforces it.
+
+## Planned work that isn't built yet
+
+Rate what's built and documented as it is now. A gap that matters only for planned, unbuilt work isn't a defect today: the code doesn't yet do what a roadmap item will need, such as one tax rate where a planned feature needs one per region, text in one language where translations are planned, or a query that suits today's pages but not a planned report over every account. Rate it `low` at most, and send it to the roadmap item with a `ROUTE` line, rather than raising it as a defect.
+
+The line is whether the planned work has to change this code anyway. If building the feature means adding or changing this code, the gap is planning. If the code is already wrong in a way the planned work will expose without touching it, such as endpoints with no role check while roles are about to arrive, it's a defect, rated by the harm it will cause, `high` at most until the planned work ships. A gap the docs or UI already promise as working is rated as a broken promise now.
 
 ## Keeping the line in the same place
 

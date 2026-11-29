@@ -998,15 +998,20 @@ def validate_new(ledger, problems):
 
     for lid, lesson in sorted(ledger["lessons"].items()):
         named = {primary(ledger, f) for f in lesson["ids"] if f in finds}
-        verified = {f for f in named if ledger["verdicts"].get(f, ("",))[0] in VERIFIED}
+        verified = {f for f in named if counts_for_lesson(ledger, f)}
         if len(verified) < 2 and not any(final_severity(ledger, f) == "bar" for f in verified):
             problems.append(
                 f"WEAK LESSON  {lid}: it names {len(verified)} verified finding{'s' if len(verified) != 1 else ''}; "
-                "a lesson needs two verified findings of one pattern, or one at the bar (refuted, unverified and duplicate findings don't count)"
+                "a lesson needs two verified findings at low or above of one pattern, or one at the bar (nits, refuted, unverified and duplicate findings don't count)"
             )
     if full:
         problems += unlessoned_clusters(ledger)
     return problems
+
+
+def counts_for_lesson(ledger, fid):
+    """A finding counts toward a lesson if it's verified and, after any Overstated, at low or above: nits never do."""
+    return ledger["verdicts"].get(fid, ("",))[0] in VERIFIED and final_severity(ledger, fid) != "nit"
 
 
 def like_clusters(ledger):
@@ -1028,12 +1033,12 @@ def like_clusters(ledger):
 
 
 def unlessoned_clusters(ledger):
-    """A cluster of two verified findings, or one at the bar, needs a lesson or a reason for none."""
+    """A cluster of two verified findings at low or above, or one at the bar, needs a lesson or a reason for none."""
     problems = []
     lessons = [{primary(ledger, f) for f in lesson["ids"] if f in ledger["finds"]} for lesson in ledger["lessons"].values()]
     excused = {primary(ledger, f) for f in ledger["nolessons"] if f in ledger["finds"]}
     for members in like_clusters(ledger):
-        verified = {f for f in members if ledger["verdicts"].get(f, ("",))[0] in VERIFIED}
+        verified = {f for f in members if counts_for_lesson(ledger, f)}
         at_bar = {f for f in verified if final_severity(ledger, f) == "bar"}
         if len(verified) < 2 and not at_bar:
             continue

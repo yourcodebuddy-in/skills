@@ -76,7 +76,7 @@ Write `audits/<name>/map.md`, from the repo's own docs and entry points:
 - the bar: what the project says blocks a release or a merge, in a review guide, contributing guide, release checklist or instruction file. Copy each of its points into `lead.txt` and the map as a numbered `BAR B-1: <the point, in the project's words> (<path:line>)` line. If the project has no bar, write `BAR default`, meaning the numbered default in [references/severity.md](references/severity.md)
 - the project's rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING`) and its recorded decisions (ADRs, decision logs, design docs), with paths
 - the hotspots `scope` marked
-- 3 to 8 **flows** to trace across slices, as list items starting `- F1.`, written as open questions about where things can go wrong, such as "can a request reach another tenant's data?", "can a retried job charge twice?", or "what reaches the database from a public form?" Pick them from the trust boundaries and the riskiest work the system does. None in Quick mode
+- 3 to 8 **flows** to trace across slices, as list items starting `- F1.`, written as open questions about where things can go wrong, such as "can a request reach another tenant's data?", "can a retried job charge twice?", or "what reaches the database from a public form?" Pick them from the trust boundaries and the riskiest work the system does, and ask about what's built: a question about whether the code is ready for planned work invites gaps that [references/severity.md](references/severity.md) rates `low` at most. None in Quick mode
 
 Write the flows as questions, never as suspicions. Telling a reviewer what's probably fine or probably broken makes it find less.
 
@@ -149,7 +149,7 @@ Add these to `lead.txt`, using [references/scoring.md](references/scoring.md) an
 - `SCORE <area> <n>/10: <why, naming the finding IDs behind each point lost>`, for each package, app, or area that a reader would judge separately. Scores come from verified findings, so a refuted finding costs nothing and every lost point has a reason.
 - `DECISION <D-n> <file:line of the recorded decision>: <what it decided>; evidence: <what in the code or installed source shows it's wrong, outdated, or has a cost it doesn't state>`. Question a recorded decision only with evidence. A decision you'd have made differently isn't a finding. A known risk the project accepted is noted as accepted, not raised as a new finding.
 - `ROUTE <id>: <where it goes>`, such as an existing issue that already plans it, a new issue, the project's decision log, or one backlog list for everything below the bar. Search the project's open issues first if you can, so planned work isn't raised as new.
-- In Standard and Deep, first sweep the repo for more of each verified finding's cause, as `lessons.md` says. Then write a `LESSON` for each pattern with two or more verified findings or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
+- In Standard and Deep, first sweep the repo for more of each verified finding's cause, as `lessons.md` says. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
 - `GAP <what wasn't checked, and why>`, and `SUMMARY <the overall verdict in one sentence>`.
 
 Run the check again until it passes.
