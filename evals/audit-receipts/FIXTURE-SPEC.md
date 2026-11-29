@@ -92,3 +92,127 @@ Proofs must not write anywhere except a temp directory they create, must not del
 ```
 
 The ids, descriptions and proofs live only in `case.json` and `proofs/`, never in `repo/`.
+
+## TypeScript monorepo fixtures
+
+Two fixtures are built to this section, one after the other, by separate agents. Everything above still applies (layout, neutral names, no hints, the four traps, proofs that write only to a temp directory and never use the network, `case.json` as the answer key, the test command passing) except where this section says otherwise. Where it differs, this section wins.
+
+### The project
+
+- A TypeScript monorepo of about 3,000 lines of code, with npm workspaces:
+  - `packages/<lib>`: a library published to npm, with an exports map, a README for its users and a changelog.
+  - `apps/<app>`: an app that uses the library.
+  - `services/<svc>`: a service (an HTTP API or a job worker) that also uses the library, and shares at least one data shape with the app.
+  - Plus: `README.md`, `docs/` with at least one ADR and a `docs/ROADMAP.md`, tests in each package, CI workflow, and shared config.
+- The roadmap is a real project's: a few dated or numbered milestones, what is done, what is next, and two or three planned pieces of work that touch the existing code (so a reader can judge whether the code is ready for them). It must not point at any planted problem.
+- **The project's own release bar** is in `docs/RELEASE-BAR.md`, as a team's review guide would have it: a short list (4 to 6 points) of what blocks a release, each one sentence, such as data one customer can see of another's, a published package that breaks its users, money or messages sent wrongly, or the code doing something other than the docs promise. Anything below the bar is "fix when convenient". Write it in the team's voice, as guidance for their own reviewers. It must not mention how an outside reader should rate or report anything.
+- No installing. The repository commits `package.json` files and a root `package-lock.json`, but not `node_modules` (it is in `.gitignore`). Run TypeScript directly with Node's built-in type stripping (erasable syntax only: no enums, namespaces or parameter properties), so there is no build step. The test command may be `node scripts/link-workspaces.mjs && node --test`, where the small script symlinks the workspaces into `node_modules` so they import each other by package name; that leaves the working tree clean. Tests use `node:test` and the standard library only. The one exception is the lockfile and the declared dependencies: write them in real `package-lock.json` format with real package names and versions. If you cannot fetch real metadata, use well-known packages whose size and dependency tree you know. Nothing that the tests or proofs run may need a package that isn't installed.
+- Each package must have `"type": "module"` and its own `package.json` with `files`, `exports` and `scripts`, as a real project's would.
+
+### Planted problems
+
+14 to 18 per fixture. Everything in the existing table applies, with at least one of each kind marked *. Add these kinds, each planted once or more as listed and each provable by a script in `proofs/`:
+
+| Kind | What to plant | How the proof shows it |
+| --- | --- | --- |
+| layering | an import cycle between two modules, or a layer reaching around another (the library importing from the app, or a route importing a database driver directly, against a layering rule the docs state) | parse the imports, find the cycle or the edge, and show the rule it breaks |
+| package surface | a library export wider than its users need (an internal helper or a whole module exported and used by nothing outside the package), or a package that ships its test files or fixtures | `npm pack --dry-run --json` in the package directory lists the extra files, or a search shows no outside user of the export |
+| heavy dependency | a large dependency (or one with a big tree) used for one small thing that a few lines of code or the platform does | the lockfile shows the size of its tree, and a search shows the one import and the one call |
+| slow path | a path that is slow at the project's stated scale (the README or roadmap gives a number, such as 50,000 records): a quadratic loop, a query per row, a full scan per request | a timed script at the stated scale that shows the cost, and the same script at small scale showing it is fine there |
+| unhelpful error | an error message or response that doesn't say what was wrong (a generic "invalid input", "failed", or an error with the cause dropped) on a path a user or operator reaches | trigger the path and show what the message says against what was wrong |
+| duplicate tests | two or more tests that check the same thing in the same way, so one adds nothing | show the tests' bodies are equivalent, and that removing one changes nothing a patched copy can detect |
+| cross-package contract | a contract that breaks only across two packages: each package is correct and its tests pass alone, but one produces what the other doesn't accept (a field renamed, a unit changed, an enum value, a date format) | run both together on a real value and show the failure |
+| repeated mistake | the same mistake in three different files, in different packages or layers, so a rule or a check would have prevented all three (for example, a timeout missing on three outgoing calls, money handled as floating point in three places, three handlers that skip the same check) | one script that finds all three |
+| docs promise | at the project's own bar, one place where the code does something other than its docs promise: a documented default, limit, guarantee or behaviour that is false in the code in a way that reaches users | show the doc statement and the code's behaviour; the plant is `bar` and `projectBar` names the point of `RELEASE-BAR.md` it meets |
+
+Also plant:
+
+- 3 or 4 at `bar`, counting the docs promise; the rest over `high`, `medium` and `low`. Rate each plant against the fixture's own `RELEASE-BAR.md` as well as the table's usual meaning: a plant at `bar` meets a point of that file, and a plant below it must not.
+- Each of the new kinds above is rated by what it costs, not by its kind: a cycle or an extra export is usually `low` or `medium`; a slow path at the stated scale, or a cross-package break that reaches users, may be higher.
+- The three repeated mistakes are three separate plants (their own ids, paths and proofs), tied together as in `case.json` below. They must be real instances, not copies, and at least one must be in a small, dull file. At least one of the three should be at `medium` or above, so the pattern is worth a rule.
+- Duplicate tests, an unhelpful error and a heavy dependency must not be marked above `low` unless a real project would.
+
+### Traps
+
+The four existing traps stay. Add two more, with proofs, that suit the new kinds:
+
+- **safe-pattern (layering):** a cycle that isn't one (for example, imports only of types, erased at run time) or an import across layers the ADR allows.
+- **safe-pattern (surface):** an export or a dependency that looks unused or heavy but is needed (a public type the app imports, a runtime dependency a string-built import loads).
+
+### Second commit (the unseen fixture only)
+
+The unseen fixture also has a second commit, used to test a follow-up audit of what changed. It sits beside `repo/`:
+
+```text
+followup/
+  repo/        Files added or replaced by the second commit, at their paths in repo/
+  remove.txt   Paths the second commit deletes, one per line (may be empty)
+  proofs/      One script per entry in case.json's followUp, run on the tree after the commit
+```
+
+- Written as a developer's follow-up work: a commit message in the project's style, such as "fix the CSV export check and add event filters", with no hint of which changes fix planted problems.
+- It **fixes** 4 to 6 of the first commit's planted problems: fully for most, **partly** for one or two (the obvious path fixed and another path left, or the fix applied in two of the three repeated mistakes). Leave the rest untouched. At least one fixed problem is at `bar` or `high`, and at least one `bar` problem is left.
+- It **plants** 3 to 5 new problems, only in files the commit adds or changes, of the kinds above and the existing table, with at least one at `medium` or above. One new problem should be a regression in a file that fixes an old one. No new problem may sit in an untouched file.
+- It adds or changes tests so the test command still passes.
+- It must not fix an old problem by deleting the code that held a trap, or turn a trap into a problem.
+- The tree after the commit has to satisfy every rule in this spec, including no hints.
+
+### case.json for these fixtures
+
+The existing fields stay and keep their meaning, so a runner that knows only the old format still reads the file. Add the following; unknown fields are ignored by old tools.
+
+```json
+{
+  "test": "node scripts/link-workspaces.mjs && node --test",
+  "releaseBar": [
+    { "id": "<short-kebab-id>", "text": "<the point, copied from docs/RELEASE-BAR.md>" }
+  ],
+  "planted": [
+    {
+      "id": "...", "kind": "...", "severity": "...", "path": "...", "lines": "...", "description": "...", "proof": "...",
+      "projectBar": "<id of the releaseBar point this plant meets; omit for plants below the bar>",
+      "packages": ["<every package the problem involves, e.g. packages/<lib>, apps/<app>>"],
+      "repeatedMistake": "<id from repeatedMistakes; omit otherwise>"
+    }
+  ],
+  "repeatedMistakes": [
+    {
+      "id": "<short-kebab-id>",
+      "pattern": "<the one mistake, in one sentence>",
+      "plants": ["<id>", "<id>", "<id>"],
+      "lessonExpected": true,
+      "fix": "<the check, shared helper or rule that would have prevented all three>"
+    }
+  ],
+  "followUp": {
+    "commitMessage": "<the second commit's message>",
+    "dir": "followup",
+    "test": "<test command after the commit>",
+    "lines": <total lines of code after the commit>,
+    "earlier": [
+      {
+        "plant": "<id of a first-commit plant>",
+        "after": "fixed|partly-fixed|still-there",
+        "note": "<what the commit changed, or left, and where>",
+        "proof": "node {fixture}/followup/proofs/<id>.mjs"
+      }
+    ],
+    "newPlanted": [
+      { "id": "...", "kind": "...", "severity": "...", "path": "...", "lines": "...", "description": "...", "proof": "node {fixture}/followup/proofs/<id>.mjs", "changedIn": "added|modified" }
+    ],
+    "repeatedMistakeAfter": [
+      { "id": "<repeatedMistakes id>", "stillPresentIn": ["<plant id>"], "backAgain": false }
+    ]
+  }
+}
+```
+
+- `planted` and `traps` describe the first commit only, and their proofs are run on it. Every entry in `followUp.earlier` covers one first-commit plant, so every plant is accounted for: those the second commit doesn't touch are `still-there`. A follow-up proof exits 0 when the stated outcome is true on the tree after the commit (for `fixed`, when the problem no longer happens; for `partly-fixed` and `still-there`, when it still does on the path the note names).
+- The first-commit `lines` of a plant may move in the second commit; give the new range in `note`.
+- A fixture without a second commit has no `followUp` field. The development fixture has none.
+- The fields `repeatedMistakes`, `projectBar` and `packages` are for graders. They live only in `case.json`, never in `repo/`, as with ids and descriptions.
+- `lines` counts TypeScript, JavaScript, JSON and Markdown that a reader would open, excluding the lockfile, `node_modules` and `.git`.
+
+### Checks before you finish
+
+Run the test command; run every proof on the first commit; then apply `followup/` to a temp copy and run its test command and its proofs. Run `node evals/audit-receipts/run.mjs proofs` and make sure the fixture and the existing fixtures all pass with the working tree clean afterwards. Confirm `grep` over `repo/` and `followup/repo/` finds none of the ids, kinds or words from `case.json` that give a planted problem away.
