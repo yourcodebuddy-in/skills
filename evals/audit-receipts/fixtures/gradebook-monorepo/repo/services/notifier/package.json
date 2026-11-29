@@ -1,0 +1,22 @@
+{
+  "name": "@markbook/notifier",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Sends guardians their daily grade emails and writes the nightly term export.",
+  "type": "module",
+  "files": ["src"],
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "start": "node --conditions=@markbook/source src/main.ts",
+    "test": "node --conditions=@markbook/source --test"
+  },
+  "dependencies": {
+    "@markbook/scoring": "^2.3.0",
+    "moment-timezone": "^0.5.46"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

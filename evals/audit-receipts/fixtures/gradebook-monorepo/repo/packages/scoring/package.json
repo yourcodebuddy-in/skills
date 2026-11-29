@@ -1,0 +1,43 @@
+{
+  "name": "@markbook/scoring",
+  "version": "2.3.0",
+  "description": "Grade calculations for schools: percentages, letters, late penalties, weighted averages and class statistics.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/markbook/markbook.git",
+    "directory": "packages/scoring"
+  },
+  "keywords": ["grades", "gradebook", "school", "late penalty", "weighted average"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "@markbook/source": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./report": {
+      "types": "./dist/report.d.ts",
+      "@markbook/source": "./src/report.ts",
+      "default": "./dist/report.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "@markbook/source": "./src/internal.ts",
+      "default": "./dist/internal.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "CHANGELOG.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --conditions=@markbook/source --test"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "markbook",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gradebook for secondary schools: assignments, grading, guardian emails and term exports.",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*", "services/*"],
+  "scripts": {
+    "test": "node scripts/link-workspaces.mjs && node --conditions=@markbook/source --test",
+    "typecheck": "tsc -p tsconfig.json",
+    "start:portal": "npm run start --workspace @markbook/portal",
+    "start:notifier": "npm run start --workspace @markbook/notifier"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
