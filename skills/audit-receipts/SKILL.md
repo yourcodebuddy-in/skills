@@ -88,7 +88,9 @@ Run what the project already runs first (CI config, package scripts, Makefile, p
 
 `scope` also wrote `cycles.tsv`: each import cycle that exists at run time, from static value imports in JS, TS and Python, leaving out type-only imports, dynamic `import()` and imports inside functions. Record it as `TOOL cycles: cycles.tsv -> <n> cycles`, and raise each cycle as a `T-` finding cited at the import that closes it, rated by what it costs: `low` for a cycle that only breaks a layering rule (cite the rule's line in the claim, if the docs state one), higher only for a harm you can name at run time, such as a module read before it's initialised.
 
-**Done when** each category is run, or has a GAP line saying why not, and each cycle in `cycles.tsv` is a `T-` finding.
+`scope` also wrote `inventory.md`, facts a reader skims past and a script counts exactly: dependencies imported by no file or used once, package entry points nothing outside the package imports and its docs don't name, `export *` in a published entry file, test files a package's `files` list ships, source files nothing imports or names, and tests with the same body. Check each row in the code, since a script can't see a dependency a framework loads or a file a build step names, and raise each one that holds as a `T-` finding, rated by what it costs: usually `low`. For a row that doesn't hold, add a `GAP inventory <row>: <why it isn't a problem>` line to `lead.txt`.
+
+**Done when** each category is run, or has a GAP line saying why not, each cycle in `cycles.tsv` is a `T-` finding, and each row of `inventory.md` is a `T-` finding or a `GAP inventory` line.
 
 ### 4. Hunt: one reviewer per slice, one per flow
 
