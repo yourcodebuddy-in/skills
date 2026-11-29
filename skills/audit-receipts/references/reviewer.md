@@ -49,7 +49,7 @@ Then read the checklist for each kind of code in your slice, from the `checklist
 
 ## Check outside facts
 
-If a finding depends on how a library, framework or tool behaves, check the installed source, its types, or the lockfile, or run a one-liner in a throwaway copy. If you can't check it, still list it, and say "unchecked:" and what you'd need.
+If a finding depends on how a library, framework or tool behaves, check the installed source, its types, or the lockfile, or run a one-liner in a throwaway copy. Quote library code as `CITE <id> <package>@<version> <path inside the package>:<line>: <the code>`, as [ledger.md](ledger.md) says. If you can't check it, still list it, and say "unchecked:" and what you'd need.
 
 ## Rate against the bar
 

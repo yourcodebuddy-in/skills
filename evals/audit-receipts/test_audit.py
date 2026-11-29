@@ -472,6 +472,48 @@ class LedgerTests(unittest.TestCase):
         code, out = self.repo.check()
         self.assertIn("BAD MODE", out)
 
+    def test_a_library_quote_is_checked_against_the_installed_copy(self):
+        lib = self.repo.root / "node_modules" / "mailer"
+        lib.mkdir(parents=True)
+        (lib / "package.json").write_text('{"name": "mailer", "version": "1.2.3"}\n')
+        (lib / "dist").mkdir()
+        (lib / "dist" / "conn.js").write_text("const a = 1;\nconst err = new Error('Connection closed');\n")
+        self.repo.append("notes/S1.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: const err = new Error('Connection closed');\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("UNCHECKED", out)
+        self.repo.append("notes/S1.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: text that isn't there\n")
+        code, out = self.repo.check()
+        self.assertIn("BAD CITE     S1-1 mailer@1.2.3 dist/conn.js:2: that text isn't in the file", out)
+
+    def test_a_library_quote_without_an_installed_copy_is_kept_and_marked_unchecked(self):
+        self.repo.append("notes/S1.txt", "CITE S1-2 @scope/auth@1.7.23 dist/api/index.mjs:88: const pluginEndpoints = options.plugins\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("UNCHECKED    @scope/auth@1.7.23 dist/api/index.mjs", out)
+        code, _ = run(["report", str(self.repo.audit)], self.repo.root)
+        self.assertEqual(code, 0)
+        self.assertIn("not checked against the code", (self.repo.audit / "REPORT.md").read_text())
+
+    def test_file_lines_may_say_which_lines_were_read(self):
+        edit(self.repo, "notes/S1.txt", "FILE src/util.py:", "FILE src/util.py (lines 1-2):")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_a_note_on_a_file_outside_the_scope_is_ignored(self):
+        self.repo.append("notes/F1.txt", "FILE Dockerfile: followed the start command into the image; nothing to raise\n")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+
+    def test_partly_accurate_spot_passes_and_partly_wrong_fails(self):
+        path = self.repo.spots()[0]
+        edit(self.repo, "verify/S1.txt", f"SPOT {path}: accurate:", f"SPOT {path}: partly accurate:")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        edit(self.repo, "verify/S1.txt", f"SPOT {path}: partly accurate:", f"SPOT {path}: partly wrong:")
+        code, out = self.repo.check()
+        self.assertIn("SPOT WRONG", out)
+
     def test_every_verified_finding_says_what_was_swept(self):
         edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
         code, out = self.repo.check()

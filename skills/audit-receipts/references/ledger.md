@@ -49,6 +49,9 @@ PRIOR S3-02: fixed: src/orders.py:42 now reads total = (order.total or 0) + fee
 SUMMARY Sound core with two cross-team leaks in the order routes.
 ```
 
+- A `CITE` or `REFUTE` of installed library code names the package, its version and the file inside the package, then the line: `CITE S11-01 nodemailer@10.5.0 dist/esm/smtp-connection/index.js:980: const err = this._formatError(`. The check reads the quote from the installed copy (`node_modules`, pnpm's `node_modules/.pnpm`, or a `.venv`); if the package isn't installed where the audit runs, the quote is kept and the report says it wasn't checked. Always give a line number, never a function name in its place.
+- `FILE <path>:` may say which lines were read, as `FILE <path> (lines 1-80):`. A note on a file outside the scope, such as one a flow followed a call into, is kept but counts for nothing.
+- `SPOT` is `accurate`, `partly accurate` (the note is right about what the file does, with small slips) or `wrong`.
 - `MODE` is `quick`, `standard` or `deep`. A follow-up uses the mode of its depth.
 - Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the three readers of a hotspot slice), `SYS-` for the system reviewer, `P-` for the sweep, and `T-` for your own findings from tools.
 - Severities are `bar`, `high`, `medium`, `low` and `nit`, defined in [severity.md](severity.md). Every finding whose final severity is `bar` has a `BARPOINT` line naming one of the `BAR` lines, or a point of the default bar.
