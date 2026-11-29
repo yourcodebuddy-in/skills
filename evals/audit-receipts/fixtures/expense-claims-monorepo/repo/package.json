@@ -1,0 +1,24 @@
+{
+  "name": "outlay",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "services/*"
+  ],
+  "scripts": {
+    "test": "node scripts/link-workspaces.mjs && node --conditions=@outlay/source --test",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "npm run build --workspace @outlay/policy",
+    "release:policy": "node scripts/publish-policy.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "execa": "^9.6.1",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=24.2"
+  }
+}

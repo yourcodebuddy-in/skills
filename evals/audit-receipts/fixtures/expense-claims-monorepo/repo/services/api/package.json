@@ -1,0 +1,22 @@
+{
+  "name": "@outlay/api",
+  "version": "0.14.0",
+  "private": true,
+  "description": "Outlay's HTTP API and payout worker.",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node --conditions=@outlay/source src/server.ts",
+    "worker": "node --conditions=@outlay/source src/worker.ts",
+    "test": "node --conditions=@outlay/source --test"
+  },
+  "dependencies": {
+    "@outlay/policy": "^1.4.0",
+    "dotenv": "^16.4.7"
+  }
+}

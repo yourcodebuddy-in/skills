@@ -1,0 +1,26 @@
+{
+  "name": "@quarterhour/invoicer",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Monthly job that turns approved time into invoices and emails them to clients.",
+  "type": "module",
+  "exports": {
+    "./worker": "./src/worker.ts"
+  },
+  "files": ["src"],
+  "scripts": {
+    "start": "node --conditions=@quarterhour/source src/main.ts",
+    "once": "node --conditions=@quarterhour/source src/main.ts --once",
+    "test": "node --conditions=@quarterhour/source --test"
+  },
+  "dependencies": {
+    "@quarterhour/timecalc": "^1.4.0",
+    "yargs": "^17.7.2"
+  },
+  "devDependencies": {
+    "@types/yargs": "^17.0.33"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

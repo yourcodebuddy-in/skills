@@ -1,0 +1,22 @@
+{
+  "name": "@quarterhour/web",
+  "version": "0.9.0",
+  "private": true,
+  "description": "Quarterhour's web app and API: time entries, weekly timesheets, approvals and the export API.",
+  "type": "module",
+  "exports": {
+    "./app": "./src/app.ts"
+  },
+  "files": ["src", "public"],
+  "scripts": {
+    "start": "node --conditions=@quarterhour/source src/server.ts",
+    "test": "node --conditions=@quarterhour/source --test"
+  },
+  "dependencies": {
+    "@quarterhour/timecalc": "^1.4.0",
+    "cookie": "^0.7.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
