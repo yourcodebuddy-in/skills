@@ -55,7 +55,19 @@ Three modes: Quick (one reviewer per part), Standard (adds the flows and lessons
 
 ## Results
 
-Each version is tested on a small project with proven planted problems, built by an agent that never saw the skill's development runs, with Claude Sonnet auditing and Claude Opus judging. Version 0.1.3 was tested against 0.1.1 and no skill on a 3,397-line TypeScript monorepo with 18 planted problems, 4 of them at its own release bar, with two runs each:
+The current version is 0.1.5. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use small projects with proven planted problems, each built by an agent that never saw the skill's development runs.
+
+**0.1.5.** It was built from where recorded audits lose problems. Of 75 misses, 63 were problems the reviewer had read past without raising, and verification never threw a planted problem away. Each change was tested on the step it changes:
+
+| Change | Test | Result |
+| --- | --- | --- |
+| The script counts an inventory: dependencies used once or never, unused package entry points, unimported files, duplicate tests | 9 test projects, no model | All 21 planted problems of those kinds listed, and none of the traps |
+| The script lists import cycles that exist at run time | The 9 test projects | Both planted runtime cycles listed, and all 3 type-only trap cycles left out |
+| A fresh agent sweeps for repeats of each finding's cause | The sweep step alone, on a recorded audit whose lead had missed two repeats | Both found in 8 of 8 runs |
+| Full audits on test projects | 2 runs | 15 and 16 of 18 planted problems, no false alarms |
+| A real 37,600-line TypeScript backend, Standard | 1 run | All 307 files read and noted, 180 findings verified, 41 minutes, $35. Its one finding at the release bar was reproduced by hand |
+
+**0.1.3** was the last version compared whole against others, on a 3,397-line TypeScript monorepo with 18 planted problems, 4 of them at its own release bar, two runs each:
 
 | On the unseen fixture | No skill | 0.1.1 | 0.1.3 |
 | --- | --- | --- | --- |
@@ -68,9 +80,9 @@ Each version is tested on a small project with proven planted problems, built by
 | Lesson for the repeated mistake | 0 of 2 | 0 of 2 | 2 of 2 |
 | Time and cost per audit | 3.5 min, $0.61 | 17 min, $7.64 | 19.1 min, $7.46 |
 
-0.1.3 failed two of the eight release rules written before the run, by the letter: the broken docs promise was rated at the bar in both runs but under a different point of the fixture's overlapping bar than the answer key's, and Follow-up called 15 of 18 earlier plants right where the rule asked for 90%, two of the misses being plants the earlier audit never found. Both were traced to the answer key and the measure, and the maintainer released it. Follow-up's run took 31 minutes, 22 of them two hung model requests. 0.1.5 wasn't put through another whole-audit comparison, since two runs a version can't show differences this small. Each change was tested on the step it changes: the inventory lists all 21 planted problems of its kinds on 9 projects and none of the traps, and a fresh sweep agent found in 8 of 8 runs the repeats a lead had missed. Earlier versions were tested the same way: 0.1.1 on a 3,945-line Node service and 0.1.0 on a 4,100-line Python service, each finding 21 or 22 of 24 planted problems against 18 to 20 with no skill.
+0.1.4 was compared the same way on a new project. It wasn't released: it failed its rules for lessons and Follow-up cost, and its differences from 0.1.3 were within what one version varies by from run to run (up to 4 planted problems). So whole-audit comparisons stopped there. Earlier versions were tested on single services: 0.1.1 on a 3,945-line Node service and 0.1.0 on a 4,100-line Python service. Each found 21 or 22 of 24 planted problems, against 18 to 20 with no skill.
 
-**What to expect:** a plain request already finds most of the worst problems on a small project. The skill finds more of everything else, reads every file, and reports nothing it hasn't checked. One plain audit said it had read the whole codebase after skipping 6 files; no skill run has. It costs 10 to 20 times as much, and still sometimes misses a test that can't fail. The projects were 2,700 to 6,000 lines. Expect more time and cost on a real codebase, and results that may differ. See [evals/audit-receipts/RESULTS.md](../../evals/audit-receipts/RESULTS.md) for the full tables, the corrections made while measuring, and the limits.
+**What to expect:** a plain request already finds most of the worst problems on a small project. The skill finds more of everything else, reads every file, and reports nothing it hasn't checked. One plain audit said it had read the whole codebase after skipping 6 files; no skill run has. On small projects it costs 10 to 20 times as much as a plain request. On the real 37,600-line backend, a Standard audit cost $35 and took 41 minutes. It still sometimes misses a test that can't fail, and its lessons for a repeated mistake are unreliable when reviewers raise every instance themselves. See [evals/audit-receipts/RESULTS.md](../../evals/audit-receipts/RESULTS.md) for the full tables, the corrections made while measuring, and the limits.
 
 ## How it was measured
 

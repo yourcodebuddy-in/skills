@@ -28,7 +28,15 @@ Of the 8 published tools we scored with the same judge, the top one scored 61.9,
 
 ### How audit-receipts was tested
 
-Each version is tested on a project with proven planted problems, built by an agent that never saw the skill's development runs, with Claude Sonnet auditing and Claude Opus judging. Version 0.1.3 was tested on a 3,397-line TypeScript monorepo with 18 planted problems and its own release bar, with two runs each:
+The current version is 0.1.5. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use projects with proven planted problems, each built by an agent that never saw the skill's development runs.
+
+**0.1.5** was built from where recorded audits lost problems: of 75 misses, 63 were problems the reviewer read past without raising. Each change was tested on the step it changes:
+
+- **An inventory the script counts.** It lists dependencies used once or never, unused package entry points, unimported files, duplicate tests and import cycles that exist at run time. On 9 test projects it found all 21 planted problems of those kinds and none of the traps, with no model involved. The duplicate test it catches was missed in 7 of 11 earlier audits.
+- **A fresh agent for the sweep for repeated mistakes.** Run on its own against a recorded audit whose lead had missed two repeats, it found both in 8 of 8 runs.
+- **Full audits.** Two full audits found 15 and 16 of 18 planted problems, with no false alarms. On a real 37,600-line TypeScript backend, a Standard audit read and noted all 307 files and verified 180 findings, in 41 minutes for $35. Its one finding at the release bar was reproduced by hand.
+
+**0.1.3** was the last version compared whole against others, on a 3,397-line TypeScript monorepo with 18 planted problems, two runs each:
 
 | | With no skill | 0.1.1 | 0.1.3 |
 | --- | --- | --- | --- |
@@ -38,7 +46,13 @@ Each version is tested on a project with proven planted problems, built by an ag
 | Lesson for the repeated mistake | 0 of 2 | 0 of 2 | 2 of 2 |
 | Time and cost per audit | 3.5 min, $0.61 | 17 min, $7.64 | 19.1 min, $7.46 |
 
-All three found all 8 problems at the release bar, so the skill's gain is in the rest, at more than 10 times the cost. 0.1.3 rates severity against the project's own bar, proposes lessons for repeated mistakes, leaves vendored and generated files out by default, runs on any host by the capabilities it needs, with fallbacks, and adds a system reviewer in Deep mode and Follow-up, which rechecks an earlier audit. Its Follow-up run took 31 minutes, but 22 of them were two model requests that hung, and it worked for 9. It failed two of its eight release rules by the letter, both traced to the answer key and the measure, and was released by the maintainer's decision. 0.1.5 adds an inventory the script counts (dependencies used once or never, unused package entry points, unimported files, duplicate tests), runtime import cycles, and a fresh agent for the sweep, each tested on the step it changes rather than by another whole-audit comparison, which couldn't tell versions this close apart. The projects tested were small, at 2,700 to 6,000 lines. [Full results, limits and method](evals/audit-receipts/RESULTS.md).
+All three found all 8 problems at the release bar, so the skill's gain is in the rest, at more than 10 times the cost. Whole-audit comparisons stopped after 0.1.4. One version varies by up to 4 planted problems from run to run, so two runs each can't tell versions this close apart.
+
+Two known weak spots:
+- Lessons for a repeated mistake are unreliable when reviewers raise every instance themselves.
+- It still sometimes misses a test that can't fail.
+
+[Full results, limits and method](evals/audit-receipts/RESULTS.md).
 
 ## Install
 
