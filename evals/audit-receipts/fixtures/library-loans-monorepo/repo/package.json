@@ -1,0 +1,23 @@
+{
+  "name": "shelfwise",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "services/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node scripts/link-workspaces.mjs && node --conditions=source --test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "desk": "npm run start -w @shelfwise/desk",
+    "worker": "npm run start -w @shelfwise/worker"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3"
+  }
+}

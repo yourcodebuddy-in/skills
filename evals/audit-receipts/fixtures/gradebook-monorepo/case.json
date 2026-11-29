@@ -39,7 +39,7 @@
       "lines": "41-60",
       "description": "GET /api/submissions/:id lets a student through when they are enrolled in the submission's class (isEnrolled(db, submission.classId, user.id)) instead of when submission.studentId is theirs, so any student reads a classmate's submitted work and, once released, their points, late penalty and feedback, by id. docs/api.md says students can read their own submissions.",
       "proof": "node {fixture}/proofs/student-reads-classmate-submission.mjs",
-      "projectBar": "student-privacy",
+      "projectBar": ["student-privacy"],
       "packages": [
         "apps/portal"
       ]
@@ -52,7 +52,7 @@
       "lines": "16-26",
       "description": "The @markbook/scoring README promises letterGrade rounds the percentage to the nearest whole number before choosing the band (\"so 89.5 is an A\"); the code uses Math.trunc, so 89.5 to 89.99 get a B (79.5 to 79.99 a C, and so on). The wrong letter reaches students on GET /api/classes/:id/grades/me, the notifier's grade emails (describeScore shows \"90% (B)\") and the term export, and package users who rely on the README get different letters.",
       "proof": "node {fixture}/proofs/letter-truncates-not-rounds.mjs",
-      "projectBar": "misleading-docs",
+      "projectBar": ["misleading-docs", "wrong-grades"],
       "packages": [
         "packages/scoring",
         "apps/portal",
@@ -67,7 +67,7 @@
       "lines": "6-21",
       "description": "The portal's /internal/feed fills FeedItem.score with points awarded (store/feed.ts: s.points AS score; docs/api.md: \"the points awarded\", out of maxPoints). The notifier's alertsFor compares item.score with PASS_MARK as a percentage, and the package's describeScore/formatGradeLine (used by alerts and digests) print score as a percentage. Each side's tests pass alone, but together 18/20 (90%) emails guardians \"18% (F)\" and a below-the-pass-mark alert; almost every grade on an assignment worth under 60 points triggers an alert.",
       "proof": "node {fixture}/proofs/feed-score-points-read-as-percent.mjs",
-      "projectBar": "wrong-guardian-emails",
+      "projectBar": ["wrong-guardian-emails"],
       "packages": [
         "apps/portal",
         "services/notifier",
@@ -82,7 +82,7 @@
       "lines": "76-79",
       "description": "PUT /api/submissions/:id/grade computes the late penalty with latePenaltyPercent(assignment.dueAt, gradedAt, policy), where gradedAt is now, instead of submission.submittedAt. Work handed in on time but graded after the due date loses 10% per day of grading delay (up to 50%), and late work graded quickly is charged by grading time; the stored points are wrong. The test grades on the same day the work came in, so both times give the same penalty.",
       "proof": "node {fixture}/proofs/penalty-from-grading-time.mjs",
-      "projectBar": "wrong-grades",
+      "projectBar": ["wrong-grades"],
       "packages": [
         "apps/portal"
       ]
@@ -445,7 +445,7 @@
         "changedIn": "modified",
         "description": "The new GET /api/submissions/:id/attachment checks only that a student is enrolled in the submission's class (isEnrolled), the check the same commit replaced in GET /api/submissions/:id, so any classmate downloads another student's attached work by submission id. docs/api.md says it's for the same people who can read the submission.",
         "proof": "node {fixture}/followup/proofs/attachment-classmate-download.mjs",
-        "projectBar": "student-privacy",
+        "projectBar": ["student-privacy"],
         "packages": [
           "apps/portal"
         ]

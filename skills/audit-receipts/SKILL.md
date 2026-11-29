@@ -3,7 +3,7 @@ name: audit-receipts
 description: Audits a whole codebase or a large part of it, reading every file, and checks each finding against the code before reporting it. Covers bugs, security, design, dead and duplicated code, tests, docs that don't match the code, dependencies, and decisions already made, then scores each area and proposes guards against repeated mistakes. Use when someone asks to audit, review, assess, rate, or health-check a repo, a package, or a service as a whole, wants to know how well it's written or whether it's ready to build on, asks for a full or deep code review that isn't about one change, or wants an earlier audit rechecked.
 license: MIT
 metadata:
-  version: "0.1.3"
+  version: "0.1.5"
 ---
 
 # Audit receipts
@@ -86,7 +86,11 @@ Write the flows as questions, never as suspicions. Telling a reviewer what's pro
 
 Run what the project already runs first (CI config, package scripts, Makefile, pre-commit), then what's missing from the categories in [references/tools.md](references/tools.md). Record each run in `lead.txt` as `TOOL <name>: <command> -> <result>`. Turn tool results that point at a real problem into findings in `lead.txt`, in the reviewers' format, with IDs `T-1`, `T-2`; they're verified like any other. If a check can't run, say why in a `GAP` line.
 
-**Done when** each category is run, or has a GAP line saying why not.
+`scope` also wrote `cycles.tsv`: each import cycle that exists at run time, from static value imports in JS, TS and Python, leaving out type-only imports, dynamic `import()` and imports inside functions. Record it as `TOOL cycles: cycles.tsv -> <n> cycles`, and raise each cycle as a `T-` finding cited at the import that closes it, rated by what it costs: `low` for a cycle that only breaks a layering rule (cite the rule's line in the claim, if the docs state one), higher only for a harm you can name at run time, such as a module read before it's initialised.
+
+`scope` also wrote `inventory.md`, facts a reader skims past and a script counts exactly: dependencies imported by no file or used once, package entry points nothing outside the package imports and its README or docs don't name (a changelog announcing one doesn't document it), `export *` in a published entry file, test files a package's `files` list ships, source files nothing imports or names, and tests with the same body. Check each row in the code, since a script can't see a dependency a framework loads or a file a build step names, and raise each one that holds as a `T-` finding, rated by what it costs: usually `low`. A dependency used once holds when the standard library or a few lines would do its job there: it's code to install, update and trust for one call, so the finding gives the number of packages it installs, from the row. For a row that doesn't hold, add a `GAP inventory <row>: <why it isn't a problem>` line to `lead.txt`.
+
+**Done when** each category is run, or has a GAP line saying why not, each cycle in `cycles.tsv` is a `T-` finding, and each row of `inventory.md` is a `T-` finding or a `GAP inventory` line.
 
 ### 4. Hunt: one reviewer per slice, one per flow
 
@@ -101,7 +105,7 @@ Write your lines to <repo path>/audits/<name>/notes/<S3>.txt, the only file you 
 
 Each flow reviewer gets its question and the map, and follows the flow wherever it goes. Each agent writes its own notes file and returns only a count, so its lines never pass through your context. Never retype, merge, or summarize notes. Only if an agent can't write files, save its return into that file exactly as it came back.
 
-In Deep mode, run three reviewers on each hotspot slice, telling each a different reading order (as listed, reversed, largest file first), and save them as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs. Also start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), and `<skill-dir>/references/system-reviewer.md`, writing `notes/SYS.txt` with IDs `SYS-1`, `SYS-2`.
+In Deep mode, run three reviewers on each hotspot slice, telling each a different reading order (as listed, reversed, largest file first), and save them as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs. Also start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), `cycles.tsv`, and `<skill-dir>/references/system-reviewer.md`, writing `notes/SYS.txt` with IDs `SYS-1`, `SYS-2`.
 
 **Done when** every slice and flow, and in Deep mode the system reviewer, has a notes file. `audit.py check` lists any slice or flow without one as `NO RETURN`.
 
@@ -149,12 +153,12 @@ Add these to `lead.txt`, using [references/scoring.md](references/scoring.md) an
 - `SCORE <area> <n>/10: <why, naming the finding IDs behind each point lost>`, for each package, app, or area that a reader would judge separately. Scores come from verified findings, so a refuted finding costs nothing and every lost point has a reason.
 - `DECISION <D-n> <file:line of the recorded decision>: <what it decided>; evidence: <what in the code or installed source shows it's wrong, outdated, or has a cost it doesn't state>`. Question a recorded decision only with evidence. A decision you'd have made differently isn't a finding. A known risk the project accepted is noted as accepted, not raised as a new finding.
 - `ROUTE <id>: <where it goes>`, such as an existing issue that already plans it, a new issue, the project's decision log, or one backlog list for everything below the bar. Search the project's open issues first if you can, so planned work isn't raised as new.
-- In Standard and Deep, first sweep the repo for more of each verified finding's cause, as `lessons.md` says. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
+- In Standard and Deep, first have one fresh agent sweep the repo for more of each verified finding's cause, as `lessons.md` says, with a `SWEPT` line for each. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
 - `GAP <what wasn't checked, and why>`, and `SUMMARY <the overall verdict in one sentence>`.
 
 Run the check again until it passes.
 
-**Done when** the check prints `PASS` with scores and a summary in place, and in Standard and Deep mode the lessons, with no `NO LESSON` or `WEAK LESSON`.
+**Done when** the check prints `PASS` with scores and a summary in place, and in Standard and Deep mode the lessons, with no `NOT SWEPT`, `NO LESSON` or `WEAK LESSON`.
 
 ### 8. Write the report, and show it
 

@@ -347,6 +347,8 @@ def standard_ledger(repo):
         MODE standard
         BAR B-1: no valid customer is ever stopped from ordering (docs/RELEASE.md:3)
         PART src/**: order service; Python 3; lenses services,tests
+        SWEPT S1-1: grep "\\.total +" in src -> only orders.py:3
+        SWEPT S1-2 S1-3: names and messages without their value, read every def and raise in src -> no more
         LESSON L-1: names and messages that don't say what they hold; findings S1-2, S1-3; existing rule none; guard rule: name the value and the input in every error
         PRIOR S1-9: fixed: refund now checks the amount at src/orders.py:8
         SCORE orders 6/10: S1-1 breaks every first order; S1-2 and S1-3 are unclear
@@ -469,6 +471,32 @@ class LedgerTests(unittest.TestCase):
         self.repo.append("lead.txt", "MODE thorough\n")
         code, out = self.repo.check()
         self.assertIn("BAD MODE", out)
+
+    def test_every_verified_finding_says_what_was_swept(self):
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
+        code, out = self.repo.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("NOT SWEPT    S1-2", out)
+        self.assertNotIn("NOT SWEPT    S1-3", out)
+
+    def test_swept_says_what_it_found(self):
+        edit(self.repo, "lead.txt", "-> only orders.py:3", "only orders.py:3")
+        code, out = self.repo.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("BAD SWEPT    S1-1", out)
+
+    def test_swept_lines_from_the_sweep_agent_count(self):
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "Moved:")
+        self.repo.write("notes/SWEEP.txt", "SWEPT S1-2 S1-3: names and messages without their value, read every def and raise in src -> no more\n")
+        code, out = self.repo.check()
+        self.assertNotIn("NOT SWEPT", out)
+        self.assertNotIn("NO RETURN", out)
+
+    def test_quick_mode_needs_no_sweep(self):
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
+        code, out = self.repo.check()
+        self.assertNotIn("NOT SWEPT", out)
 
     def test_lesson_needs_two_verified_findings(self):
         edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-2;")
@@ -764,6 +792,139 @@ class LinkTests(unittest.TestCase):
             self.assertIn("GAP links for 1 Rust files", out)
         finally:
             repo.close()
+
+
+class CycleTests(unittest.TestCase):
+    def cycles(self, files):
+        repo = Repo(files)
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            rows = [r.split("\t") for r in (repo.audit / "cycles.tsv").read_text().splitlines() if r.startswith("C") and r[1:2].isdigit()]
+            return {(source, int(line), target) for _, _, source, line, target in rows}, out
+        finally:
+            repo.close()
+
+    def test_a_value_import_cycle_is_listed_with_the_line_at_each_end(self):
+        steps, out = self.cycles(
+            {
+                "src/auth.ts": 'import type { Row } from "./types.ts";\nimport { findUser } from "./store/sessions.ts";\nexport const ttl = 1;\n',
+                "src/store/sessions.ts": 'import {\n  ttl,\n} from "../auth.ts";\nexport const findUser = () => ttl;\n',
+                "src/types.ts": "export type Row = { id: number };\n",
+            }
+        )
+        self.assertEqual(steps, {("src/auth.ts", 2, "src/store/sessions.ts"), ("src/store/sessions.ts", 1, "src/auth.ts")})
+        self.assertIn("cycles: 1 import cycle at run time", out)
+
+    def test_type_only_and_dynamic_imports_close_no_cycle(self):
+        steps, _ = self.cycles(
+            {
+                "a.ts": 'import type { B } from "./b.ts";\nimport { type C, type D } from "./c.ts";\nexport type A = 1;\n',
+                "b.ts": 'import { a } from "./a.ts";\nexport type B = 2;\n',
+                "c.ts": 'export const c = async () => (await import("./a.ts")).a;\nexport type C = 1;\nexport type D = 2;\n',
+            }
+        )
+        self.assertEqual(steps, set())
+
+    def test_a_mixed_import_still_loads_the_module(self):
+        steps, _ = self.cycles(
+            {
+                "a.ts": 'import b, { type B } from "./b.ts";\nexport const a = b;\n',
+                "b.ts": 'export * from "./a.ts";\nexport default 1;\nexport type B = 2;\n',
+            }
+        )
+        self.assertEqual(steps, {("a.ts", 1, "b.ts"), ("b.ts", 1, "a.ts")})
+
+    def test_python_cycles_count_only_top_level_imports(self):
+        steps, _ = self.cycles(
+            {
+                "pkg/__init__.py": "",
+                "pkg/a.py": "from pkg import b\n",
+                "pkg/b.py": "import pkg.a\n",
+                "pkg/c.py": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from pkg import d\n",
+                "pkg/d.py": "def f():\n    from pkg import c\n",
+            }
+        )
+        self.assertEqual(steps, {("pkg/a.py", 1, "pkg/b.py"), ("pkg/b.py", 1, "pkg/a.py")})
+
+    def test_one_shortest_cycle_for_three_files(self):
+        steps, _ = self.cycles(
+            {
+                "a.js": 'import "./b.js";\n',
+                "b.js": 'const c = require("./c.js");\n',
+                "c.js": 'export { x } from "./a.js";\n',
+            }
+        )
+        self.assertEqual(steps, {("a.js", 1, "b.js"), ("b.js", 1, "c.js"), ("c.js", 1, "a.js")})
+
+
+class InventoryTests(unittest.TestCase):
+    def inventory(self, files):
+        repo = Repo(files)
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            return (repo.audit / "inventory.md").read_text()
+        finally:
+            repo.close()
+
+    def test_tests_with_the_same_body_are_grouped(self):
+        body = '  assert.equal(formatMoney(123456, "EUR"), "1,234.56 EUR");\n'
+        text = self.inventory(
+            {
+                "test/money.test.ts": f'test("formats minor units", () => {{\n{body}}});\n\ntest("formats thousands", () => {{\n{body}}});\n'
+                'test("formats zero", () => {\n  assert.equal(formatMoney(0, "EUR"), "0.00 EUR");\n});\n',
+            }
+        )
+        self.assertIn('test/money.test.ts:1 "formats minor units"; test/money.test.ts:5 "formats thousands"', text)
+        self.assertNotIn("formats zero", text)
+
+    def test_a_dependency_imported_nowhere_or_used_once_is_listed(self):
+        files = {f"src/m{i}.js": f'import {{ a }} from "./m{i + 1}.js";\nexport const v{i} = a;\n' for i in range(10)}
+        files["src/m10.js"] = 'import yargs from "yargs";\nexport const a = yargs(process.argv).argv.once;\n'
+        files["src/m0.js"] = 'import { a } from "./m1.js";\nimport ms from "ms";\nexport const v0 = [a, ms("1s"), ms("2s"), ms("3s"), ms("4s")];\n'
+        files["package.json"] = '{"name": "app", "scripts": {"lint": "eslint ."}, "dependencies": {"yargs": "1", "cookie": "1", "ms": "1"}, "devDependencies": {"eslint": "9"}}\n'
+        files["package-lock.json"] = '{"packages": {"node_modules/yargs": {"dependencies": {"y18n": "1"}}, "node_modules/y18n": {}, "node_modules/cookie": {}, "node_modules/ms": {}, "node_modules/eslint": {"bin": {"eslint": "bin/eslint.js"}}}}\n'
+        text = self.inventory(files)
+        self.assertIn("| package.json | dependencies | yargs | src/m10.js | 1 | 2 |", text)
+        self.assertIn("| package.json | dependencies | cookie | none | - | 1 |", text)
+        self.assertNotIn("| ms |", text)
+        self.assertNotIn("eslint", text)
+
+    def test_package_surface(self):
+        text = self.inventory(
+            {
+                "packages/lib/package.json": '{"name": "@x/lib", "files": ["src"], "exports": {".": "./src/index.ts", "./internal": "./src/internal.ts", "./report": "./src/report.ts", "./package.json": "./package.json"}}\n',
+                "packages/lib/src/index.ts": 'export * from "./csv.ts";\n',
+                "packages/lib/src/csv.ts": "export const csv = 1;\n",
+                "packages/lib/src/internal.ts": "export const clamp = 1;\n",
+                "packages/lib/src/report.ts": "export const report = 1;\n",
+                "packages/lib/src/index.test.ts": "test('x', () => {});\n",
+                "packages/lib/README.md": "Import `@x/lib/report` for reports.\n",
+                "apps/web/package.json": '{"name": "web", "private": true, "exports": {"./app": "./src/app.ts"}}\n',
+                "apps/web/src/app.ts": 'import { csv } from "@x/lib";\nexport const app = csv;\n',
+            }
+        )
+        self.assertIn("| packages/lib/package.json | @x/lib/internal | none |", text)
+        self.assertNotIn("@x/lib/report", text)
+        self.assertNotIn("package.json | @x/lib/package.json", text)
+        self.assertNotIn("web/app", text)
+        self.assertIn('packages/lib/src/index.ts:1: export * from "./csv.ts";', text)
+        self.assertIn('"files": "src": packages/lib/src/index.test.ts', text)
+
+    def test_source_files_nothing_imports_or_names(self):
+        text = self.inventory(
+            {
+                "src/index.js": 'import { a } from "./used.js";\nconst jobs = ["send-notices"];\nexport default a;\n',
+                "src/used.js": "export const a = 1;\n",
+                "src/retry.js": "export const withRetry = () => 1;\n",
+                "src/jobs/send-notices.js": "export const run = () => 1;\n",
+                "test/used.test.js": 'import { a } from "../src/used.js";\n',
+            }
+        )
+        self.assertIn("- src/retry.js", text)
+        self.assertNotIn("send-notices", text)
+        self.assertNotIn("used.test.js", text)
 
 
 class SinceTests(unittest.TestCase):

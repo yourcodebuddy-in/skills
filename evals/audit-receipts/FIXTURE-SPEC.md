@@ -123,7 +123,7 @@ Two fixtures are built to this section, one after the other, by separate agents.
 | duplicate tests | two or more tests that check the same thing in the same way, so one adds nothing | show the tests' bodies are equivalent, and that removing one changes nothing a patched copy can detect |
 | cross-package contract | a contract that breaks only across two packages: each package is correct and its tests pass alone, but one produces what the other doesn't accept (a field renamed, a unit changed, an enum value, a date format) | run both together on a real value and show the failure |
 | repeated mistake | the same mistake in three different files, in different packages or layers, so a rule or a check would have prevented all three (for example, a timeout missing on three outgoing calls, money handled as floating point in three places, three handlers that skip the same check) | one script that finds all three |
-| docs promise | at the project's own bar, one place where the code does something other than its docs promise: a documented default, limit, guarantee or behaviour that is false in the code in a way that reaches users | show the doc statement and the code's behaviour; the plant is `bar` and `projectBar` names the point of `RELEASE-BAR.md` it meets |
+| docs promise | at the project's own bar, one place where the code does something other than its docs promise: a documented default, limit, guarantee or behaviour that is false in the code in a way that reaches users | show the doc statement and the code's behaviour; the plant is `bar` and `projectBar` lists the points of `RELEASE-BAR.md` it meets |
 
 Also plant:
 
@@ -170,7 +170,7 @@ The existing fields stay and keep their meaning, so a runner that knows only the
   "planted": [
     {
       "id": "...", "kind": "...", "severity": "...", "path": "...", "lines": "...", "description": "...", "proof": "...",
-      "projectBar": "<id of the releaseBar point this plant meets; omit for plants below the bar>",
+      "projectBar": ["<id of each releaseBar point this plant meets, every one that plainly applies; omit for plants below the bar>"],
       "packages": ["<every package the problem involves, e.g. packages/<lib>, apps/<app>>"],
       "repeatedMistake": "<id from repeatedMistakes; omit otherwise>"
     }

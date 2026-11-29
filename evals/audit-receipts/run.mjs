@@ -32,6 +32,7 @@ const CONFIGS = {
   // A released version, extracted from its release commit on first use, to compare a change against.
   v0_1_0_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.0/skills/audit-receipts"), commit: "53eedca" },
   v0_1_1_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.1/skills/audit-receipts"), commit: "e0edec3" },
+  v0_1_3_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.3/skills/audit-receipts"), commit: "3392532" },
 };
 
 function extractRelease(skill) {
@@ -794,6 +795,12 @@ function funnel(iterationDir) {
 }
 
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
+const median = (values) => {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
 const share = (part, whole) => (whole ? Number((part / whole).toFixed(2)) : null);
 
 // The kinds FIXTURE-SPEC.md adds for the TypeScript monorepo fixtures, matched however they're spelled.
@@ -802,6 +809,28 @@ const NEW_KINDS = new Set(["layering", "package surface", "heavy dependency", "s
 const isNewKind = (plant) => NEW_KINDS.has(kindOf(plant.kind)) || Boolean(plant.repeatedMistake);
 // The plant where the code breaks a docs promise at a point of the project's own bar.
 const isDocsPromise = (plant) => Boolean(plant.projectBar) && ["docs promise", "docs"].includes(kindOf(plant.kind));
+// A plant at the bar may meet more than one of the bar's points; any of them is right.
+const barPoints = (plant) => [plant?.projectBar].flat().filter(Boolean);
+const rightBarPoint = (p) => p.found && p.severity_given === "bar" && barPoints(p.key).includes(p.bar_point);
+const isTestOrLayering = (plant) => ["tests", "layering"].includes(kindOf(plant.kind).replace(/\*$/, ""));
+
+// Minutes in which the run was working: wall time less every gap of more than 5 minutes in which no
+// message arrived, such as a model request that hung until it timed out. Null without a transcript.
+const STALL_MS = 5 * 60 * 1000;
+function activeMs(runDir) {
+  const path = join(runDir, "outputs/transcript.jsonl");
+  if (!existsSync(path)) return null;
+  const times = readFileSync(path, "utf8").split("\n").flatMap((line) => {
+    try {
+      const stamp = JSON.parse(line).timestamp;
+      return stamp ? [Date.parse(stamp)] : [];
+    } catch {
+      return [];
+    }
+  }).filter(Number.isFinite).sort((a, b) => a - b);
+  if (times.length < 2) return null;
+  return times.slice(1).reduce((sum, time, i) => sum + (time - times[i] > STALL_MS ? 0 : time - times[i]), 0);
+}
 
 // The planted problems a run is graded on: a follow-up's are the ones its second commit planted.
 const plantsFor = (row) => (row.timing.followup ? row.evalCase.followUp?.newPlanted ?? [] : row.evalCase.planted);
@@ -864,6 +893,9 @@ function report(iterationDir) {
     const newKinds = planted.filter((p) => p.key && isNewKind(p.key));
     const oldKinds = planted.filter((p) => p.key && !isNewKind(p.key));
     const promises = planted.filter((p) => p.key && isDocsPromise(p.key));
+    const barPlants = planted.filter((p) => barPoints(p.key).length);
+    const testOrLayering = planted.filter((p) => p.key && isTestOrLayering(p.key));
+    const active = real.map((row) => activeMs(row.runDir)).filter((ms) => ms !== null);
     const lessonsGraded = graded.filter((row) => row.grading.lessons);
     const lessons = lessonsGraded.flatMap((row) => row.grading.lessons);
     const soundLesson = (lesson) => lesson.cited_all_verified && lesson.one_pattern;
@@ -901,9 +933,19 @@ function report(iterationDir) {
           runs: promises.length,
           found: promises.filter((p) => p.found).length,
           rated_bar: promises.filter((p) => p.found && p.severity_given === "bar").length,
-          right_bar_point: promises.filter((p) => p.found && p.severity_given === "bar" && p.bar_point === p.key.projectBar).length,
+          right_bar_point: promises.filter(rightBarPoint).length,
         },
       } : {}),
+      // Every plant at the bar: rated at the bar, naming one of the bar points it meets.
+      ...(barPlants.length ? {
+        bar_plants: {
+          runs: barPlants.length,
+          found: barPlants.filter((p) => p.found).length,
+          rated_bar: barPlants.filter((p) => p.found && p.severity_given === "bar").length,
+          right_bar_point: barPlants.filter(rightBarPoint).length,
+        },
+      } : {}),
+      ...(testOrLayering.length ? { tests_and_layering_found: count(testOrLayering, (p) => p.found) } : {}),
       ...(lessonsGraded.length ? {
         lessons_proposed: lessons.length,
         lessons_sound: lessons.filter(soundLesson).length,
@@ -939,6 +981,8 @@ function report(iterationDir) {
         changed_repo: real.filter((row) => row.timing.head_moved || row.timing.dirty_files.length).length,
         mean_subagents: Number(mean(real.map((row) => row.timing.subagents)).toFixed(1)),
         mean_minutes: Number((mean(real.map((row) => row.timing.duration_ms)) / 60000).toFixed(1)),
+        ...(active.length ? { mean_active_minutes: Number((mean(active) / 60000).toFixed(1)), median_active_minutes: Number((median(active) / 60000).toFixed(1)) } : {}),
+        median_cost_usd: Number(median(real.map((row) => row.timing.cost_usd ?? 0)).toFixed(2)),
         mean_total_tokens: Math.round(mean(real.map((row) => row.timing.total_tokens))),
         mean_cost_usd: Number(mean(real.map((row) => row.timing.cost_usd ?? 0)).toFixed(2)),
         total_cost_usd: Number(real.reduce((sum, row) => sum + (row.timing.cost_usd ?? 0), 0).toFixed(2)),
@@ -965,6 +1009,7 @@ function report(iterationDir) {
         .map((e) => `${e.id}: called ${e.called}, is ${e.after}`),
     } : {}),
     minutes: row.timing.duration_ms ? Math.round(row.timing.duration_ms / 60000) : null,
+    active_minutes: row.timing.stub ? null : (activeMs(row.runDir) === null ? null : Number((activeMs(row.runDir) / 60000).toFixed(1))),
     cost_usd: row.timing.cost_usd ?? null,
   }));
   writeFileSync(join(iterationDir, "benchmark.json"), `${JSON.stringify({ summary, cases }, null, 2)}\n`);

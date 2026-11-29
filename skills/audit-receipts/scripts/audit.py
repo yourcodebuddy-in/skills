@@ -9,7 +9,8 @@
 
 `scope` lists every tracked text file to audit, leaves out vendored, generated and installed
 code with the reason, splits the rest into slices, marks hotspots from git history, pins the
-commit, and writes `links.tsv`, which slices import which. With `--since` it keeps only the
+commit, and writes `links.tsv`, which slices import which, and `cycles.tsv`, the import cycles
+that exist at run time. With `--since` it keeps only the
 files changed since an earlier audit, and lists that audit's findings in `prior.tsv`, so each
 can be rechecked where it was. `verify-plan` says which findings get a verifier of their own and which go in
 one batch. `check` reads `scope.tsv`, `notes/*.txt`, `verify/*.txt` and `lead.txt` (and the
@@ -30,7 +31,7 @@ import posixpath
 import re
 import subprocess
 import sys
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import date
 from pathlib import Path
 
@@ -75,6 +76,11 @@ JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "
 # An import of `./x.js` in TypeScript means `./x.ts`.
 JS_SOURCE_FOR = {".js": (".ts", ".tsx"), ".jsx": (".tsx",), ".mjs": (".mts",), ".cjs": (".cts",)}
 JS_IMPORT = re.compile(r"""(?:\bfrom|\bimport|\b(?:require|import)\s*\()\s*(['"])([^'"\n]+)\1""")
+# Imports that load a module when the importing file loads, for cycles: static `import` and
+# `export ... from` statements and `require`, with the line each starts on. Dynamic `import()`
+# loads later, so it can't close a cycle at load time.
+JS_STATIC = re.compile(r"""^[ \t]*(?:import|export)\b([^;'"]*?)\bfrom\s*(['"])([^'"\n]+)\2|^[ \t]*import\s*(['"])([^'"\n]+)\4""", re.MULTILINE)
+JS_REQUIRE = re.compile(r"""\brequire\(\s*(['"])([^'"\n]+)\1\s*\)""")
 BUILT_FOLDERS = ("dist/", "build/", "lib/", "out/")
 PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w. \t,]+)", re.MULTILINE)
 PY_FROM = re.compile(r"^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+\(?([\w \t,*]+)", re.MULTILINE)
@@ -147,6 +153,7 @@ PATTERNS = {
     ),
     "PRIOR": re.compile(rf"^PRIOR\s+(?P<id>{ID}):\s*(?P<status>fixed|partly|still):\s*(?P<text>.+)$"),
     "LIKE": re.compile(rf"^LIKE\s+(?P<id>{ID})\s+(?:of\s+)?(?P<of>{ID})\b"),
+    "SWEPT": re.compile(rf"^SWEPT\s+(?P<ids>{ID}(?:[\s,]+{ID})*):\s*(?P<text>.+)$"),
     "NOLESSON": re.compile(rf"^NOLESSON\s+(?P<id>{ID}):\s*(?P<text>.+)$"),
 }
 
@@ -428,6 +435,102 @@ def js_imports(path, text, files, packages):
     return targets
 
 
+def type_only(clause):
+    """`import type { A }`, `export type { A }` and `import { type A, type B }` are erased at run time."""
+    clause = clause.strip()
+    if re.match(r"type\b(?!\s*(,|from\b))", clause):
+        return True
+    names = re.fullmatch(r"\{([^}]*)\}", clause, re.DOTALL)
+    items = [n.strip() for n in names.group(1).split(",") if n.strip()] if names else []
+    return bool(items) and all(re.match(r"type\s", n) for n in items)
+
+
+def js_runtime_imports(path, text, files, packages):
+    """(line, file) for each import that loads another file in scope when this one loads."""
+    found = []
+    specs = [(m.start(), m.group(3) or m.group(5)) for m in JS_STATIC.finditer(text) if m.group(5) or not type_only(m.group(1))]
+    specs += [(m.start(), m.group(2)) for m in JS_REQUIRE.finditer(text)]
+    for start, spec in specs:
+        spec = spec.split("?")[0]
+        target = resolve_js(posixpath.join(posixpath.dirname(path), spec), files) if spec.startswith(".") else resolve_package(spec, packages, files)
+        if target and target != path:
+            found.append((text.count("\n", 0, start) + 1, target))
+    return found
+
+
+def python_runtime_imports(path, text, files, modules):
+    """(line, file) for each import at the top level of a module. Imports inside a function or an
+    `if TYPE_CHECKING:` block are indented, and run later or never, so they can't close a cycle."""
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith(("import ", "from ")):
+            found += [(number, t) for t in sorted(python_imports(path, line, files, modules))]
+    return found
+
+
+def runtime_cycles(edges):
+    """One shortest cycle through each group of files that import each other at load time, as
+    (from, line, to) steps, from Tarjan's strongly connected components."""
+    graph = {a: sorted({t for _, t in targets if t in edges}) for a, targets in edges.items()}
+    index, low, stack, on_stack, groups = {}, {}, [], set(), []
+    counter = [0]
+
+    def visit(start):
+        work = [(start, iter(graph[start]))]
+        index[start] = low[start] = counter[0]
+        counter[0] += 1
+        stack.append(start)
+        on_stack.add(start)
+        while work:
+            node, children = work[-1]
+            child = next(children, None)
+            if child is None:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[node])
+                if low[node] == index[node]:
+                    group = set()
+                    while True:
+                        member = stack.pop()
+                        on_stack.discard(member)
+                        group.add(member)
+                        if member == node:
+                            break
+                    if len(group) > 1:
+                        groups.append(group)
+            elif child not in index:
+                index[child] = low[child] = counter[0]
+                counter[0] += 1
+                stack.append(child)
+                on_stack.add(child)
+                work.append((child, iter(graph[child])))
+            elif child in on_stack:
+                low[node] = min(low[node], index[child])
+
+    for node in sorted(graph):
+        if node not in index:
+            visit(node)
+    cycles = []
+    for group in groups:
+        start = min(group)
+        previous, queue, last = {start: None}, deque([start]), None
+        while last is None:
+            node = queue.popleft()
+            for child in graph[node]:
+                if child == start:
+                    last = node
+                    break
+                if child in group and child not in previous:
+                    previous[child] = node
+                    queue.append(child)
+        path = [last]
+        while previous[path[-1]] is not None:
+            path.append(previous[path[-1]])
+        files = path[::-1] + [start]
+        cycles.append([(x, min(n for n, t in edges[x] if t == y), y) for x, y in zip(files, files[1:])])
+    return sorted(cycles)
+
+
 def python_modules(paths, tracked):
     """Every dotted name each Python file can be imported by, from each folder that could be on the path."""
     index = defaultdict(set)
@@ -491,19 +594,278 @@ def import_graph(root, paths, listed):
     go_packages = defaultdict(list)
     for path in (p for p in paths if p.endswith(".go") and not p.endswith("_test.go")):
         go_packages[posixpath.dirname(path) or "."].append(path)
-    edges, unread = {}, Counter()
+    edges, runtime, unread = {}, {}, Counter()
     for path in paths:
         extension = posixpath.splitext(path)[1]
         if path.endswith(JS_EXTENSIONS):
-            edges[path] = js_imports(path, read_text(root / path), files, packages)
+            text = read_text(root / path)
+            edges[path] = js_imports(path, text, files, packages)
+            runtime[path] = js_runtime_imports(path, text, files, packages)
         elif extension == ".py":
-            edges[path] = python_imports(path, read_text(root / path), files, modules)
+            text = read_text(root / path)
+            edges[path] = python_imports(path, text, files, modules)
+            runtime[path] = python_runtime_imports(path, text, files, modules)
         elif extension == ".go":
             edges[path] = go_imports(path, read_text(root / path), files, go_modules, go_packages)
         elif extension in OTHER_CODE:
             unread[OTHER_CODE[extension]] += 1
     gaps = [f"GAP links for {count} {language} files: scope reads imports only in JS, TS, Python and Go, so links.tsv lists none for them" for language, count in sorted(unread.items())]
-    return edges, gaps
+    return edges, runtime_cycles(runtime), gaps
+
+
+# ---------------------------------------------------------------- inventory
+# Facts a reader skims past and a script counts exactly: what each dependency is used for, what each
+# published package exposes, and tests with the same body. Each row is a lead to check, not a finding.
+
+TEST_CALL = re.compile(r"""\b(?:test|it)(?:\.(?:only|concurrent))?\s*\(\s*(['"`])((?:(?!\1).)*)\1\s*,""")
+PY_TEST = re.compile(r"^([ \t]*)def (test_\w+)\(self[^)]*\):[^\n]*\n", re.MULTILINE)
+TEST_PATH = re.compile(r"(^|/)([\w-]*tests?|__tests__)/|[._-](test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$")
+CONFIG_FILE = re.compile(r"(^|/)[^/]*\.config\.[cm]?[jt]s$")
+IMPORT_NAMES = re.compile(r"""import\s+(?:type\s+)?([^'";]+?)\s+from\s*['"]([^'"]+)['"]|(?:const|let|var)\s+([^=]+?)\s*=\s*require\(\s*['"]([^'"]+)['"]""")
+MIN_TEST_BODY = 40
+MIN_PACKAGE_FILES = 10
+
+
+def block_after(text, start):
+    """The text of the first {...} block from start, by counting braces outside strings."""
+    open_at = text.find("{", start)
+    if open_at < 0:
+        return ""
+    depth, quote, i = 0, None, open_at
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_at + 1 : i]
+        i += 1
+    return ""
+
+
+def test_bodies(path, text):
+    """(line, name, normalized body) for each test case in a JS, TS or Python test file."""
+    found = []
+    if path.endswith(".py"):
+        for m in PY_TEST.finditer(text):
+            indent, lines = len(m.group(1)), []
+            for line in text[m.end():].splitlines():
+                if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                    break
+                lines.append(line)
+            found.append((text.count("\n", 0, m.start()) + 1, m.group(2), "".join("".join(lines).split())))
+    else:
+        for m in TEST_CALL.finditer(text):
+            body = "".join(block_after(text, m.end()).split()).replace("'", '"')
+            found.append((text.count("\n", 0, m.start()) + 1, m.group(2), body))
+    return found
+
+
+def duplicate_tests(root, paths):
+    """Groups of tests, anywhere in the repo, whose bodies are the same once whitespace is ignored."""
+    groups = defaultdict(list)
+    for path in (p for p in paths if TEST_PATH.search(p) and p.endswith(JS_EXTENSIONS + (".py",))):
+        for line, name, body in test_bodies(path, read_text(root / path)):
+            if len(body) >= MIN_TEST_BODY:
+                groups[body].append((path, line, name))
+    return sorted(g for g in groups.values() if len(g) > 1)
+
+
+def lock_closure(lock, name):
+    """How many packages installing `name` brings in, from package-lock.json's packages map."""
+    packages = lock.get("packages", {})
+    seen, todo = set(), [f"node_modules/{name}"]
+    while todo:
+        key = todo.pop()
+        if key in seen or key not in packages:
+            continue
+        seen.add(key)
+        for dep in {**packages[key].get("dependencies", {}), **packages[key].get("optionalDependencies", {})}:
+            parent = key
+            while True:
+                candidate = f"{parent}/node_modules/{dep}"
+                if candidate in packages or parent == "":
+                    break
+                parent = parent.rsplit("/node_modules/", 1)[0] if "/node_modules/" in parent else ""
+            todo.append(candidate if candidate in packages else f"node_modules/{dep}")
+    return len(seen)
+
+
+def dependency_uses(root, paths, listed):
+    """For each dependency each package.json declares: the files in that package that import it, and its install size."""
+    lock = {}
+    if "package-lock.json" in listed:
+        try:
+            lock = json.loads(read_text(root / "package-lock.json"))
+        except ValueError:
+            lock = {}
+    manifests = sorted(p for p in listed if posixpath.basename(p) == "package.json" and "node_modules/" not in p)
+    folders = [posixpath.dirname(m) for m in manifests]
+    texts = {p: read_text(root / p) for p in paths if p.endswith(JS_EXTENSIONS)}
+    # Where a tool is used without an import: package.json scripts, CI and config files.
+    runs = []
+    for path in listed:
+        base = posixpath.basename(path)
+        if base == "package.json" and "node_modules/" not in path:
+            try:
+                runs += [str(v) for v in (json.loads(read_text(root / path)).get("scripts") or {}).values()]
+            except (ValueError, AttributeError):
+                pass
+        elif path.startswith((".github/", ".gitlab", ".circleci/")) or re.search(r"(^|/)[^/]*\.config\.[cm]?[jt]s$|(^|/)(Makefile|justfile|\.pre-commit-config\.yaml|lefthook\.yml)$", path):
+            runs.append(read_text(root / path))
+    run_text = "\n".join(runs)
+    rows = []
+    for manifest, folder in zip(manifests, folders):
+        try:
+            data = json.loads(read_text(root / manifest))
+        except ValueError:
+            continue
+        inner = [f for f in folders if f != folder and (not folder or f.startswith(folder + "/"))]
+        mine = [p for p in texts if (not folder or p.startswith(folder + "/")) and not any(p.startswith(f + "/") for f in inner)]
+        for field in ("dependencies", "devDependencies", "optionalDependencies"):
+            for name in sorted(n for n in (data.get(field) or {}) if not n.startswith("@types/")):
+                spec = re.compile(rf"""(['"]){re.escape(name)}(/[^'"]*)?\1""")
+                users = [p for p in mine if spec.search(texts[p]) and any(s == name or s.startswith(name + "/") for _, s in JS_IMPORT.findall(texts[p]))]
+                uses = sum(references(texts[p], name) for p in users)
+                bins = list((lock.get("packages", {}).get(f"node_modules/{name}", {}).get("bin") or {}))
+                words = [name, name.split("/")[-1], *bins]
+                elsewhere = not users and any(re.search(rf"(?<![\w@/-]){re.escape(w)}(?![\w-])", run_text) for w in words)
+                rows.append((manifest, field, name, users, lock_closure(lock, name) if lock else None, elsewhere, uses, bool(bins) or not lock, len(mine)))
+    return rows
+
+
+def references(text, name):
+    """How many times the names a file imports from `name` are used in it, not counting the import."""
+    count = 0
+    for m in IMPORT_NAMES.finditer(text):
+        clause, source = (m.group(1), m.group(2)) if m.group(2) else (m.group(3), m.group(4))
+        if source != name and not source.startswith(name + "/"):
+            continue
+        locals_ = [part.split(" as ")[-1].strip(" {}*") for part in re.split(r"[,{}]", clause.replace("* as ", "")) if part.strip(" {}")]
+        rest = text[: m.start()] + text[m.end():]
+        count += sum(len(re.findall(rf"(?<![\w.$]){re.escape(n)}(?![\w$])", rest)) for n in locals_ if n and n != "type")
+    return count
+
+
+def package_surface(root, paths, listed, edges):
+    """For each package.json with exports: each entry point and the files outside the package that import it,
+    `export *` in its entry files, and test files its `files` list ships."""
+    rows = []
+    texts = {p: read_text(root / p) for p in paths if p.endswith(JS_EXTENSIONS)}
+    # A changelog announcing an entry point doesn't document it.
+    docs = "\n".join(read_text(root / p) for p in paths if p.endswith((".md", ".mdx")) and not posixpath.basename(p).upper().startswith(("CHANGELOG", "HISTORY")))
+    for manifest in sorted(p for p in listed if posixpath.basename(p) == "package.json" and "node_modules/" not in p):
+        try:
+            data = json.loads(read_text(root / manifest))
+        except ValueError:
+            continue
+        name, folder, exports = data.get("name"), posixpath.dirname(manifest), data.get("exports")
+        if not isinstance(name, str) or data.get("private") is True:
+            continue
+        outside = [p for p in texts if not p.startswith(folder + "/")]
+        if isinstance(exports, dict) and any(k.startswith(".") for k in exports):
+            for key in sorted(k for k in exports if k.startswith(".") and not k.endswith("package.json")):
+                spec = name if key == "." else f"{name}/{key[2:]}"
+                users = [p for p in outside if any(s == spec for _, s in JS_IMPORT.findall(texts[p]))]
+                # A documented entry point is public API for the package's own users, whoever imports it here.
+                if key != "." and not users and re.search(rf"{re.escape(spec)}(?![\w/-])", docs):
+                    continue
+                rows.append(("entry", manifest, spec, users))
+        for entry in sorted({resolve_package(name if k == "." else f"{name}/{k[2:]}", {name: (folder, data)}, set(paths)) for k in (exports if isinstance(exports, dict) else {".": 0}) if str(k).startswith(".")} - {None}):
+            for number, line in enumerate(texts.get(entry, "").splitlines(), 1):
+                if re.match(r"\s*export\s+\*\s+from", line):
+                    rows.append(("export *", entry, f"{entry}:{number}: {line.strip()}", []))
+        shipped = data.get("files")
+        if isinstance(shipped, list):
+            mine = [p for p in listed if p.startswith(folder + "/")]
+            for pattern in shipped:
+                base = posixpath.normpath(posixpath.join(folder, pattern.rstrip("/")))
+                tests = [p for p in mine if (p == base or p.startswith(base + "/") or fnmatch.fnmatch(p, base)) and TEST_PATH.search(p[len(folder) + 1:])]
+                if tests:
+                    rows.append(("ships tests", manifest, f'"files": "{pattern}"', tests))
+    return rows
+
+
+def unimported(root, paths, listed, edges):
+    """Source files no other file imports and no package.json, script or config names: candidates for dead code."""
+    imported = {t for targets in edges.values() for t in targets}
+    source_texts = {p: read_text(root / p) for p in paths if p.endswith(JS_EXTENSIONS) or p.endswith(".py")}
+    named = "\n".join(read_text(root / p) for p in listed if (posixpath.basename(p) == "package.json" and "node_modules/" not in p) or p.startswith(".github/") or posixpath.basename(p) in ("Dockerfile", "Makefile", "Procfile") or p.endswith((".toml", ".cfg", ".ini", ".yml", ".yaml", ".html", ".htm")))
+    found = []
+    for path in paths:
+        if path in imported or TEST_PATH.search(path) or not (path.endswith(JS_EXTENSIONS) or path.endswith(".py")):
+            continue
+        stem, base = posixpath.splitext(path)[0], posixpath.basename(path)
+        if base.startswith(("index.", "main.", "__init__", "__main__", "server.", "cli.", "app.", "worker.")) or re.search(r"\.config\.|(^|/)(scripts|bin|migrations|docs?|examples?)/|\.d\.ts$", path):
+            continue
+        if posixpath.basename(stem) in named or path in named:
+            continue
+        # Loaded by a name in a string, such as a job runner's list or path.join(dir, "prepare.ts").
+        word = re.escape(posixpath.basename(stem))
+        if any(re.search(rf"""['"`/]{word}(\.[\w]+)?['"`]""", text) for other, text in source_texts.items() if other != path):
+            continue
+        found.append(path)
+    return sorted(found)
+
+
+def write_inventory(out, commit, root, paths, listed, edges):
+    deps = dependency_uses(root, paths, listed)
+    dead = unimported(root, paths, listed, edges)
+    surface = package_surface(root, paths, listed, edges)
+    dups = duplicate_tests(root, paths)
+    with open(out / "inventory.md", "w", encoding="utf-8") as handle:
+        handle.write(f"# Inventory at commit {commit}\n\nCounted by `audit.py scope`. Each row is a lead to check, not a finding.\n\n")
+        handle.write("## Dependencies imported by no file, or by one\n\n| package.json | field | dependency | file that imports it | uses there | packages it installs |\n| --- | --- | --- | --- | --- | --- |\n")
+        flagged = 0
+        for manifest, field, name, users, size, elsewhere, uses, may_be_tool, files in deps:
+            # In a package of a few files, such as a sample project, each dependency used once is the norm,
+            # unless the lockfile shows it brings in more than itself.
+            if files < MIN_PACKAGE_FILES and (size is None or size < 2):
+                continue
+            if not users:
+                # A dev tool is run as a command, not imported; without its bin names from the lockfile, leave it out.
+                if elsewhere or (field == "devDependencies" and may_be_tool):
+                    continue
+            elif len(users) > 1 or uses > 3 or CONFIG_FILE.search(users[0]) or TEST_PATH.search(users[0]):
+                continue
+            flagged += 1
+            handle.write(f"| {manifest} | {field} | {name} | {users[0] if users else 'none'} | {uses if users else '-'} | {size if size is not None else '?'} |\n")
+        handle.write("\n## Package entry points no file outside the package imports\n\n| package.json | entry | importers outside |\n| --- | --- | --- |\n")
+        for kind, manifest, what, users in surface:
+            if kind == "entry" and not users:
+                handle.write(f"| {manifest} | {what} | none |\n")
+        handle.write("\n## `export *` in package entry files\n\n")
+        handle.writelines(f"- {what}\n" for kind, _, what, _ in surface if kind == "export *")
+        handle.write("\n## Test files a package's `files` list ships\n\n")
+        handle.writelines(f"- {manifest} {what}: {', '.join(users[:5])}{' and more' if len(users) > 5 else ''}\n" for kind, manifest, what, users in surface if kind == "ships tests")
+        handle.write("\n## Source files no file imports and no package.json, script or config names\n\n")
+        handle.writelines(f"- {path}\n" for path in dead)
+        handle.write("\n## Tests with the same body\n\n")
+        for group in dups:
+            handle.write("- " + "; ".join(f'{p}:{line} "{name}"' for p, line, name in group) + "\n")
+    entries = sum(1 for kind, *_ , users in surface if kind == "entry" and not users)
+    others = sum(1 for kind, *_ in surface if kind != "entry")
+    return flagged, entries + others, len(dups), len(dead)
+
+
+def write_cycles(out, commit, slices, cycles):
+    """cycles.tsv: each group of files that import each other when they load, as one shortest cycle."""
+    slice_of = {p: f"S{n}" for n, members in enumerate(slices, 1) for p, _ in members}
+    with open(out / "cycles.tsv", "w", encoding="utf-8") as handle:
+        handle.write(f"# commit {commit}\n# import cycles that exist at run time, from static value imports in JS, TS and Python;\n")
+        handle.write("# type-only imports, dynamic import() and imports inside functions or TYPE_CHECKING blocks are left out\n")
+        handle.write("cycle\tslice\tfrom\tline\tto\n")
+        for number, steps in enumerate(cycles, 1):
+            for source, line, target in steps:
+                handle.write(f"C{number}\t{slice_of.get(source, '-')}\t{source}\t{line}\t{target}\n")
 
 
 def write_links(out, commit, slices, edges, gaps):
@@ -584,13 +946,15 @@ def scope(args):
     listed = (git("ls-files", "--", *(args.paths or ["."]), cwd=root) or "").splitlines()
 
     included, excluded = classify(root, listed, args)
-    edges, gaps = import_graph(root, [p for p, _ in included], everything)
+    edges, cycles, gaps = import_graph(root, [p for p, _ in included], everything)
     header = []
     if args.since:
         old = Path(args.since)
         old_commit, included, unchanged = since(old, root, included)
         excluded += unchanged
         header.append(f"# since {old} at commit {old_commit}: {len(included)} changed {'file' if len(included) == 1 else 'files'}")
+        changed = {p for p, _ in included}
+        cycles = [c for c in cycles if any(step[0] in changed for step in c)]
 
     changes = churn(args.months, root)
     ranked = sorted(included, key=lambda f: changes[f[0]] * math.log2(f[1] + 2), reverse=True)
@@ -612,6 +976,8 @@ def scope(args):
         for path, reason in excluded:
             handle.write(f"excluded\t{path}\t0\t0\t{reason}\n")
     imports, crossing = write_links(out, commit, slices, edges, gaps)
+    write_cycles(out, commit, slices, cycles)
+    inventory = write_inventory(out, commit, root, [p for p, _ in included], everything, edges)
 
     total = sum(n for _, n in included)
     print(f"commit {commit[:12]}{' (uncommitted changes present)' if dirty else ''}")
@@ -627,7 +993,9 @@ def scope(args):
     print(f"links: {imports} imports between files in scope, {crossing} of them across slices")
     for gap in gaps:
         print(f"  {gap}  (copy into lead.txt)")
-    print(f"wrote {out / 'scope.tsv'} and {out / 'links.tsv'}")
+    print(f"cycles: {len(cycles)} import {'cycle' if len(cycles) == 1 else 'cycles'} at run time{' touching a changed file' if args.since else ''}")
+    print(f"inventory: {inventory[0]} dependencies used by one file or none, {inventory[1]} package surface rows, {inventory[2]} groups of tests with the same body, {inventory[3]} source files nothing imports")
+    print(f"wrote {out / 'scope.tsv'}, {out / 'links.tsv'}, {out / 'cycles.tsv'} and {out / 'inventory.md'}")
     if args.since:
         count = write_prior(Path(args.since), out)
         print(f"wrote {out / 'prior.tsv'}: {count} earlier findings to recheck, one PRIOR line each")
@@ -802,6 +1170,7 @@ def build(folder):
         "priors": {},
         "likes": [],
         "nolessons": {},
+        "swept": {},
     }
     rechecked = set()
     for kind, m, where in entries:
@@ -899,6 +1268,9 @@ def read_new_line(ledger, problems, kind, m, where):
         ledger["likes"].append((m["id"], m["of"], where))
     elif kind == "NOLESSON":
         ledger["nolessons"][m["id"]] = (m["text"].strip(), where)
+    elif kind == "SWEPT":
+        for fid in re.findall(ID, m["ids"]):
+            ledger["swept"][fid] = (m["text"].strip(), where)
 
 
 def final_severity(ledger, fid):
@@ -1005,7 +1377,24 @@ def validate_new(ledger, problems):
                 "a lesson needs two verified findings at low or above of one pattern, or one at the bar (nits, refuted, unverified and duplicate findings don't count)"
             )
     if full:
+        problems += unswept(ledger)
         problems += unlessoned_clusters(ledger)
+    return problems
+
+
+def unswept(ledger):
+    """Every verified finding at low or above, other than the sweep's own, says what was searched for more of its cause."""
+    swept = {primary(ledger, f) for f in ledger["swept"] if f in ledger["finds"]}
+    problems = []
+    for fid in sorted(ledger["finds"], key=lambda f: (slice_order(f.split("-")[0]), int(f.split("-")[1]))):
+        if fid.startswith("P-") or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
+            continue
+        problems.append(f"NOT SWEPT    {fid}: search the repo for more of its cause and add SWEPT {fid}: <what you searched> -> <what it found>")
+    for fid, (text, where) in sorted(ledger["swept"].items()):
+        if fid not in ledger["finds"]:
+            problems.append(f"BAD SWEPT    {fid}: isn't a finding ({where})")
+        elif "->" not in text:
+            problems.append(f"BAD SWEPT    {fid}: say what was searched, then -> and what it found ({where})")
     return problems
 
 
@@ -1382,7 +1771,7 @@ def report(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    p = commands.add_parser("scope", help="list and slice the files to audit, and write links.tsv")
+    p = commands.add_parser("scope", help="list and slice the files to audit, and write links.tsv and cycles.tsv")
     p.add_argument("--out", required=True, help="the audit folder to create")
     p.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     p.add_argument("--months", type=int, default=12, help="history used for hotspots")

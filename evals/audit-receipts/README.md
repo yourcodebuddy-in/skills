@@ -51,6 +51,7 @@ The TypeScript monorepo fixtures add optional fields, described in [FIXTURE-SPEC
 | `expense-claims-monorepo` | TypeScript monorepo: a published library, an API and a CLI, with a release bar, a roadmap and a repeated mistake. Built for 0.1.2's development runs | about 4,000 lines |
 | `timesheet-invoicing-monorepo` | TypeScript monorepo: a library, a web app and an invoicing service, with a second commit for Follow-up. Built the same way, as 0.1.2's unseen test | about 3,800 lines |
 | `gradebook-monorepo` | TypeScript monorepo for class grades: a scoring library, a portal and a notifier service, with a release bar, a roadmap and a second commit for Follow-up. Built the same way, as 0.1.3's unseen test | about 3,400 lines |
+| `library-loans-monorepo` | TypeScript monorepo for a library's loans: a circulation package, a staff app and a nightly worker, with a release bar and a second commit for Follow-up. Built the same way, as 0.1.4's unseen test | about 4,000 lines |
 
 ## Configurations
 
@@ -63,6 +64,7 @@ The TypeScript monorepo fixtures add optional fields, described in [FIXTURE-SPEC
 | `with_skill_small` | The skill, with the prompt asking for the smaller model where the skill allows it. 0.1.3 has no smaller-model roles, so this applies only to 0.1.2 |
 | `v0_1_0_skill` | 0.1.0 exactly as released, taken from its release commit (53eedca) into `workspace/audit-receipts/baselines/` on first use |
 | `v0_1_1_skill` | 0.1.1 exactly as released, taken the same way from e0edec3 |
+| `v0_1_3_skill` | 0.1.3 exactly as released, taken the same way from 3392532 |
 
 Every prompt ends with the same line saying the person is away and to go ahead with defaults, so neither configuration stops to ask a question nobody can answer.
 

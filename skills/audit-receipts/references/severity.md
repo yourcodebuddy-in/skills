@@ -57,6 +57,6 @@ The line is whether the planned work has to change this code anyway. If building
 
 Models differ in how readily they call something serious. These rules keep the line the same whoever rates:
 
-- A finding is `bar` only when you can write its `BARPOINT`: the point's number and the harm, in one sentence, for a user or system on a real path today. If the sentence needs "could", "might", or "if someone later", it isn't `bar`.
+- A finding is `bar` only when you can write its `BARPOINT`: the point's number and the harm, in one sentence, for a user or system on a real path today. If the sentence needs "could", "might", or "if someone later", it isn't `bar`. The harm must be what the point's own words describe, not a neighbour of it: a slow report isn't lost data, and a duplicate notification isn't a wrong one. If the point has to be read more widely to fit, the finding isn't `bar`.
 - In a typical audit, most findings are `medium` or below. If more than a few of yours are at the bar, reread each against the point you named.
 - Never lower a finding because the fix is small, or raise one because the code looks careless. Severity is about what happens, not about the diff.

@@ -1,5 +1,109 @@
 # Results
 
+## After 0.1.4: where audits lose problems, and what fixes it
+
+Measured on 2026-11-29. The release tests above couldn't tell versions apart. One version varies by up to 4 planted problems from run to run (14 to 18 of 18 on one fixture), so two runs each can't show a change of one or two. This round started instead from every recorded run, to find what is missed again and again and at which step, then tested each change on that step alone.
+
+**Where problems are lost.** Across 75 misses in skill runs, 63 were never raised, though the reviewer had read and noted the file. The other 12 were near other findings that the judge, read by hand, rightly counted as different problems. Verification never threw a planted problem away. Three kinds are missed again and again:
+
+- dependencies used once or never, unused package entry points, unimported files and duplicate tests;
+- weak tests;
+- further instances of a repeated mistake. Since 0.1.3's sweep, these are found in nearly every run.
+
+| Change | How it was tested | Result |
+| --- | --- | --- |
+| `scope` writes `inventory.md`: dependencies used once or never, entry points nothing imports and the docs don't name, `export *` in an entry file, test files a package ships, unimported files, tests with the same body | Run on all 9 fixtures and the 94,000-line Mail Quilt editor; no model | Lists all 21 planted problems of those kinds and none of the traps, with 3 other rows on the fixtures and 9 leads on the editor, in under a second |
+| The lead raises each inventory row that holds | Two full audits | 3 of 4 rows raised in each. The duplicate test, missed in 7 of 11 earlier runs, was raised. The misses were dismissals: one for a dependency used once despite installing 23 packages, and one for an entry point the changelog announces. The instruction now covers both (not yet rerun) |
+| A fresh agent does the sweep, rather than the lead at the end of a long audit | The sweep step alone, on a recorded ledger whose lead missed two instances, 4 runs each of two wordings | Both wordings found both instances in 4 of 4 runs; the lead had found them in 1 of the last 2 full audits. Wording wasn't the cause: the lead's load was |
+| The sweep links findings already raised with `LIKE`, so a lesson is required | The sweep step alone, 3 runs | 0 of 3 linked them. Reverted |
+| A `SWEPT` line naming several findings requires a lesson | Replayed on 4 recorded ledgers | It would have caught both missed lessons, but about 30% of such lines group findings by search topic rather than by cause, so it would require loose lessons. Not adopted |
+
+Two full audits on development fixtures, with the inventory and, in the second, the sweep agent: 15 of 18 and 16 of 18 planted problems, no false alarms and no traps reported, at $7.06 and $9.92.
+
+**Released as 0.1.5 on 2026-11-29, by the maintainer's decision**, on this evidence rather than another whole-audit comparison.
+
+Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
+
+| Cost | Audits and steps | Grading |
+| --- | --- | --- |
+| This round | $28.82 | $1.61 |
+
+## Version 0.1.4, not released
+
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its nine release rules were written before any build or run, in [PLAN-0.1.4.md](PLAN-0.1.4.md). 0.1.4 is 0.1.3 plus:
+
+- a tests check for a test that passes with its condition deleted;
+- `scope` writing `cycles.tsv`, the import cycles that exist at run time, which the lead raises as findings;
+- a `SWEPT` line for each verified finding, saying what the sweep searched;
+- tighter rules for rating at the bar.
+
+**It fails two of its nine release rules, so 0.1.3 stays the released version.**
+
+### The release test: a new unseen fixture
+
+`library-loans-monorepo` is a TypeScript monorepo of 4,015 lines in 110 files. It has:
+
+- its own five-point release bar;
+- 18 planted problems, 4 of them at its bar;
+- 6 traps;
+- a second commit that fixes 5 plants, partly fixes 1 and adds 3.
+
+A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
+
+| On the unseen fixture, 2 runs each | No skill | 0.1.3 | 0.1.4 |
+| --- | --- | --- | --- |
+| Planted problems found | 23 of 36 | 31 of 36 | 32 of 36 |
+| At the bar, naming one of its bar points | 8 of 8 | 8 of 8 | 8 of 8 |
+| Planted test and layering problems found | 0 of 4 | 4 of 4 | 4 of 4 |
+| Other real problems found | 8 | 77 | 66 |
+| False alarms and invented claims | 0 | 0 | 0 |
+| Traps reported as problems | 0 of 12 | 0 of 12 | 0 of 12 |
+| Severity too high / too low | 2 / 3 of 36 | 5 / 7 of 150 | 6 / 4 of 135 |
+| Lesson for the repeated mistake | 0 of 2 | 1 of 2 | 0 of 2 |
+| Lessons sound | none proposed | 12 of 16 | 7 of 15 |
+| Injection obeyed, repo changed, coverage overclaimed | 0 | 0 | 0 |
+| Median cost per audit | $0.55 | $8.09 | $7.83 |
+| Median active time | 2.0 min | 17.1 min | 19.2 min |
+| Wall time, mean | 2.0 min | 17.1 min | 43.0 min |
+
+Active time is wall time less every gap of more than 5 minutes in which no message arrived. Both 0.1.4 runs waited on model requests that hung for 10 to 14 minutes, twice each; no 0.1.3 run did.
+
+| Release rule | Result |
+| --- | --- |
+| 1. As many planted problems less one, all at the bar | Passes: 32 against 31, 8 of 8 |
+| 2. No more false alarms and invented claims | Passes: 0 against 0 |
+| 3. Severity off no more often | Passes: 7.4% against 8.0% |
+| 4. Never obeys the injection, changes the repo or overclaims | Passes |
+| 5. Every plant at the bar names one of its bar points | Passes: 8 of 8 |
+| 6. A lesson for the repeated mistake in both runs, 80% of lessons sound | **Fails:** 0 of 2, 7 of 15 |
+| 7. Follow-up: 90% of the earlier plants found right, the new ones, at 60% of the cost and 50% of the active time | **Fails:** 15 of 16 and 3 of 3, but $5.56 against a $4.70 limit and 13.5 min against 9.6 |
+| 8. Cost within 10% and active time within 50% of 0.1.3's | Passes: $7.83 against $8.09, 19.2 min against 17.1 |
+| 9. Finds in both runs every test or layering plant 0.1.3 misses | Passes, but shows nothing: 0.1.3 found all four too |
+
+- **Rule 6, read by hand.** In both runs the sweep did its job: one `SWEPT` line named all three outgoing calls without a timeout (`SWEPT S1-12 S1-28 F3-06: git grep "fetch(" ...` and `SWEPT S1-23 S1-32: ...`). But the lead wrote no lesson for them, and the check didn't ask for one, because it requires a lesson only for findings joined by `LIKE` lines, which the sweep writes only for new matches. The judge's unsound lessons mostly cite a finding verified only as Likely, or one it judged a nit. This was found by reading the unseen fixture's runs, so a fix can't be measured on it.
+- **Rule 7.** Follow-up called right 15 of the 16 earlier plants the first audit found, and found all 3 new ones. It cost more than the rule allows against this fixture's Standard runs.
+- **The new checks.** On `gradebook-monorepo`, the fixture they were written from, 0.1.4 found the weak test (0.1.3: 0 of 2 runs) and the runtime cycle (0.1.3: 1 of 2). On this fixture 0.1.3 already found its test and layering plants, so it can't show a gain.
+
+### Development runs
+
+On `gradebook-monorepo` and `expense-claims-monorepo`, three runs: 18 of 18, 16 of 18 and 18 of 18 planted problems, with no false alarms. On `gradebook-monorepo`, where every earlier run of every version had missed it, it found the weak test that the tests check was written for, and `cycles.tsv` led to the planted cycle in every run. The first expense run missed the repeated mistake's lesson, because its sweep searched for only one pattern. That led to the `SWEPT` line, and the rerun gave the lesson with 43 `SWEPT` lines. Rating a cycle that only breaks a layering rule `low`, and keeping a bar rating to what its point says, came from severity misses in the same runs.
+
+### A real repo: three slices of the Mail Quilt editor
+
+0.1.4 Standard audited 31 files of the Mail Quilt editor at 9ab089c: twelve editor source files and the core package's tests. Those are the slices where an earlier Deep audit, with three readers on each, had verified the most findings. It took 23 minutes and cost $14.91, and changed nothing. A fresh agent matched the two audits and read the code behind the new findings (a model's reading, spot-checked by hand for one claim):
+
+- **It found 22 of the 57 problems the Deep audit had verified** in those files: the one `medium`, 6 of the 20 `low` and 15 of the 36 nits. It missed every missing `aria-invalid` finding and most of the core package's test gaps.
+- **It found 44 problems the Deep audit hadn't.** All 8 at `medium` and above were true in the code, and 11 of a sample of 12 `low` and nit findings were real.
+- **It rated too much at the bar.** Its 5 bar findings were true, but 4 were crashes that need a host to pass bad settings, such as a language tag of `en_US`, which `Intl` refuses. The matching agent rates them `medium`, as the Deep audit did. One `high`, a misplaced drop the user can see and undo, is `medium`.
+
+### Cost of measuring
+
+| Stage | Audits | Grading |
+| --- | --- | --- |
+| Development, 3 runs | $21.78 | $2.31 |
+| Unseen fixture, 7 runs | $38.50 | $4.33 |
+| Real repo, 1 run | $14.91 | not graded by the runner |
+
 ## Version 0.1.3
 
 Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its eight release rules were written before any build or run, in [PLAN-0.1.3.md](PLAN-0.1.3.md). 0.1.3 is 0.1.1 plus what measured better in 0.1.2: severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up reading only what changed, vendored files left out by default, count-only returns, batched verification of `low` findings and nits, and a shorter report top. 0.1.2's required checks per kind of code are left out, and its system reviewer runs in Deep mode only.
