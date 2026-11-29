@@ -125,18 +125,20 @@ HOTSPOT_SHARE = 0.1
 
 ID = r"[A-Z][A-Z0-9]*-\d+"
 LOC = r"(?P<path>[^\s:]+):(?P<line>\d+)(?:-(?P<end>\d+))?"
+# Installed library code is quoted as `<package>@<version> <path inside the package>:<line>`.
+LIB = r"(?:(?P<pkg>(?:@[\w.-]+/)?[\w.-]+)@(?P<ver>\d[\w.+-]*)\s+)?"
 PATTERNS = {
-    "FILE": re.compile(r"^FILE\s+(?P<path>\S+?):\s*(?P<note>.*)$"),
+    "FILE": re.compile(r"^FILE\s+(?P<path>\S+?)(?:\s+\([^)]*\))?:\s*(?P<note>.*)$"),
     "FIND": re.compile(rf"^FIND\s+(?P<id>{ID})\s+{LOC}\s+(?P<sev>[a-z]+)\s+(?P<cat>[a-z0-9-]+):\s*(?P<claim>.+)$"),
-    "CITE": re.compile(rf"^CITE\s+(?P<id>{ID})\s+{LOC}:\s?(?P<quote>.*)$"),
+    "CITE": re.compile(rf"^CITE\s+(?P<id>{ID})\s+{LIB}{LOC}:\s?(?P<quote>.*)$"),
     "FIX": re.compile(rf"^FIX\s+(?P<id>{ID}):\s*(?P<text>.+)$"),
     "VERDICT": re.compile(rf"^VERDICT\s+(?P<id>{ID})\s+(?P<verdict>[A-Z][a-z]+):?\s*(?P<text>.*)$"),
     "SEVERITY": re.compile(rf"^SEVERITY\s+(?P<id>{ID})\s+(?P<sev>[a-z]+):?\s*(?P<text>.*)$"),
-    "REFUTE": re.compile(rf"^REFUTE\s+(?P<id>{ID})\s+{LOC}:\s?(?P<quote>.*)$"),
+    "REFUTE": re.compile(rf"^REFUTE\s+(?P<id>{ID})\s+{LIB}{LOC}:\s?(?P<quote>.*)$"),
     "PROOF": re.compile(rf"^PROOF\s+(?P<id>{ID}):\s*(?P<text>.+)$"),
     "DUP": re.compile(rf"^DUP\s+(?P<id>{ID})\s+(?:of\s+)?(?P<of>{ID})\b"),
     "ROUTE": re.compile(rf"^ROUTE\s+(?P<id>{ID}):?\s*(?P<text>.+)$"),
-    "SPOT": re.compile(r"^SPOT\s+(?P<path>\S+?):\s*(?P<result>accurate|wrong)\b:?\s*(?P<text>.*)$"),
+    "SPOT": re.compile(r"^SPOT\s+(?P<path>\S+?):\s*(?P<result>accurate|wrong|partly accurate|partly wrong)\b:?\s*(?P<text>.*)$"),
     "SCORE": re.compile(r"^SCORE\s+(?P<area>.+?)\s+(?P<score>\d+(?:\.5)?)/10:\s*(?P<text>.+)$"),
     "DECISION": re.compile(rf"^DECISION\s+(?P<id>{ID})\s+{LOC}:\s*(?P<text>.+)$"),
     "TOOL": re.compile(r"^TOOL\s+(?P<name>[^:]+):\s*(?P<text>.+)$"),
@@ -1074,14 +1076,49 @@ class Source:
         self.commit = commit
         self.root = Path(git("rev-parse", "--show-toplevel").strip())
         self.cache = {}
+        self.unchecked = set()
 
     def lines(self, path):
+        if is_library(path):
+            if path not in self.cache:
+                found = installed_file(self.root, path)
+                self.cache[path] = found.read_text(encoding="utf-8", errors="replace").splitlines() if found else None
+            return self.cache[path]
         if path not in self.cache:
             text = git("show", f"{self.commit}:{path}", cwd=self.root) if self.commit else None
             if text is None and (self.root / path).is_file():
                 text = (self.root / path).read_text(encoding="utf-8", errors="replace")
             self.cache[path] = text.splitlines() if text is not None else None
         return self.cache[path]
+
+
+def located(m):
+    """A CITE or REFUTE's place: a repo path, or `<package>@<version> <path>` for installed library code."""
+    return f"{m['pkg']}@{m['ver']} {m['path']}" if m["pkg"] else m["path"]
+
+
+def is_library(path):
+    return " " in path
+
+
+def installed_file(root, place):
+    """The installed copy of a library file, from node_modules (npm, pnpm) or a Python virtualenv, or None."""
+    package, inner = place.split(" ", 1)
+    name, version = package.rsplit("@", 1)
+    candidates = [root / "node_modules" / name]
+    candidates += sorted((root / "node_modules" / ".pnpm").glob(f"{name.replace('/', '+')}@{version}*/node_modules/{name}"))
+    candidates += sorted(root.glob(f".venv/lib/python*/site-packages/{name}"))
+    for folder in candidates:
+        manifest = folder / "package.json"
+        if manifest.is_file():
+            try:
+                if json.loads(manifest.read_text(encoding="utf-8")).get("version") != version:
+                    continue
+            except ValueError:
+                continue
+        if (folder / inner).is_file():
+            return folder / inner
+    return None
 
 
 def find_quote(lines, quote):
@@ -1105,6 +1142,9 @@ def check_quote(source, path, line, quote):
     if len(normalize(quote)) < 4:
         return "no quote given, so it can't be checked"
     lines = source.lines(path)
+    if lines is None and is_library(path):
+        source.unchecked.add(path)
+        return None
     if lines is None:
         return "no such file at the scoped commit"
     spans = find_quote(lines, quote)
@@ -1189,7 +1229,7 @@ def build(folder):
                 continue
             ledger["finds"][m["id"]] = {"path": m["path"], "line": int(m["line"]), "sev": m["sev"], "cat": m["cat"], "claim": m["claim"].strip(), "where": where}
         elif kind == "CITE":
-            ledger["cites"][m["id"]].append((m["path"], int(m["line"]), m["quote"], where))
+            ledger["cites"][m["id"]].append((located(m), int(m["line"]), m["quote"], where))
         elif kind == "FIX":
             ledger["fixes"][m["id"]] = m["text"].strip()
         elif kind == "VERDICT":
@@ -1197,7 +1237,7 @@ def build(folder):
         elif kind == "SEVERITY":
             ledger["severity"][m["id"]] = (m["sev"], m["text"].strip(), where)
         elif kind == "REFUTE":
-            ledger["refutes"][m["id"]].append((m["path"], int(m["line"]), m["quote"], where))
+            ledger["refutes"][m["id"]].append((located(m), int(m["line"]), m["quote"], where))
         elif kind == "PROOF":
             ledger["proofs"][m["id"]].append(m["text"].strip())
         elif kind == "DUP":
@@ -1205,7 +1245,8 @@ def build(folder):
         elif kind == "ROUTE":
             ledger["routes"][m["id"]] = m["text"].strip()
         elif kind == "SPOT":
-            ledger["spots"][m["path"]] = (m["result"], m["text"].strip())
+            result = "accurate" if m["result"] == "partly accurate" else "wrong" if m["result"] == "partly wrong" else m["result"]
+            ledger["spots"][m["path"]] = (result, m["text"].strip())
         elif kind == "SCORE":
             ledger["scores"].append((m["area"].strip(), float(m["score"]), m["text"].strip(), where))
         elif kind == "DECISION":
@@ -1387,7 +1428,7 @@ def unswept(ledger):
     swept = {primary(ledger, f) for f in ledger["swept"] if f in ledger["finds"]}
     problems = []
     for fid in sorted(ledger["finds"], key=lambda f: (slice_order(f.split("-")[0]), int(f.split("-")[1]))):
-        if fid.startswith("P-") or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
+        if re.match(r"P\d*-", fid) or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
             continue
         problems.append(f"NOT SWEPT    {fid}: search the repo for more of its cause and add SWEPT {fid}: <what you searched> -> <what it found>")
     for fid, (text, where) in sorted(ledger["swept"].items()):
@@ -1450,9 +1491,8 @@ def validate(ledger, problems, source):
             problems.append(f"NOT COVERED  {row['slice']} {row['path']}: no FILE note; have it read and noted")
         elif all(len(note) < MIN_NOTE_CHARS for note, _ in entries):
             problems.append(f"THIN NOTE    {row['path']}: say what the file does and what was checked")
+    # A note on a file outside the scope, such as one a flow followed a call into, is kept but counts for nothing.
     in_scope = {r["path"] for r in ledger["rows"]}
-    for path in sorted(set(notes) - in_scope):
-        problems.append(f"NOT IN SCOPE {path}: a FILE note for a file scope doesn't list; check the path")
 
     # Spot checks: a verifier compared these notes with the files.
     for path in sorted(spot_sample(ledger["commit"], ledger["rows"])):
@@ -1543,6 +1583,8 @@ def check(args):
     problems = validate(ledger, problems, source)
     for row in problems:
         print(row)
+    for place in sorted(source.unchecked):
+        print(f"UNCHECKED    {place}: library quote kept but not checked, as the package isn't installed here; the report says so")
     finds = ledger["finds"]
     verdicts = Counter(ledger["verdicts"][f][0] for f in finds if f in ledger["verdicts"] and f not in ledger["dups"])
     files = sum(1 for r in ledger["rows"] if r["slice"] != "excluded")
@@ -1613,7 +1655,7 @@ def spots(args):
 # ---------------------------------------------------------------- report
 
 
-def report_coverage(ledger, out):
+def report_coverage(ledger, out, unchecked=()):
     rows = [r for r in ledger["rows"] if r["slice"] != "excluded"]
     excluded = [r for r in ledger["rows"] if r["slice"] == "excluded"]
     spots_done = ledger["spots"]
@@ -1639,6 +1681,8 @@ def report_coverage(ledger, out):
         out.append(f"- Tool `{tool}`: {text}")
     for gap in ledger["gaps"]:
         out.append(f"- Not checked: {gap}")
+    if unchecked:
+        out.append(f"- Library quotes kept but not checked against the code, as the package isn't installed where the audit ran: {', '.join(f'`{p}`' for p in sorted(unchecked))}.")
     out.append("")
 
 
@@ -1748,7 +1792,7 @@ def report(args):
         out.append("### Decisions questioned\n")
         out.extend(f"- **{did}** `{path}:{line}`: {text}" for did, (path, line, text) in sorted(ledger["decisions"].items()))
         out.append("")
-    report_coverage(ledger, out)
+    report_coverage(ledger, out, source.unchecked)
     if ledger["priors"]:
         statuses = Counter(status for status, _ in ledger["priors"].values())
         out.append(f"### Earlier findings rechecked ({len(ledger['priors'])}: " + ", ".join(f"{n} {s}" for s, n in sorted(statuses.items())) + ")\n")

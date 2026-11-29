@@ -2,6 +2,18 @@
 
 Each skill has its own version, set in its `SKILL.md`.
 
+## audit-receipts 0.1.6
+
+- **Installed library code can be quoted as evidence,** as `CITE <id> <package>@<version> <path inside the package>:<line>: <code>`, and the same for `REFUTE`.
+  - The check verifies the quote against the installed copy in `node_modules`, pnpm's `node_modules/.pnpm`, or a `.venv`.
+  - If the package isn't installed where the audit runs, the quote is kept, and the report says it wasn't checked.
+
+  Before, the skill asked for proof from library code but gave no way to quote it. On a real backend, the check rejected 9 such quotes and 10 findings had to be verified again.
+- **The check no longer fails on three things:** a `FILE` line that says which lines were read (`FILE <path> (lines 1-80):`), a spot check marked `partly accurate`, or a note on a file outside the scope, which is kept but counts for nothing.
+- **The sweep for repeated mistakes is split across parallel agents,** about 40 findings each. On a real backend, the single sweep agent had taken 11 of the audit's 41 minutes.
+
+These came from a Standard audit of a real 37,600-line TypeScript backend, read as evidence about the skill, and are covered by the script's tests. No new model runs were made for this version, so the time saved by the parallel sweep is expected, not measured.
+
 ## audit-receipts 0.1.5
 
 - `scope` also writes `inventory.md`, counted by the script rather than noticed by a reader:

@@ -8,19 +8,20 @@ Lessons are written in Standard and Deep mode, after the ledger check passes, so
 
 A reviewer who finds a mistake usually finds it once, in its own slice, though the same mistake often sits in other slices too. So before grouping, take each verified finding at `low` or above, whatever its category, and ask what code causes it: a docs or test finding usually has a line of code behind it too. Where that cause is code you can search for, such as a call, an idiom or a misused API (a secret compared with `==` rather than a constant-time compare, a temporary file written and never removed), search the whole repo for the same thing, starting from the code its `CITE` lines quote.
 
-Don't do the sweep yourself: by now your context holds the whole audit, and a lead sweeping at the end of it settles for the first search. Start one agent, which raised none of the findings, with this brief, filled in:
+Don't do the sweep yourself: by now your context holds the whole audit, and a lead sweeping at the end of it settles for the first search. Hand it to fresh agents that raised none of the findings. Give each one about 40 verified findings at `low` or above, keeping each slice's or flow's findings together, and start them all at once, so a large audit's sweep takes minutes rather than one agent working through every finding. Number them 1, 2 and on, and give each this brief, filled in:
 
 ```text
 You're sweeping a codebase audit of <repo path> at commit <commit> for more of each verified finding's cause.
 The audit folder is audits/<name>: its notes/ hold the findings (FIND, CITE) and verify/ their verdicts.
-Read the section "Sweep for more of each pattern" of <skill-dir>/references/lessons.md and do what it says for every verified finding at low or above.
-Write the SWEPT lines and the new findings' FIND, CITE, FIX and LIKE lines to audits/<name>/notes/SWEEP.txt, the only file you may write.
+Your findings: <their IDs>.
+Read the section "Sweep for more of each pattern" of <skill-dir>/references/lessons.md and do what it says for each of your findings.
+Write the SWEPT lines and the new findings' FIND, CITE, FIX and LIKE lines, with IDs P<n>-1, P<n>-2 and on, to audits/<name>/notes/SWEEP-<n>.txt, the only file you may write.
 Don't verify the new findings or write lessons. Return only how many lines you wrote.
 ```
 
 For each verified finding at `low` or above, or each group of them with one cause, the sweep writes what it searched and what it found: `SWEPT <ids>: <the search, such as a grep pattern and where> -> <the matches it led to, or "no more">`. Where the cause can't be searched for, say so and why after the `->`. In Standard and Deep the check reports a finding with no `SWEPT` line as `NOT SWEPT`, so no finding's cause goes unsearched.
 
-The sweep agent reads each match in place and writes the ones that are the same mistake to `notes/SWEEP.txt`, as `FIND`, `CITE` and `FIX` lines with IDs `P-1`, `P-2` and on, each with a `LIKE <P-n> <id of the finding it repeats>` line. Then verify them as any finding is, into `verify/SWEEP.txt`, and run the check again. A match that's safe in its context isn't a finding.
+Each sweep agent reads each match in place and writes the ones that are the same mistake to its `notes/SWEEP-<n>.txt`, as `FIND`, `CITE` and `FIX` lines with IDs `P<n>-1`, `P<n>-2` and on, each with a `LIKE <its id> <id of the finding it repeats>` line. Then verify them as any finding is, into `verify/SWEEP.txt`, and run the check again. A match that's safe in its context isn't a finding.
 
 ## Find the patterns
 

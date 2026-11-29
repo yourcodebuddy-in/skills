@@ -3,7 +3,7 @@ name: audit-receipts
 description: Audits a whole codebase or a large part of it, reading every file, and checks each finding against the code before reporting it. Covers bugs, security, design, dead and duplicated code, tests, docs that don't match the code, dependencies, and decisions already made, then scores each area and proposes guards against repeated mistakes. Use when someone asks to audit, review, assess, rate, or health-check a repo, a package, or a service as a whole, wants to know how well it's written or whether it's ready to build on, asks for a full or deep code review that isn't about one change, or wants an earlier audit rechecked.
 license: MIT
 metadata:
-  version: "0.1.5"
+  version: "0.1.6"
 ---
 
 # Audit receipts
@@ -153,7 +153,7 @@ Add these to `lead.txt`, using [references/scoring.md](references/scoring.md) an
 - `SCORE <area> <n>/10: <why, naming the finding IDs behind each point lost>`, for each package, app, or area that a reader would judge separately. Scores come from verified findings, so a refuted finding costs nothing and every lost point has a reason.
 - `DECISION <D-n> <file:line of the recorded decision>: <what it decided>; evidence: <what in the code or installed source shows it's wrong, outdated, or has a cost it doesn't state>`. Question a recorded decision only with evidence. A decision you'd have made differently isn't a finding. A known risk the project accepted is noted as accepted, not raised as a new finding.
 - `ROUTE <id>: <where it goes>`, such as an existing issue that already plans it, a new issue, the project's decision log, or one backlog list for everything below the bar. Search the project's open issues first if you can, so planned work isn't raised as new.
-- In Standard and Deep, first have one fresh agent sweep the repo for more of each verified finding's cause, as `lessons.md` says, with a `SWEPT` line for each. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
+- In Standard and Deep, first have fresh agents, about one per 40 verified findings and all at once, sweep the repo for more of each verified finding's cause, as `lessons.md` says, with a `SWEPT` line for each. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
 - `GAP <what wasn't checked, and why>`, and `SUMMARY <the overall verdict in one sentence>`.
 
 Run the check again until it passes.

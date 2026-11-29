@@ -30,6 +30,15 @@ Two full audits on development fixtures, with the inventory and, in the second, 
 - Three were checked by hand. The bar finding was reproduced against the installed Nodemailer: an SMTP server that closes or resets before its greeting gets a batch failed for good, though the project's docs promise a retry. A medium on verification-email rate limits matched Better Auth's installed source. A medium on a sealing test that can't fail was confirmed with Node.
 - The rest weren't checked by hand.
 
+**0.1.6, from reading that audit as evidence about the skill** (no model runs):
+
+| What the audit showed | Change in 0.1.6 |
+| --- | --- |
+| The skill asks for proof from installed library code but gave no way to quote it. Agents improvised (`nodemailer@10.5.0 dist/...:980`, a function name in place of a line, a changelog by version). The check rejected 9 such quotes, a fresh verifier redid 10 findings, and the lead moved library evidence into prose | `CITE`/`REFUTE <id> <package>@<version> <path>:<line>`, checked against the installed copy (`node_modules`, pnpm's store, `.venv`), or kept and reported as unchecked when the package isn't installed. Replayed on the real Nodemailer quote: it resolves to the installed file and matches line 980 |
+| `FILE path (lines 160-219):`, `SPOT ...: partly accurate`, and flow notes on files outside the scope (Dockerfile, CI) failed the check and were fixed by hand | All three accepted. A note outside the scope counts for nothing |
+| The single sweep agent took 11.2 of 41 minutes, working alone at the end | About one sweep agent per 40 findings, all at once. The time saved isn't measured yet |
+| The 5 inventory rows were checked and dismissed with sound reasons. There were 59 test findings, 8 of them medium | No change. The planned break-and-rerun step for weak tests wasn't built |
+
 Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
 
 | Cost | Audits and steps | Grading |
