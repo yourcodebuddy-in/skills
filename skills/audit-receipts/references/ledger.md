@@ -8,11 +8,11 @@ The ledger is every line the agents and you write. `scripts/audit.py check` read
 | --- | --- | --- |
 | `scope.tsv`, `links.tsv`, `cycles.tsv`, `inventory.md`, `prior.tsv` | `audit.py scope` | files, slices, hotspots and what was left out; which slices import which; the import cycles at run time; dependencies, package entry points, unimported files and same-body tests to check; in a follow-up, the earlier findings |
 | `map.md` | you | the system, the bar, rules, decisions, and flows as `- F<n>.` items |
-| `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `SWEPT`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
+| `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
 | `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
 | `notes/<S3>-a.txt`, `-b`, `-c` | the three readers of a hotspot slice, in Deep mode | the same |
 | `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
-| `notes/SWEEP.txt`, `verify/SWEEP.txt` | the sweep agent, and its verifier | `FIND`, `CITE`, `FIX`, and `LIKE <P-n> <id>` for the finding each repeats; then verdicts |
+| `notes/SWEEP.txt`, `verify/SWEEP.txt` | the sweep agent, and its verifier | `SWEPT` for each verified finding, `FIND`, `CITE`, `FIX`, and `LIKE <P-n> <id>` for the finding each repeats; then verdicts |
 | `inputs/<group>.txt` | you | what one verifier checks, for each group `verify-plan` prints: the `FIND`, `CITE`, `FIX` and `BARPOINT` lines, copied, and the spot files' `FILE` lines |
 | `verify/<group>.txt`, `verify/recheck-<n>.txt` | each verifier | `VERDICT`, `PROOF`, `SEVERITY`, `REFUTE`, `BARPOINT`, `SPOT`. A recheck's verdict replaces the earlier one, with its `SEVERITY`, `PROOF`, `REFUTE` and `BARPOINT` lines, so a recheck that leaves a finding at the bar writes its own `BARPOINT`. The highest recheck number wins |
 

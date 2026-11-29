@@ -485,6 +485,13 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("BAD SWEPT    S1-1", out)
 
+    def test_swept_lines_from_the_sweep_agent_count(self):
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "Moved:")
+        self.repo.write("notes/SWEEP.txt", "SWEPT S1-2 S1-3: names and messages without their value, read every def and raise in src -> no more\n")
+        code, out = self.repo.check()
+        self.assertNotIn("NOT SWEPT", out)
+        self.assertNotIn("NO RETURN", out)
+
     def test_quick_mode_needs_no_sweep(self):
         edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
         edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
