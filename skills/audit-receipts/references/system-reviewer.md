@@ -8,6 +8,7 @@ Stay read-only: don't edit, stage, commit, install, or use the network. The one 
 
 - **The map** (`map.md`): what the system does, its components, the bar, the rules and the decisions.
 - **The links** (`links.tsv`): for each slice, the slices it imports and the slices that import it, then each import that crosses slices.
+- **The cycles** (`cycles.tsv`): each import cycle that exists at run time. The lead raises each one already, so add a finding only for a cost they don't name.
 - **The import graph**, if you were given one.
 
 Read them first. The map tells you what the project means to be; the code tells you what it is.

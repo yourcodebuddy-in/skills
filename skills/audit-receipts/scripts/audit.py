@@ -9,7 +9,8 @@
 
 `scope` lists every tracked text file to audit, leaves out vendored, generated and installed
 code with the reason, splits the rest into slices, marks hotspots from git history, pins the
-commit, and writes `links.tsv`, which slices import which. With `--since` it keeps only the
+commit, and writes `links.tsv`, which slices import which, and `cycles.tsv`, the import cycles
+that exist at run time. With `--since` it keeps only the
 files changed since an earlier audit, and lists that audit's findings in `prior.tsv`, so each
 can be rechecked where it was. `verify-plan` says which findings get a verifier of their own and which go in
 one batch. `check` reads `scope.tsv`, `notes/*.txt`, `verify/*.txt` and `lead.txt` (and the
@@ -30,7 +31,7 @@ import posixpath
 import re
 import subprocess
 import sys
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import date
 from pathlib import Path
 
@@ -75,6 +76,11 @@ JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "
 # An import of `./x.js` in TypeScript means `./x.ts`.
 JS_SOURCE_FOR = {".js": (".ts", ".tsx"), ".jsx": (".tsx",), ".mjs": (".mts",), ".cjs": (".cts",)}
 JS_IMPORT = re.compile(r"""(?:\bfrom|\bimport|\b(?:require|import)\s*\()\s*(['"])([^'"\n]+)\1""")
+# Imports that load a module when the importing file loads, for cycles: static `import` and
+# `export ... from` statements and `require`, with the line each starts on. Dynamic `import()`
+# loads later, so it can't close a cycle at load time.
+JS_STATIC = re.compile(r"""^[ \t]*(?:import|export)\b([^;'"]*?)\bfrom\s*(['"])([^'"\n]+)\2|^[ \t]*import\s*(['"])([^'"\n]+)\4""", re.MULTILINE)
+JS_REQUIRE = re.compile(r"""\brequire\(\s*(['"])([^'"\n]+)\1\s*\)""")
 BUILT_FOLDERS = ("dist/", "build/", "lib/", "out/")
 PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w. \t,]+)", re.MULTILINE)
 PY_FROM = re.compile(r"^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+\(?([\w \t,*]+)", re.MULTILINE)
@@ -428,6 +434,102 @@ def js_imports(path, text, files, packages):
     return targets
 
 
+def type_only(clause):
+    """`import type { A }`, `export type { A }` and `import { type A, type B }` are erased at run time."""
+    clause = clause.strip()
+    if re.match(r"type\b(?!\s*(,|from\b))", clause):
+        return True
+    names = re.fullmatch(r"\{([^}]*)\}", clause, re.DOTALL)
+    items = [n.strip() for n in names.group(1).split(",") if n.strip()] if names else []
+    return bool(items) and all(re.match(r"type\s", n) for n in items)
+
+
+def js_runtime_imports(path, text, files, packages):
+    """(line, file) for each import that loads another file in scope when this one loads."""
+    found = []
+    specs = [(m.start(), m.group(3) or m.group(5)) for m in JS_STATIC.finditer(text) if m.group(5) or not type_only(m.group(1))]
+    specs += [(m.start(), m.group(2)) for m in JS_REQUIRE.finditer(text)]
+    for start, spec in specs:
+        spec = spec.split("?")[0]
+        target = resolve_js(posixpath.join(posixpath.dirname(path), spec), files) if spec.startswith(".") else resolve_package(spec, packages, files)
+        if target and target != path:
+            found.append((text.count("\n", 0, start) + 1, target))
+    return found
+
+
+def python_runtime_imports(path, text, files, modules):
+    """(line, file) for each import at the top level of a module. Imports inside a function or an
+    `if TYPE_CHECKING:` block are indented, and run later or never, so they can't close a cycle."""
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith(("import ", "from ")):
+            found += [(number, t) for t in sorted(python_imports(path, line, files, modules))]
+    return found
+
+
+def runtime_cycles(edges):
+    """One shortest cycle through each group of files that import each other at load time, as
+    (from, line, to) steps, from Tarjan's strongly connected components."""
+    graph = {a: sorted({t for _, t in targets if t in edges}) for a, targets in edges.items()}
+    index, low, stack, on_stack, groups = {}, {}, [], set(), []
+    counter = [0]
+
+    def visit(start):
+        work = [(start, iter(graph[start]))]
+        index[start] = low[start] = counter[0]
+        counter[0] += 1
+        stack.append(start)
+        on_stack.add(start)
+        while work:
+            node, children = work[-1]
+            child = next(children, None)
+            if child is None:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[node])
+                if low[node] == index[node]:
+                    group = set()
+                    while True:
+                        member = stack.pop()
+                        on_stack.discard(member)
+                        group.add(member)
+                        if member == node:
+                            break
+                    if len(group) > 1:
+                        groups.append(group)
+            elif child not in index:
+                index[child] = low[child] = counter[0]
+                counter[0] += 1
+                stack.append(child)
+                on_stack.add(child)
+                work.append((child, iter(graph[child])))
+            elif child in on_stack:
+                low[node] = min(low[node], index[child])
+
+    for node in sorted(graph):
+        if node not in index:
+            visit(node)
+    cycles = []
+    for group in groups:
+        start = min(group)
+        previous, queue, last = {start: None}, deque([start]), None
+        while last is None:
+            node = queue.popleft()
+            for child in graph[node]:
+                if child == start:
+                    last = node
+                    break
+                if child in group and child not in previous:
+                    previous[child] = node
+                    queue.append(child)
+        path = [last]
+        while previous[path[-1]] is not None:
+            path.append(previous[path[-1]])
+        files = path[::-1] + [start]
+        cycles.append([(x, min(n for n, t in edges[x] if t == y), y) for x, y in zip(files, files[1:])])
+    return sorted(cycles)
+
+
 def python_modules(paths, tracked):
     """Every dotted name each Python file can be imported by, from each folder that could be on the path."""
     index = defaultdict(set)
@@ -491,19 +593,35 @@ def import_graph(root, paths, listed):
     go_packages = defaultdict(list)
     for path in (p for p in paths if p.endswith(".go") and not p.endswith("_test.go")):
         go_packages[posixpath.dirname(path) or "."].append(path)
-    edges, unread = {}, Counter()
+    edges, runtime, unread = {}, {}, Counter()
     for path in paths:
         extension = posixpath.splitext(path)[1]
         if path.endswith(JS_EXTENSIONS):
-            edges[path] = js_imports(path, read_text(root / path), files, packages)
+            text = read_text(root / path)
+            edges[path] = js_imports(path, text, files, packages)
+            runtime[path] = js_runtime_imports(path, text, files, packages)
         elif extension == ".py":
-            edges[path] = python_imports(path, read_text(root / path), files, modules)
+            text = read_text(root / path)
+            edges[path] = python_imports(path, text, files, modules)
+            runtime[path] = python_runtime_imports(path, text, files, modules)
         elif extension == ".go":
             edges[path] = go_imports(path, read_text(root / path), files, go_modules, go_packages)
         elif extension in OTHER_CODE:
             unread[OTHER_CODE[extension]] += 1
     gaps = [f"GAP links for {count} {language} files: scope reads imports only in JS, TS, Python and Go, so links.tsv lists none for them" for language, count in sorted(unread.items())]
-    return edges, gaps
+    return edges, runtime_cycles(runtime), gaps
+
+
+def write_cycles(out, commit, slices, cycles):
+    """cycles.tsv: each group of files that import each other when they load, as one shortest cycle."""
+    slice_of = {p: f"S{n}" for n, members in enumerate(slices, 1) for p, _ in members}
+    with open(out / "cycles.tsv", "w", encoding="utf-8") as handle:
+        handle.write(f"# commit {commit}\n# import cycles that exist at run time, from static value imports in JS, TS and Python;\n")
+        handle.write("# type-only imports, dynamic import() and imports inside functions or TYPE_CHECKING blocks are left out\n")
+        handle.write("cycle\tslice\tfrom\tline\tto\n")
+        for number, steps in enumerate(cycles, 1):
+            for source, line, target in steps:
+                handle.write(f"C{number}\t{slice_of.get(source, '-')}\t{source}\t{line}\t{target}\n")
 
 
 def write_links(out, commit, slices, edges, gaps):
@@ -584,13 +702,15 @@ def scope(args):
     listed = (git("ls-files", "--", *(args.paths or ["."]), cwd=root) or "").splitlines()
 
     included, excluded = classify(root, listed, args)
-    edges, gaps = import_graph(root, [p for p, _ in included], everything)
+    edges, cycles, gaps = import_graph(root, [p for p, _ in included], everything)
     header = []
     if args.since:
         old = Path(args.since)
         old_commit, included, unchanged = since(old, root, included)
         excluded += unchanged
         header.append(f"# since {old} at commit {old_commit}: {len(included)} changed {'file' if len(included) == 1 else 'files'}")
+        changed = {p for p, _ in included}
+        cycles = [c for c in cycles if any(step[0] in changed for step in c)]
 
     changes = churn(args.months, root)
     ranked = sorted(included, key=lambda f: changes[f[0]] * math.log2(f[1] + 2), reverse=True)
@@ -612,6 +732,7 @@ def scope(args):
         for path, reason in excluded:
             handle.write(f"excluded\t{path}\t0\t0\t{reason}\n")
     imports, crossing = write_links(out, commit, slices, edges, gaps)
+    write_cycles(out, commit, slices, cycles)
 
     total = sum(n for _, n in included)
     print(f"commit {commit[:12]}{' (uncommitted changes present)' if dirty else ''}")
@@ -627,7 +748,8 @@ def scope(args):
     print(f"links: {imports} imports between files in scope, {crossing} of them across slices")
     for gap in gaps:
         print(f"  {gap}  (copy into lead.txt)")
-    print(f"wrote {out / 'scope.tsv'} and {out / 'links.tsv'}")
+    print(f"cycles: {len(cycles)} import {'cycle' if len(cycles) == 1 else 'cycles'} at run time{' touching a changed file' if args.since else ''}")
+    print(f"wrote {out / 'scope.tsv'}, {out / 'links.tsv'} and {out / 'cycles.tsv'}")
     if args.since:
         count = write_prior(Path(args.since), out)
         print(f"wrote {out / 'prior.tsv'}: {count} earlier findings to recheck, one PRIOR line each")
@@ -1382,7 +1504,7 @@ def report(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    p = commands.add_parser("scope", help="list and slice the files to audit, and write links.tsv")
+    p = commands.add_parser("scope", help="list and slice the files to audit, and write links.tsv and cycles.tsv")
     p.add_argument("--out", required=True, help="the audit folder to create")
     p.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     p.add_argument("--months", type=int, default=12, help="history used for hotspots")

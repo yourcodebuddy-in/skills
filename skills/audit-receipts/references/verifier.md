@@ -13,7 +13,7 @@ An input file holding the findings' `FIND`, `CITE`, `FIX` and any `BARPOINT` lin
 1. **Open the code** at the cited line. If the quoted code isn't there, the finding is wrong as written.
 2. **Trace a real path.** Find the entry point or caller that reaches this code, what it actually passes, and whether a validator, guard, type, constraint or earlier check stops the problem. Search the whole repo, not only the file.
 3. **Check outside facts.** If the finding depends on how a library or tool behaves, read the installed source or run it. Don't decide from memory.
-4. **Run it when that's cheap and safe:** an existing test, or a small script in a throwaway copy. Running beats reasoning.
+4. **Run it when that's cheap and safe:** an existing test, or a small script in a throwaway copy. Running beats reasoning. For a test said to pass with the code it covers broken, break that code in the copy, such as by deleting the condition the finding names, and run the test.
 5. **Judge the consequence,** against the bar's points: what goes wrong, for whom, how often, and how hard it is to trigger.
 
 Then give exactly one verdict:

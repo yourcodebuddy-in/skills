@@ -1,12 +1,12 @@
 # The ledger
 
-The ledger is every line the agents and you write. `scripts/audit.py check` reads only `scope.tsv`, `notes/*.txt`, `verify/*.txt`, `lead.txt`, and the flows in `map.md`. Anything else in the audit folder, such as `map.md`'s prose, `links.tsv`, `inputs/`, `prior.tsv`, `prior.txt` or `lessons.diff`, is for agents to read, and the check ignores it. Prose around the lines is allowed, and the check reads only the lines.
+The ledger is every line the agents and you write. `scripts/audit.py check` reads only `scope.tsv`, `notes/*.txt`, `verify/*.txt`, `lead.txt`, and the flows in `map.md`. Anything else in the audit folder, such as `map.md`'s prose, `links.tsv`, `cycles.tsv`, `inputs/`, `prior.tsv`, `prior.txt` or `lessons.diff`, is for agents to read, and the check ignores it. Prose around the lines is allowed, and the check reads only the lines.
 
 ## Files
 
 | File | Written by | Holds |
 | --- | --- | --- |
-| `scope.tsv`, `links.tsv`, `prior.tsv` | `audit.py scope` | files, slices, hotspots and what was left out; which slices import which; in a follow-up, the earlier findings |
+| `scope.tsv`, `links.tsv`, `cycles.tsv`, `prior.tsv` | `audit.py scope` | files, slices, hotspots and what was left out; which slices import which; the import cycles at run time; in a follow-up, the earlier findings |
 | `map.md` | you | the system, the bar, rules, decisions, and flows as `- F<n>.` items |
 | `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
 | `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |

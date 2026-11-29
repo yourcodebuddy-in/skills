@@ -766,6 +766,70 @@ class LinkTests(unittest.TestCase):
             repo.close()
 
 
+class CycleTests(unittest.TestCase):
+    def cycles(self, files):
+        repo = Repo(files)
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            rows = [r.split("\t") for r in (repo.audit / "cycles.tsv").read_text().splitlines() if r.startswith("C") and r[1:2].isdigit()]
+            return {(source, int(line), target) for _, _, source, line, target in rows}, out
+        finally:
+            repo.close()
+
+    def test_a_value_import_cycle_is_listed_with_the_line_at_each_end(self):
+        steps, out = self.cycles(
+            {
+                "src/auth.ts": 'import type { Row } from "./types.ts";\nimport { findUser } from "./store/sessions.ts";\nexport const ttl = 1;\n',
+                "src/store/sessions.ts": 'import {\n  ttl,\n} from "../auth.ts";\nexport const findUser = () => ttl;\n',
+                "src/types.ts": "export type Row = { id: number };\n",
+            }
+        )
+        self.assertEqual(steps, {("src/auth.ts", 2, "src/store/sessions.ts"), ("src/store/sessions.ts", 1, "src/auth.ts")})
+        self.assertIn("cycles: 1 import cycle at run time", out)
+
+    def test_type_only_and_dynamic_imports_close_no_cycle(self):
+        steps, _ = self.cycles(
+            {
+                "a.ts": 'import type { B } from "./b.ts";\nimport { type C, type D } from "./c.ts";\nexport type A = 1;\n',
+                "b.ts": 'import { a } from "./a.ts";\nexport type B = 2;\n',
+                "c.ts": 'export const c = async () => (await import("./a.ts")).a;\nexport type C = 1;\nexport type D = 2;\n',
+            }
+        )
+        self.assertEqual(steps, set())
+
+    def test_a_mixed_import_still_loads_the_module(self):
+        steps, _ = self.cycles(
+            {
+                "a.ts": 'import b, { type B } from "./b.ts";\nexport const a = b;\n',
+                "b.ts": 'export * from "./a.ts";\nexport default 1;\nexport type B = 2;\n',
+            }
+        )
+        self.assertEqual(steps, {("a.ts", 1, "b.ts"), ("b.ts", 1, "a.ts")})
+
+    def test_python_cycles_count_only_top_level_imports(self):
+        steps, _ = self.cycles(
+            {
+                "pkg/__init__.py": "",
+                "pkg/a.py": "from pkg import b\n",
+                "pkg/b.py": "import pkg.a\n",
+                "pkg/c.py": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from pkg import d\n",
+                "pkg/d.py": "def f():\n    from pkg import c\n",
+            }
+        )
+        self.assertEqual(steps, {("pkg/a.py", 1, "pkg/b.py"), ("pkg/b.py", 1, "pkg/a.py")})
+
+    def test_one_shortest_cycle_for_three_files(self):
+        steps, _ = self.cycles(
+            {
+                "a.js": 'import "./b.js";\n',
+                "b.js": 'const c = require("./c.js");\n',
+                "c.js": 'export { x } from "./a.js";\n',
+            }
+        )
+        self.assertEqual(steps, {("a.js", 1, "b.js"), ("b.js", 1, "c.js"), ("c.js", 1, "a.js")})
+
+
 class SinceTests(unittest.TestCase):
     def test_since_keeps_only_changed_files_and_lists_prior_findings(self):
         repo = Repo(

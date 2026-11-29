@@ -86,7 +86,9 @@ Write the flows as questions, never as suspicions. Telling a reviewer what's pro
 
 Run what the project already runs first (CI config, package scripts, Makefile, pre-commit), then what's missing from the categories in [references/tools.md](references/tools.md). Record each run in `lead.txt` as `TOOL <name>: <command> -> <result>`. Turn tool results that point at a real problem into findings in `lead.txt`, in the reviewers' format, with IDs `T-1`, `T-2`; they're verified like any other. If a check can't run, say why in a `GAP` line.
 
-**Done when** each category is run, or has a GAP line saying why not.
+`scope` also wrote `cycles.tsv`: each import cycle that exists at run time, from static value imports in JS, TS and Python, leaving out type-only imports, dynamic `import()` and imports inside functions. Record it as `TOOL cycles: cycles.tsv -> <n> cycles`, and raise each cycle as a `T-` finding cited at the import that closes it, rated by what it costs: higher if the project's docs state a layering rule it breaks (cite that line in the claim), `low` if nothing does.
+
+**Done when** each category is run, or has a GAP line saying why not, and each cycle in `cycles.tsv` is a `T-` finding.
 
 ### 4. Hunt: one reviewer per slice, one per flow
 
@@ -101,7 +103,7 @@ Write your lines to <repo path>/audits/<name>/notes/<S3>.txt, the only file you 
 
 Each flow reviewer gets its question and the map, and follows the flow wherever it goes. Each agent writes its own notes file and returns only a count, so its lines never pass through your context. Never retype, merge, or summarize notes. Only if an agent can't write files, save its return into that file exactly as it came back.
 
-In Deep mode, run three reviewers on each hotspot slice, telling each a different reading order (as listed, reversed, largest file first), and save them as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs. Also start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), and `<skill-dir>/references/system-reviewer.md`, writing `notes/SYS.txt` with IDs `SYS-1`, `SYS-2`.
+In Deep mode, run three reviewers on each hotspot slice, telling each a different reading order (as listed, reversed, largest file first), and save them as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs. Also start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), `cycles.tsv`, and `<skill-dir>/references/system-reviewer.md`, writing `notes/SYS.txt` with IDs `SYS-1`, `SYS-2`.
 
 **Done when** every slice and flow, and in Deep mode the system reviewer, has a notes file. `audit.py check` lists any slice or flow without one as `NO RETURN`.
 
