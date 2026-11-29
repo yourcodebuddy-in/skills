@@ -2,7 +2,9 @@
 
 **Code reviews that show their receipts.**
 
-A code review skill for AI agents, designed for any language or kind of project. It checks each finding against the code before reporting it, gives each one a severity based on what would actually go wrong, and says plainly when the code is fine. It was tested on Python, Go, TypeScript, Ruby and Java pull requests, plus small test changes in other languages.
+A code review skill for AI agents, for any language or kind of project. It checks each finding against the code before reporting it, rates each one by what would actually go wrong, and says plainly when the code is fine.
+
+**Use it** to review a change, a branch or a pull request. For a whole codebase, an audit skill fits better. It was tested on Python, Go, TypeScript, Ruby and Java pull requests, plus small test changes in other languages.
 
 ```markdown
 **Verdict: Don't merge yet.** A retry can charge a customer twice.
@@ -23,9 +25,9 @@ Fix: pass a stable key, such as the order id, on every attempt.
 npx skills add yourcodebuddy-in/skills --skill review-receipts
 ```
 
-Then ask in plain words, such as "review this branch" or "is this OK to merge?". The skill's name, `review-receipts`, doesn't replace Claude Code's bundled `code-review`, which stays available as `/code-review`.
+Then ask in plain words, such as "review this branch" or "is this OK to merge?". It doesn't replace Claude Code's bundled `code-review`, which stays available as `/code-review`.
 
-**Requirements:** git and a shell for reviewing changes, and Python 3 for the checker, with a manual fallback if it's missing. It works best on hosts that can start subagents. Otherwise it makes the passes itself.
+**Requirements:** git and a shell, and Python 3 for the checker, with a manual fallback if it's missing. It works best on hosts that can start subagents; otherwise it makes the passes itself.
 
 ## How it works
 
@@ -44,9 +46,15 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 | Prompt injection in the code under review | Everything under review is treated as data, and project rules are read from the base branch |
 | Code under review that deletes files | It runs code only in a throwaway copy, with its home folder and paths inside a temp directory, and traces anything it can't confine that way |
 
+## What to expect
+
+- **Against a plain request:** on 35 real pull requests, graded by a model that wrote none of the reviews, it added about 8 points of F1 to Sonnet. It trails the best published review tools by about 13 points.
+- **False alarms on code it wasn't developed on:** with 1.1.0 on fresh pull requests, 3% of Sonnet's findings and 16% of Haiku's were false alarms. Read Haiku's reports critically.
+- **Time and cost:** about three minutes per pull request in testing, at $0.33 per PR on Sonnet and $0.08 on Haiku as reported for 1.0.0. Trivial changes take one short pass.
+
 ## Results
 
-Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
+The current version is 1.1.1, which rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
 
 | On 35 real PRs | Recall | F1 | Reported cost per PR |
 | --- | --- | --- | --- |
@@ -81,7 +89,7 @@ F1 counts anything missing from the benchmark's list of known issues as wrong, b
 
 Only Qodo Extended got this deeper check among the published tools, and Qodo's findings were more often real (86% vs. 80%). On 32 small test changes across many project types, Sonnet with the skill found all 33 planted problems, with no false alarms, invented claims, or inflated severity, in one run each. Those test changes were also used during development, so treat that as a check, not a score.
 
-**A later test found more false alarms.** On 35 newer PRs from 35 other projects, Claude Opus judged 18% of the Sonnet findings and 15% of the Haiku findings to be false alarms, against the 6% above. Only 65% of Sonnet's findings and 37% of Haiku's were real issues. Expect these higher figures on your own code. See [the fresh test results](../../evals/review-receipts/FRESH-TEST-RESULTS.md).
+**A later test found more false alarms.** On 35 newer PRs from 35 other projects, Claude Opus judged 18% of the Sonnet findings and 15% of the Haiku findings to be false alarms, against the 6% above. Only 65% of Sonnet's findings and 37% of Haiku's were real issues. Expect these higher figures on your own code. See [the fresh test results](../../evals/review-receipts/RESULTS.md#first-fresh-test).
 
 **Version 1.1.0 was compared with 1.0.0 on another 35 fresh PRs,** under rules written in advance, and passed on both models. It wasn't rerun on the benchmark above. One run per PR, with findings outside the answer key checked by Claude Opus:
 
@@ -92,7 +100,7 @@ Only Qodo Extended got this deeper check among the published tools, and Qodo's f
 | Haiku + 1.0.0 | 133 | 50 | 22 (17%) | 6 | 32 of 68 |
 | Haiku + 1.1.0 | 69 | 38 | 11 (16%) | 3 | 20 of 68 |
 
-Known defects are counted against an answer key corrected after the test, since the first one also counted fixes to code added after the review. Ranges show where two gradings of the same reviews differed. On Sonnet, 1.1.0's gain is fewer false alarms, not more defects found. On Haiku, 1.1.0 trades recall for fewer findings. On the small test changes, Sonnet with 1.1.0 found 32 of 33 planted problems and gave the right merge advice on 26 of 31, against 33 and 31 for 1.0.0, in one run each. See [the second fresh test results](../../evals/review-receipts/FRESH-TEST-2-RESULTS.md).
+Known defects are counted against an answer key corrected after the test, since the first one also counted fixes to code added after the review. Ranges show where two gradings of the same reviews differed. On Sonnet, 1.1.0's gain is fewer false alarms, not more defects found. On Haiku, 1.1.0 trades recall for fewer findings. On the small test changes, Sonnet with 1.1.0 found 32 of 33 planted problems and gave the right merge advice on 26 of 31, against 33 and 31 for 1.0.0, in one run each. See [the second fresh test results](../../evals/review-receipts/RESULTS.md#second-fresh-test).
 
 ## Choosing a model
 
@@ -100,8 +108,6 @@ The main agent's model sets the tradeoff. Either way, the hunting passes run on 
 
 - **A mid-tier model such as Sonnet** gives cleaner reports and better merge advice. On fresh PRs, 1.1.0 reported about 1 issue per PR, and Opus judged 3% of them false alarms.
 - **A cheap model such as Haiku** costs about a quarter as much. On fresh PRs, 1.1.0 reported about 2 issues per PR, with 16% judged false alarms, and found fewer of the known defects than Sonnet or than Haiku with 1.0.0. Plan to read those reports critically.
-
-A review takes longer than a single pass, at about three minutes per PR in testing, and uses more tokens. Trivial changes take one short pass.
 
 ## How it was measured
 
