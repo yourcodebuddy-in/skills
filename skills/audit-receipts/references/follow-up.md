@@ -1,6 +1,6 @@
 # Follow-up
 
-A follow-up audits only the files changed since an earlier audit, at Quick, Standard or Deep depth, and rechecks every earlier finding and lesson where it was. Use it when the user asks to re-audit, check fixes, or audit again before a release, and an earlier audit folder from this skill exists.
+A follow-up audits only the files changed since an earlier audit, at Quick, Standard or Deep depth. It rechecks every earlier finding and lesson where it was. Use it when an earlier audit folder from this skill exists and the user asks to re-audit, check fixes, or audit again before a release.
 
 ## What changes in the workflow
 
@@ -10,10 +10,12 @@ A follow-up audits only the files changed since an earlier audit, at Quick, Stan
   python3 <skill-dir>/scripts/audit.py scope --out audits/<new name> --since audits/<old name>
   ```
 
-  It keeps only the files changed between the earlier audit's pinned commit and now, lists every other file as unchanged, and writes `prior.tsv` with the earlier findings: ID, path, line, final severity and claim. Files that only import a changed file aren't pulled back in. `cycles.tsv` lists only cycles through a changed file; an earlier cycle that's still there is rechecked with its finding. If the earlier folder has no pinned commit, or its commit isn't in history, say so and offer a full audit instead.
+  It keeps only the files changed between the earlier audit's pinned commit and now, and lists every other file as unchanged. Files that only import a changed file aren't pulled back in. It writes `prior.tsv` with the earlier findings: ID, path, line, final severity and claim. `cycles.tsv` lists only cycles through a changed file. An earlier cycle that's still there is rechecked with its finding.
 
-- **Step 2.** Copy the earlier map's bar, rules and decisions, and update what changed. Keep only the flows that pass through a changed file, and add one only for a new question the changes raise. A flow reviewer traces its question through the changed files, opening unchanged files only to follow a call, and writes `FILE` lines only for files in the new scope; so does the system reviewer in Deep mode. A note on any other file counts for nothing.
-- **Steps 3 to 6** run as usual on the new scope. New finding IDs don't continue the old ones; the old ones are only referred to in `PRIOR` lines.
+  If the earlier folder has no pinned commit, or its commit isn't in history, say so and offer a full audit instead.
+
+- **Step 2.** Copy the earlier map's bar, rules and decisions, and update what changed. Keep only the flows that pass through a changed file. Add a flow only for a new question the changes raise. A flow reviewer traces its question through the changed files, and opens unchanged files only to follow a call. It writes `FILE` lines only for files in the new scope, and so does the system reviewer in Deep mode. A note on any other file counts for nothing.
+- **Steps 3 to 6** run as usual on the new scope. New finding IDs don't continue the old ones. The old IDs appear only in `PRIOR` lines.
 - **Rechecking earlier findings.** Start one agent, not a reviewer of the new slices, with this brief, filled in:
 
   ```text
@@ -26,10 +28,12 @@ A follow-up audits only the files changed since an earlier audit, at Quick, Stan
   Evidence quotes the code now at that place, or says what removed it. Return only how many lines you wrote.
   ```
 
-  For a lesson, `fixed` means the pattern didn't come back, and `still` names the new findings that repeat it. Then append `prior.txt`'s lines to `lead.txt` unchanged, so the check and the report read them.
+  For a lesson, `fixed` means the pattern didn't come back, and `still` names the new findings that repeat it.
+
+  Then append `prior.txt`'s lines to `lead.txt` unchanged, so the check and the report read them.
 
 - **Step 7.** Score only the parts the changes touched, and say so. Lessons come from the new findings, plus any earlier lesson whose pattern came back.
-- **Step 8.** The report's appendix lists the `PRIOR` results. The reply says how many earlier findings are fixed, partly fixed, and still there, and which earlier lessons' patterns came back.
+- **Step 8.** The report's appendix lists the `PRIOR` results. The reply says how many earlier findings are fixed, partly fixed, and still there. It also says which earlier lessons' patterns came back.
 
 ## Done when
 

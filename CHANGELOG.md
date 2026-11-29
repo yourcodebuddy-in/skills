@@ -1,6 +1,14 @@
 # Changelog
 
-Each skill has its own version, set in its `SKILL.md`.
+Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
+
+## audit-receipts 0.1.7
+
+- **Easier to follow.** `SKILL.md` and its references were rewritten for clarity: shorter sentences, actions first, a short list of terms, and each rule stated once. No rule was added, dropped or changed.
+- **The sweep agent's instructions no longer contradict themselves.** The lead's steps and the sweep agent's method are now separate sections, so a sweep agent no longer reads "don't do the sweep yourself".
+- **`audit.py` is split into modules** beside it, with identical behaviour: `python3 scripts/audit.py <command>` works as before.
+
+**Measured:** byte-identical script output on all 9 test projects and on a real audit, 81 tests, and one Standard audit of a development test project with the new text: 18 of 18 planted problems, no false alarms, no traps reported, and a lesson for the repeated mistake, at $9.13.
 
 ## audit-receipts 0.1.6
 
@@ -12,11 +20,11 @@ Each skill has its own version, set in its `SKILL.md`.
 - **The check no longer fails on three things:** a `FILE` line that says which lines were read (`FILE <path> (lines 1-80):`), a spot check marked `partly accurate`, or a note on a file outside the scope, which is kept but counts for nothing.
 - **The sweep for repeated mistakes is split across parallel agents,** about 40 findings each. On a real backend, the single sweep agent had taken 11 of the audit's 41 minutes.
 
-These came from a Standard audit of a real 37,600-line TypeScript backend, read as evidence about the skill, and are covered by the script's tests. No new model runs were made for this version, so the time saved by the parallel sweep is expected, not measured.
+**Measured:** these came from reading a Standard audit of a real 37,600-line TypeScript backend as evidence about the skill, and the script's tests cover them. No new model runs were made, so the time saved by the parallel sweep is expected, not measured.
 
 ## audit-receipts 0.1.5
 
-- `scope` also writes `inventory.md`, counted by the script rather than noticed by a reader:
+- **An inventory the script counts.** `scope` writes `inventory.md`, listing facts a reader tends to skim past:
   - dependencies imported by no file, or used once, with how many packages each installs;
   - package entry points nothing outside the package imports and its README or docs don't name;
   - `export *` in a published entry file;
@@ -25,12 +33,12 @@ These came from a Standard audit of a real 37,600-line TypeScript backend, read 
   - tests with the same body.
 
   The lead checks each row and raises those that hold. On the 9 test projects it lists all 21 planted problems of these kinds and none of the traps.
-- `scope` also writes `cycles.tsv`, the import cycles that exist at run time, leaving out type-only and dynamic imports. The lead raises each one.
-- A fresh agent sweeps the repo for more of each verified finding's cause, instead of the lead at the end of a long audit, and writes a `SWEPT` line for each verified finding saying what it searched. Run alone on a recorded audit, it found the repeats the lead had missed in 8 of 8 runs.
-- The tests check asks whether a test of a filter or guard has an input only that condition rejects.
-- A finding is rated at the bar only for a harm the bar point's own words describe, and a cycle that only breaks a layering rule is `low`.
+- **Runtime import cycles.** `scope` writes `cycles.tsv`, leaving out type-only and dynamic imports. The lead raises each cycle.
+- **A fresh agent does the sweep** for more of each verified finding's cause, instead of the lead at the end of a long audit. It writes a `SWEPT` line per finding saying what it searched. Run alone on a recorded audit, it found the repeats the lead had missed in 8 of 8 runs.
+- **Weak filter tests.** The tests check asks whether a test of a filter or guard has an input that only that condition rejects.
+- **Tighter bar ratings.** A finding is at the bar only for a harm the bar point's own words describe. A cycle that only breaks a layering rule is `low`.
 
-0.1.4 was measured and not released. On a new unseen fixture it failed its rules for lessons and Follow-up cost, and its differences from 0.1.3 were within what runs of one version vary by. 0.1.5 was instead built from where recorded audits lost problems, and each change was tested on the step it changes. Lessons for a repeated mistake are still unreliable when reviewers raise every instance themselves. See [the results](evals/audit-receipts/RESULTS.md).
+**Measured:** each change was tested on the step it changes, then confirmed with two full audits. 0.1.4 was measured and not released: it failed its rules for lessons and Follow-up cost, and its differences from 0.1.3 were within what one version varies by. Lessons for a repeated mistake are still unreliable when reviewers raise every instance themselves. See [the results](evals/audit-receipts/RESULTS.md).
 
 ## audit-receipts 0.1.3
 
@@ -43,7 +51,7 @@ These came from a Standard audit of a real 37,600-line TypeScript backend, read 
 - Every host is described by capabilities with fallbacks, and the lead waits for its subagents in the same turn.
 - In Deep mode, a system reviewer checks layering, cycles, package boundaries and contracts across parts.
 
-On a new unseen fixture it fails two of its eight release rules by the letter, and both failures were traced to the answer key and the measure. The maintainer released it on that reading. Follow-up took 31 minutes, longer than a full audit, which a later version is to fix. See [the results](evals/audit-receipts/RESULTS.md).
+**Measured:** on a new unseen test project it failed two of its eight release rules by the letter, both traced to the answer key and the measure, and the maintainer released it on that reading. Its Follow-up run took 31 minutes, but 22 of them were two model requests that hung. See [the results](evals/audit-receipts/RESULTS.md).
 
 ## audit-receipts 0.1.1
 
@@ -52,11 +60,18 @@ On a new unseen fixture it fails two of its eight release rules by the letter, a
 - A product choice the project made is a decision to question with evidence, not a defect.
 - A test that would still pass with its code broken is a `medium` example, and the reviewer's question on tests names mocks and stubs.
 
-On a new unseen fixture it passed the release rules set before the run, against 0.1.0, but every difference was within what two runs of one version vary by. See [the results](evals/audit-receipts/RESULTS.md).
+**Measured:** on a new unseen test project it passed the release rules set before the run, against 0.1.0, but every difference was within what two runs of one version vary by. See [the results](evals/audit-receipts/RESULTS.md).
 
 ## audit-receipts 0.1.0
 
 First release. See [its page](docs/skills/audit-receipts.md) for how it works and how it scored, and [the results](evals/audit-receipts/RESULTS.md) for what it wasn't tested on.
+
+## review-receipts 1.1.1
+
+- **Easier to follow.** `SKILL.md` and its references were rewritten for clarity: "Scale the effort" now comes before the steps that use it, the checker's messages are a table, and *pass*, *suspicion* and *candidate* are defined. No rule was added, dropped or changed.
+- **`check_review.py` is reorganised** into smaller functions, with identical output.
+
+**Measured:** identical checker output across 74 runs on two Python versions, 29 tests, and one run of the 32 test changes on Haiku with the new text: 33 of 33 planted problems, no false alarms, and the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27).
 
 ## review-receipts 1.1.0
 
@@ -66,7 +81,7 @@ First release. See [its page](docs/skills/audit-receipts.md) for how it works an
 - Reports keep at most one question, list a pre-existing bug only if it would be a Must fix were it new, and count minor points without describing them.
 - The description says what the skill does rather than promising results.
 
-On 35 fresh PRs against 1.0.0, Claude Opus judged 3% of Sonnet's findings false alarms, down from 13%, and 16% of Haiku's, down from 17%. Haiku reported half as many findings but found 19 of 88 known defects, against 30. A corrected answer key later gave 20 of 68 against 32 on Haiku, and about the same number for both versions on Sonnet. See [the results](evals/review-receipts/FRESH-TEST-2-RESULTS.md).
+**Measured:** on 35 fresh PRs against 1.0.0, Claude Opus judged 3% of Sonnet's findings false alarms, down from 13%, and 16% of Haiku's, down from 17%. Haiku reported half as many findings but found 19 of 88 known defects, against 30. A corrected answer key later gave 20 of 68 against 32 on Haiku, and about the same number for both versions on Sonnet. See [the results](evals/review-receipts/RESULTS.md#second-fresh-test).
 
 ## review-receipts 1.0.0
 

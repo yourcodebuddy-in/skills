@@ -1,6 +1,6 @@
 # Tools
 
-Tools are cheap and find things reading misses, but their output is a lead, not a finding. Every result goes through verification like any other finding.
+Tools are cheap and find things reading misses. But their output is a starting point, not a finding: every result goes through verification like any other finding.
 
 ## Run the project's own checks first
 
@@ -10,7 +10,7 @@ Find what the project already runs, and run it the same way:
 - task files, such as `package.json` scripts, `Makefile`, `justfile`, `Taskfile.yml`, `pyproject.toml`, `tox.ini`, or `noxfile.py`
 - pre-commit hooks and lint configs
 
-Use the project's pinned versions from its lockfile and its own task runner. A check that fails only on your machine, for example because of untracked local files or a missing service, is a `GAP` with its reason, not a finding.
+Use the project's pinned versions from its lockfile, and its own task runner. A check may fail only on your machine, for example because of untracked local files or a missing service. That's a `GAP` with its reason, not a finding.
 
 ## Then cover each category
 
