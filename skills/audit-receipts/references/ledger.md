@@ -8,7 +8,7 @@ The ledger is every line the agents and you write. `scripts/audit.py check` read
 | --- | --- | --- |
 | `scope.tsv`, `links.tsv`, `cycles.tsv`, `prior.tsv` | `audit.py scope` | files, slices, hotspots and what was left out; which slices import which; the import cycles at run time; in a follow-up, the earlier findings |
 | `map.md` | you | the system, the bar, rules, decisions, and flows as `- F<n>.` items |
-| `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
+| `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `SWEPT`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
 | `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
 | `notes/<S3>-a.txt`, `-b`, `-c` | the three readers of a hotspot slice, in Deep mode | the same |
 | `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
@@ -40,6 +40,8 @@ DUP S5-02 of S2-03
 SCORE orders 7/10: S2-03 (-2, every first order), S2-05 and S2-06 (-1 together)
 DECISION D-1 docs/adr/0002-floats.md:9: money is stored as floats; evidence: S2-07 and S4-01 are rounding errors this causes
 ROUTE S2-03: existing issue #41 plans this fix
+SWEPT S2-09 S2-11: grep -rn "def .*order_id" src/routes, read each for an owner check -> P-2
+SWEPT S2-03: grep -rn "\.total +" src -> only orders.py:3
 LIKE P-2 S2-09
 LESSON L-1: handlers skip the ownership check their siblings make; findings S2-09 P-2; existing rule none; guard pattern: one load_order_for(user) helper, recorded in an ADR
 NOLESSON P-4: the vendored parser it repeats in is replaced in the planned upgrade (ROADMAP.md:12)

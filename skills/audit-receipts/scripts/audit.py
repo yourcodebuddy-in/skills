@@ -153,6 +153,7 @@ PATTERNS = {
     ),
     "PRIOR": re.compile(rf"^PRIOR\s+(?P<id>{ID}):\s*(?P<status>fixed|partly|still):\s*(?P<text>.+)$"),
     "LIKE": re.compile(rf"^LIKE\s+(?P<id>{ID})\s+(?:of\s+)?(?P<of>{ID})\b"),
+    "SWEPT": re.compile(rf"^SWEPT\s+(?P<ids>{ID}(?:[\s,]+{ID})*):\s*(?P<text>.+)$"),
     "NOLESSON": re.compile(rf"^NOLESSON\s+(?P<id>{ID}):\s*(?P<text>.+)$"),
 }
 
@@ -924,6 +925,7 @@ def build(folder):
         "priors": {},
         "likes": [],
         "nolessons": {},
+        "swept": {},
     }
     rechecked = set()
     for kind, m, where in entries:
@@ -1021,6 +1023,9 @@ def read_new_line(ledger, problems, kind, m, where):
         ledger["likes"].append((m["id"], m["of"], where))
     elif kind == "NOLESSON":
         ledger["nolessons"][m["id"]] = (m["text"].strip(), where)
+    elif kind == "SWEPT":
+        for fid in re.findall(ID, m["ids"]):
+            ledger["swept"][fid] = (m["text"].strip(), where)
 
 
 def final_severity(ledger, fid):
@@ -1127,7 +1132,24 @@ def validate_new(ledger, problems):
                 "a lesson needs two verified findings at low or above of one pattern, or one at the bar (nits, refuted, unverified and duplicate findings don't count)"
             )
     if full:
+        problems += unswept(ledger)
         problems += unlessoned_clusters(ledger)
+    return problems
+
+
+def unswept(ledger):
+    """Every verified finding at low or above, other than the sweep's own, says what was searched for more of its cause."""
+    swept = {primary(ledger, f) for f in ledger["swept"] if f in ledger["finds"]}
+    problems = []
+    for fid in sorted(ledger["finds"], key=lambda f: (slice_order(f.split("-")[0]), int(f.split("-")[1]))):
+        if fid.startswith("P-") or fid in ledger["dups"] or not counts_for_lesson(ledger, fid) or fid in swept:
+            continue
+        problems.append(f"NOT SWEPT    {fid}: search the repo for more of its cause and add SWEPT {fid}: <what you searched> -> <what it found>")
+    for fid, (text, where) in sorted(ledger["swept"].items()):
+        if fid not in ledger["finds"]:
+            problems.append(f"BAD SWEPT    {fid}: isn't a finding ({where})")
+        elif "->" not in text:
+            problems.append(f"BAD SWEPT    {fid}: say what was searched, then -> and what it found ({where})")
     return problems
 
 

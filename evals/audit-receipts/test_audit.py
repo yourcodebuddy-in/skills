@@ -347,6 +347,8 @@ def standard_ledger(repo):
         MODE standard
         BAR B-1: no valid customer is ever stopped from ordering (docs/RELEASE.md:3)
         PART src/**: order service; Python 3; lenses services,tests
+        SWEPT S1-1: grep "\\.total +" in src -> only orders.py:3
+        SWEPT S1-2 S1-3: names and messages without their value, read every def and raise in src -> no more
         LESSON L-1: names and messages that don't say what they hold; findings S1-2, S1-3; existing rule none; guard rule: name the value and the input in every error
         PRIOR S1-9: fixed: refund now checks the amount at src/orders.py:8
         SCORE orders 6/10: S1-1 breaks every first order; S1-2 and S1-3 are unclear
@@ -469,6 +471,25 @@ class LedgerTests(unittest.TestCase):
         self.repo.append("lead.txt", "MODE thorough\n")
         code, out = self.repo.check()
         self.assertIn("BAD MODE", out)
+
+    def test_every_verified_finding_says_what_was_swept(self):
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
+        code, out = self.repo.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("NOT SWEPT    S1-2", out)
+        self.assertNotIn("NOT SWEPT    S1-3", out)
+
+    def test_swept_says_what_it_found(self):
+        edit(self.repo, "lead.txt", "-> only orders.py:3", "only orders.py:3")
+        code, out = self.repo.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("BAD SWEPT    S1-1", out)
+
+    def test_quick_mode_needs_no_sweep(self):
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
+        code, out = self.repo.check()
+        self.assertNotIn("NOT SWEPT", out)
 
     def test_lesson_needs_two_verified_findings(self):
         edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-2;")

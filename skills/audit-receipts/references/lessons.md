@@ -8,6 +8,8 @@ Lessons are written in Standard and Deep mode, after the ledger check passes, so
 
 A reviewer who finds a mistake usually finds it once, in its own slice, though the same mistake often sits in other slices too. So before grouping, take each verified finding at `low` or above, whatever its category, and ask what code causes it: a docs or test finding usually has a line of code behind it too. Where that cause is code you can search for, such as a call, an idiom or a misused API (a secret compared with `==` rather than a constant-time compare, a temporary file written and never removed), search the whole repo for the same thing, starting from the code its `CITE` lines quote.
 
+For each verified finding at `low` or above, or each group of them with one cause, write in `lead.txt` what you searched and what it found: `SWEPT <ids>: <the search, such as a grep pattern and where> -> <the matches it led to, or "no more">`. Where the cause can't be searched for, say so and why after the `->`. In Standard and Deep the check reports a finding with no `SWEPT` line as `NOT SWEPT`, so no finding's cause goes unsearched.
+
 Have an agent that didn't raise the finding read each match in place and write the ones that are the same mistake to `notes/SWEEP.txt`, as `FIND`, `CITE` and `FIX` lines with IDs `P-1`, `P-2` and on, each with a `LIKE <P-n> <id of the finding it repeats>` line. Then verify them as any finding is, into `verify/SWEEP.txt`, and run the check again. A match that's safe in its context isn't a finding.
 
 ## Find the patterns

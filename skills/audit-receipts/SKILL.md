@@ -86,7 +86,7 @@ Write the flows as questions, never as suspicions. Telling a reviewer what's pro
 
 Run what the project already runs first (CI config, package scripts, Makefile, pre-commit), then what's missing from the categories in [references/tools.md](references/tools.md). Record each run in `lead.txt` as `TOOL <name>: <command> -> <result>`. Turn tool results that point at a real problem into findings in `lead.txt`, in the reviewers' format, with IDs `T-1`, `T-2`; they're verified like any other. If a check can't run, say why in a `GAP` line.
 
-`scope` also wrote `cycles.tsv`: each import cycle that exists at run time, from static value imports in JS, TS and Python, leaving out type-only imports, dynamic `import()` and imports inside functions. Record it as `TOOL cycles: cycles.tsv -> <n> cycles`, and raise each cycle as a `T-` finding cited at the import that closes it, rated by what it costs: higher if the project's docs state a layering rule it breaks (cite that line in the claim), `low` if nothing does.
+`scope` also wrote `cycles.tsv`: each import cycle that exists at run time, from static value imports in JS, TS and Python, leaving out type-only imports, dynamic `import()` and imports inside functions. Record it as `TOOL cycles: cycles.tsv -> <n> cycles`, and raise each cycle as a `T-` finding cited at the import that closes it, rated by what it costs: `low` for a cycle that only breaks a layering rule (cite the rule's line in the claim, if the docs state one), higher only for a harm you can name at run time, such as a module read before it's initialised.
 
 **Done when** each category is run, or has a GAP line saying why not, and each cycle in `cycles.tsv` is a `T-` finding.
 
@@ -151,12 +151,12 @@ Add these to `lead.txt`, using [references/scoring.md](references/scoring.md) an
 - `SCORE <area> <n>/10: <why, naming the finding IDs behind each point lost>`, for each package, app, or area that a reader would judge separately. Scores come from verified findings, so a refuted finding costs nothing and every lost point has a reason.
 - `DECISION <D-n> <file:line of the recorded decision>: <what it decided>; evidence: <what in the code or installed source shows it's wrong, outdated, or has a cost it doesn't state>`. Question a recorded decision only with evidence. A decision you'd have made differently isn't a finding. A known risk the project accepted is noted as accepted, not raised as a new finding.
 - `ROUTE <id>: <where it goes>`, such as an existing issue that already plans it, a new issue, the project's decision log, or one backlog list for everything below the bar. Search the project's open issues first if you can, so planned work isn't raised as new.
-- In Standard and Deep, first sweep the repo for more of each verified finding's cause, as `lessons.md` says. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
+- In Standard and Deep, first sweep the repo for more of each verified finding's cause, as `lessons.md` says, with a `SWEPT` line for each. Then write a `LESSON` for each pattern with two or more verified findings at `low` or above, or one at the bar, or a `NOLESSON` saying why not, and a draft `lessons.diff`. Lessons are proposed, never applied.
 - `GAP <what wasn't checked, and why>`, and `SUMMARY <the overall verdict in one sentence>`.
 
 Run the check again until it passes.
 
-**Done when** the check prints `PASS` with scores and a summary in place, and in Standard and Deep mode the lessons, with no `NO LESSON` or `WEAK LESSON`.
+**Done when** the check prints `PASS` with scores and a summary in place, and in Standard and Deep mode the lessons, with no `NOT SWEPT`, `NO LESSON` or `WEAK LESSON`.
 
 ### 8. Write the report, and show it
 
