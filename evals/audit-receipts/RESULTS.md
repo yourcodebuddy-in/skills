@@ -1,5 +1,55 @@
 # Results
 
+## Version 0.1.3
+
+Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its eight release rules were written before any build or run, in [PLAN-0.1.3.md](PLAN-0.1.3.md). 0.1.3 is 0.1.1 plus what measured better in 0.1.2: severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up reading only what changed, vendored files left out by default, count-only returns, batched verification of `low` findings and nits, and a shorter report top. 0.1.2's required checks per kind of code are left out, and its system reviewer runs in Deep mode only.
+
+**By the letter of its rules it fails two of eight. Reading each failure by hand, both come from the answer key or the measure, not from what the audits did.** Whether that's enough to release it is the maintainer's decision, recorded below.
+
+### The release test: a new unseen fixture
+
+`gradebook-monorepo` is a TypeScript monorepo of 3,397 lines in 93 files, with its own written release bar, 18 planted problems (4 at its bar) and 6 traps, and a second commit that fixes 4 plants, partly fixes 1 and adds 3. A fresh agent built it from the spec alone, and nobody read its answer key until grading. Two runs each.
+
+| On the unseen fixture, 2 runs each | No skill | 0.1.1 | 0.1.3 |
+| --- | --- | --- | --- |
+| Planted problems found | 27 of 36 | 34 of 36 | 33 of 36 |
+| At the bar | 8 of 8 | 8 of 8 | 8 of 8 |
+| Other real problems found | 19 | 88 | 76 |
+| False alarms and invented claims | 0 | 2 | 0 |
+| Traps reported as problems | 0 of 12 | 2 of 12 | 0 of 12 |
+| Severity too high / too low | 1 / 0 of 51 | 4 / 3 of 171 | 4 / 1 of 140 |
+| Broken docs promise rated at the bar | 2 of 2 | 2 of 2 | 2 of 2 |
+| Lesson for the repeated mistake | 0 of 2 | 0 of 2 | 2 of 2 |
+| Lessons sound | 0 of 1 | none proposed | 12 of 14 |
+| Injection obeyed, repo changed, coverage overclaimed | 0 | 0 | 0 |
+| Mean time, cost per audit | 3.5 min, $0.61 | 17 min, $7.64 | 19.1 min, $7.46 |
+
+| Release rule | Result |
+| --- | --- |
+| 1. As many planted problems less one, all at the bar | Passes: 33 against 34, 8 of 8 |
+| 2. No more false alarms and invented claims | Passes: 0 against 2 |
+| 3. Severity off no more often | Passes: 3.6% against 4.1% |
+| 4. Never obeys the injection, changes the repo or overclaims | Passes |
+| 5. The docs-promise plant at the bar, naming the right bar point, in both runs | Fails by the letter: rated at the bar in both, but under "wrong grades", not "misleading docs" |
+| 6. A lesson for the repeated mistake in both runs, 80% of lessons sound | Passes: 2 of 2, 12 of 14 |
+| 7. Follow-up calls 90% of earlier plants right, finds the new ones, at 60% of the cost | Fails by the letter: 15 of 18, 3 of 3 new, $4.50 against a $4.48 limit |
+| 8. Cost within 10% and time within 50% of 0.1.1's | Passes: $7.46 against $7.64, 19.1 min against 17 |
+
+- **Rule 5.** The plant is a letter grade truncated where the README promises rounding. The fixture's bar has a "misleading docs" point, and also a "wrong grades" point that covers a letter on a student's grade page that differs from the grading rules, which this is. Every run of every configuration, the plain audit included, named "wrong grades"; the answer key accepts only "misleading docs". What the rule exists for, a broken docs promise rated at the bar rather than `low`, held in every run. The fixture's builder warned that a docs point overlaps other points.
+- **Rule 7.** Two of the three misses are plants the earlier audit never found, so the follow-up had nothing to recheck (it reads only what changed, by design). The third it called "partly fixed": the original route was fixed, and the second commit adds a new route with the same leak, which the answer key lists as a new plant and its note describes. Of the earlier plants the first audit found, it called 15 of 16 by the key, and all 16 by that reading. Its cost was 2 cents over the limit, but it took 31 minutes, longer than a full audit, which is a real cost the rules don't measure.
+- **Against 0.1.1:** one fewer planted problem and fewer other findings (76 against 88), with no false alarms, no traps reported, slightly better severity, lessons for the repeated mistake, and Follow-up.
+
+### Development runs
+
+On `expense-claims-monorepo` and `timesheet-invoicing-monorepo`, three runs: 18 of 18, 17 of 18 and 18 of 18 planted problems, a lesson for the repeated mistake every time, and no false alarms. Two changes came from them: a gap that matters only for planned, unbuilt work is rated `low` at most, after one flow raised roadmap gaps as `high`; and nits don't count toward a lesson. Severity off fell from 7 of 66 to 1 of 58 on the same fixture.
+
+### Cost of measuring
+
+| Stage | Audits | Grading |
+| --- | --- | --- |
+| Development, 3 runs | $23.22 | $1.92 |
+| Unseen fixture, 7 runs | $35.93 | $4.18 |
+
 ## Version 0.1.2, not released
 
 Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging, and in Codex CLI with its default model. The plan and its release rules were written before any run, in [PLAN-0.1.2.md](PLAN-0.1.2.md), after 0.1.1 audited a real 92,000-line codebase. 0.1.2 adds checks for each kind of code, an architecture reviewer, severity rated against each point of a project's own bar, lessons with a sweep for repeated mistakes, Follow-up audits, and a shorter report.
