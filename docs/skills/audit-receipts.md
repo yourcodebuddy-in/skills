@@ -55,7 +55,7 @@ Three modes: Quick (one reviewer per part), Standard (adds the flows and lessons
 
 ## Results
 
-The current version is 0.1.5. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use small projects with proven planted problems, each built by an agent that never saw the skill's development runs.
+The current version is 0.1.6. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use small projects with proven planted problems, each built by an agent that never saw the skill's development runs.
 
 **0.1.5.** It was built from where recorded audits lose problems. Of 75 misses, 63 were problems the reviewer had read past without raising, and verification never threw a planted problem away. Each change was tested on the step it changes:
 
@@ -66,6 +66,14 @@ The current version is 0.1.5. Every version is tested with Claude Sonnet auditin
 | A fresh agent sweeps for repeats of each finding's cause | The sweep step alone, on a recorded audit whose lead had missed two repeats | Both found in 8 of 8 runs |
 | Full audits on test projects | 2 runs | 15 and 16 of 18 planted problems, no false alarms |
 | A real 37,600-line TypeScript backend, Standard | 1 run | All 307 files read and noted, 180 findings verified, 41 minutes, $35. Its one finding at the release bar was reproduced by hand |
+
+**0.1.6.** It fixes what the real backend audit showed when read as evidence about the skill:
+
+- **Library quotes.** The skill asked for proof from installed library code but gave no way to quote it, so the check rejected 9 such quotes and 10 findings had to be verified again. Library code is now quoted as `<package>@<version> <path>:<line>` and checked against the installed copy. A rejected Nodemailer quote from that audit now resolves to the installed file and matches.
+- **Format slips.** A `FILE` line with a line range, a spot check marked `partly accurate`, or a note on a file outside the scope no longer fails the check.
+- **The sweep is split across parallel agents.** One sweep agent had taken 11 of the audit's 41 minutes. This is expected to be faster but hasn't been measured.
+
+The same audit showed weak tests being caught on real code: 59 test findings, 8 of them medium. So a planned step that breaks code and reruns tests wasn't built.
 
 **0.1.3** was the last version compared whole against others, on a 3,397-line TypeScript monorepo with 18 planted problems, 4 of them at its own release bar, two runs each:
 

@@ -28,13 +28,15 @@ Of the 8 published tools we scored with the same judge, the top one scored 61.9,
 
 ### How audit-receipts was tested
 
-The current version is 0.1.5. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use projects with proven planted problems, each built by an agent that never saw the skill's development runs.
+The current version is 0.1.6. Every version is tested with Claude Sonnet auditing and Claude Opus judging. The tests use projects with proven planted problems, each built by an agent that never saw the skill's development runs.
 
 **0.1.5** was built from where recorded audits lost problems: of 75 misses, 63 were problems the reviewer read past without raising. Each change was tested on the step it changes:
 
 - **An inventory the script counts.** It lists dependencies used once or never, unused package entry points, unimported files, duplicate tests and import cycles that exist at run time. On 9 test projects it found all 21 planted problems of those kinds and none of the traps, with no model involved. The duplicate test it catches was missed in 7 of 11 earlier audits.
 - **A fresh agent for the sweep for repeated mistakes.** Run on its own against a recorded audit whose lead had missed two repeats, it found both in 8 of 8 runs.
 - **Full audits.** Two full audits found 15 and 16 of 18 planted problems, with no false alarms. On a real 37,600-line TypeScript backend, a Standard audit read and noted all 307 files and verified 180 findings, in 41 minutes for $35. Its one finding at the release bar was reproduced by hand.
+
+**0.1.6** fixes what that real audit showed. The skill asked for proof from installed library code but gave no way to quote it, so the check rejected 9 such quotes and 10 findings had to be verified again. Library quotes now have a form the check verifies against the installed copy. Three small format slips no longer fail the check, and the sweep is split across parallel agents, since one sweep agent took 11 of the audit's 41 minutes. These changes are covered by the script's tests. The time saved is expected, not yet measured.
 
 **0.1.3** was the last version compared whole against others, on a 3,397-line TypeScript monorepo with 18 planted problems, two runs each:
 
