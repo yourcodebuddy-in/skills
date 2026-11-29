@@ -1,5 +1,31 @@
 # Results
 
+## After 0.1.4: where audits lose problems, and what fixes it
+
+Measured on 2026-11-29. The release tests above couldn't tell versions apart. One version varies by up to 4 planted problems from run to run (14 to 18 of 18 on one fixture), so two runs each can't show a change of one or two. This round started instead from every recorded run, to find what is missed again and again and at which step, then tested each change on that step alone.
+
+**Where problems are lost.** Across 75 misses in skill runs, 63 were never raised, though the reviewer had read and noted the file. The other 12 were near other findings that the judge, read by hand, rightly counted as different problems. Verification never threw a planted problem away. Three kinds are missed again and again:
+
+- dependencies used once or never, unused package entry points, unimported files and duplicate tests;
+- weak tests;
+- further instances of a repeated mistake. Since 0.1.3's sweep, these are found in nearly every run.
+
+| Change | How it was tested | Result |
+| --- | --- | --- |
+| `scope` writes `inventory.md`: dependencies used once or never, entry points nothing imports and the docs don't name, `export *` in an entry file, test files a package ships, unimported files, tests with the same body | Run on all 9 fixtures and the 94,000-line Mail Quilt editor; no model | Lists all 21 planted problems of those kinds and none of the traps, with 3 other rows on the fixtures and 9 leads on the editor, in under a second |
+| The lead raises each inventory row that holds | Two full audits | 3 of 4 rows raised in each. The duplicate test, missed in 7 of 11 earlier runs, was raised. The misses were dismissals: one for a dependency used once despite installing 23 packages, and one for an entry point the changelog announces. The instruction now covers both (not yet rerun) |
+| A fresh agent does the sweep, rather than the lead at the end of a long audit | The sweep step alone, on a recorded ledger whose lead missed two instances, 4 runs each of two wordings | Both wordings found both instances in 4 of 4 runs; the lead had found them in 1 of the last 2 full audits. Wording wasn't the cause: the lead's load was |
+| The sweep links findings already raised with `LIKE`, so a lesson is required | The sweep step alone, 3 runs | 0 of 3 linked them. Reverted |
+| A `SWEPT` line naming several findings requires a lesson | Replayed on 4 recorded ledgers | It would have caught both missed lessons, but about 30% of such lines group findings by search topic rather than by cause, so it would require loose lessons. Not adopted |
+
+Two full audits on development fixtures, with the inventory and, in the second, the sweep agent: 15 of 18 and 16 of 18 planted problems, no false alarms and no traps reported, at $7.06 and $9.92.
+
+Lessons for the repeated mistake stay unreliable. When reviewers raise every instance themselves, nothing links them, and no change tried here fixed that without loosening lessons.
+
+| Cost | Audits and steps | Grading |
+| --- | --- | --- |
+| This round | $28.82 | $1.61 |
+
 ## Version 0.1.4, not released
 
 Measured on 2026-11-29 in Claude Code, with Claude Sonnet 5.5 auditing and Claude Opus 5.5 judging. The plan and its nine release rules were written before any build or run, in [PLAN-0.1.4.md](PLAN-0.1.4.md). 0.1.4 is 0.1.3 plus:
