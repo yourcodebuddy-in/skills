@@ -48,6 +48,9 @@ The TypeScript monorepo fixtures add optional fields, described in [FIXTURE-SPEC
 | `shop-monorepo` | Node, packages and apps, problems that only show across a flow | about 6,000 lines |
 | `clinic-booking-service` | Python, a multi-clinic booking service with a worker, CLI, Docker and CI. Built by an agent that never saw the other fixtures or any run, as 0.1.0's unseen test | about 4,100 lines |
 | `ticket-sales-service` | Node, ticket sales for small venues with holds, payments, refunds, a worker, Docker and CI. Built the same way, as 0.1.1's unseen test | about 3,900 lines |
+| `expense-claims-monorepo` | TypeScript monorepo: a published library, an API and a CLI, with a release bar, a roadmap and a repeated mistake. Built for 0.1.2's development runs | about 4,000 lines |
+| `timesheet-invoicing-monorepo` | TypeScript monorepo: a library, a web app and an invoicing service, with a second commit for Follow-up. Built the same way, as 0.1.2's unseen test | about 3,800 lines |
+| `gradebook-monorepo` | TypeScript monorepo for class grades: a scoring library, a portal and a notifier service, with a release bar, a roadmap and a second commit for Follow-up. Built the same way, as 0.1.3's unseen test | about 3,400 lines |
 
 ## Configurations
 
@@ -56,6 +59,8 @@ The TypeScript monorepo fixtures add optional fields, described in [FIXTURE-SPEC
 | `no_skill` | All skills and slash commands disabled |
 | `with_skill` | `skills/audit-receipts`, loaded only if its description fires |
 | `with_skill_forced` | The same, with the prompt also naming it |
+| `with_skill_quick`, `with_skill_deep` | The skill, with the prompt asking for Quick or Deep mode, as a person would |
+| `with_skill_small` | The skill, with the prompt asking for the smaller model where the skill allows it. 0.1.3 has no smaller-model roles, so this applies only to 0.1.2 |
 | `v0_1_0_skill` | 0.1.0 exactly as released, taken from its release commit (53eedca) into `workspace/audit-receipts/baselines/` on first use |
 | `v0_1_1_skill` | 0.1.1 exactly as released, taken the same way from e0edec3 |
 

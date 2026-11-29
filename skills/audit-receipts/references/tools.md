@@ -31,5 +31,5 @@ Use what the project has, or a widely used tool for its language. Tools that mus
 ## Reading the results
 
 - Dead-code tools miss dynamic use, framework conventions, aliases and config. Search the repo before treating anything as unused.
-- Duplication tools find exact copies. The costly duplication is usually near-copies of one rule, which reviewers find by reading.
+- Duplication tools find exact copies. Run them over the test files too, since duplicate tests often sit in different files. The costly duplication is usually near-copies of one rule, which reviewers find by reading.
 - A clean result is worth recording too, such as "no known vulnerabilities" or "0.4% duplication", because it supports the scores.

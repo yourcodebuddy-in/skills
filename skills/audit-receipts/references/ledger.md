@@ -1,0 +1,55 @@
+# The ledger
+
+The ledger is every line the agents and you write. `scripts/audit.py check` reads only `scope.tsv`, `notes/*.txt`, `verify/*.txt`, `lead.txt`, and the flows in `map.md`. Anything else in the audit folder, such as `map.md`'s prose, `links.tsv`, `inputs/`, `prior.tsv`, `prior.txt` or `lessons.diff`, is for agents to read, and the check ignores it. Prose around the lines is allowed, and the check reads only the lines.
+
+## Files
+
+| File | Written by | Holds |
+| --- | --- | --- |
+| `scope.tsv`, `links.tsv`, `prior.tsv` | `audit.py scope` | files, slices, hotspots and what was left out; which slices import which; in a follow-up, the earlier findings |
+| `map.md` | you | the system, the bar, rules, decisions, and flows as `- F<n>.` items |
+| `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
+| `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
+| `notes/<S3>-a.txt`, `-b`, `-c` | the three readers of a hotspot slice, in Deep mode | the same |
+| `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
+| `notes/SWEEP.txt`, `verify/SWEEP.txt` | the sweep agent, and its verifier | `FIND`, `CITE`, `FIX`, and `LIKE <P-n> <id>` for the finding each repeats; then verdicts |
+| `inputs/<group>.txt` | you | what one verifier checks, for each group `verify-plan` prints: the `FIND`, `CITE`, `FIX` and `BARPOINT` lines, copied, and the spot files' `FILE` lines |
+| `verify/<group>.txt`, `verify/recheck-<n>.txt` | each verifier | `VERDICT`, `PROOF`, `SEVERITY`, `REFUTE`, `BARPOINT`, `SPOT`. A recheck's verdict replaces the earlier one, with its `SEVERITY`, `PROOF`, `REFUTE` and `BARPOINT` lines, so a recheck that leaves a finding at the bar writes its own `BARPOINT`. The highest recheck number wins |
+
+## Lines
+
+```text
+MODE standard
+BAR B-1: no change may let one team see another team's data (CONTRIBUTING.md:41)
+BAR default
+TOOL pip-audit: pip-audit -r requirements.txt -> no known vulnerabilities
+GAP performance of the export path: needs Postgres, and services weren't allowed
+FILE src/orders.py: computes order totals and tax; checked rounding, empty carts, currency; S2-03
+FIND S2-03 src/orders.py:42 high bug: total is null for a first order, because find() returns None and line 42 adds a fee to it
+CITE S2-03 src/orders.py:42: total = order.total + fee
+FIX S2-03: default order.total to 0 where the order is created, in create_order()
+BARPOINT S2-09 B-1: any member of team A can list team B's orders through /orders?team=
+VERDICT S2-03 Confirmed: ran create_order() for a new customer in a temp copy and got a TypeError
+PROOF S2-03: python -c "from orders import create_order; create_order(new_customer())" raises TypeError
+VERDICT S2-05 Overstated: real, but only reachable from the admin import, which validates totals first
+SEVERITY S2-05 medium: an admin would see one wrong total, and the import's check catches it
+VERDICT S2-04 Refuted: the handler rejects unverified customers before this code runs
+REFUTE S2-04 src/orders.py:77: if not customer.verified: raise Forbidden()
+SPOT src/tax.py: accurate: the note's "rounds half-even" is line 18
+DUP S5-02 of S2-03
+SCORE orders 7/10: S2-03 (-2, every first order), S2-05 and S2-06 (-1 together)
+DECISION D-1 docs/adr/0002-floats.md:9: money is stored as floats; evidence: S2-07 and S4-01 are rounding errors this causes
+ROUTE S2-03: existing issue #41 plans this fix
+LIKE P-2 S2-09
+LESSON L-1: handlers skip the ownership check their siblings make; findings S2-09 P-2; existing rule none; guard pattern: one load_order_for(user) helper, recorded in an ADR
+NOLESSON P-4: the vendored parser it repeats in is replaced in the planned upgrade (ROADMAP.md:12)
+PRIOR S3-02: fixed: src/orders.py:42 now reads total = (order.total or 0) + fee
+SUMMARY Sound core with two cross-team leaks in the order routes.
+```
+
+- `MODE` is `quick`, `standard` or `deep`. A follow-up uses the mode of its depth.
+- Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the three readers of a hotspot slice), `SYS-` for the system reviewer, `P-` for the sweep, and `T-` for your own findings from tools.
+- Severities are `bar`, `high`, `medium`, `low` and `nit`, defined in [severity.md](severity.md). Every finding whose final severity is `bar` has a `BARPOINT` line naming one of the `BAR` lines, or a point of the default bar.
+- Verdicts are `Confirmed`, `Likely`, `Overstated` (with a `SEVERITY` line, lower than the finding's), `Refuted` (with a `REFUTE` line quoting the code that disproves it) and `Unverified`.
+- A severity changes only through a verifier. A verifier lowers one with Overstated. If a verifier says a finding meets a bar point it was rated below, a reviewer of that slice re-rates the `FIND` line in its notes file, and a verifier checks it again, with proof. You never change a verdict or a severity yourself.
+- `PRIOR <old-id>`, in a follow-up only, is `fixed`, `partly` or `still`, for each earlier finding and each earlier lesson.

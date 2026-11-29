@@ -31,6 +31,6 @@ Rough costs, adjusted for reach:
 
 - Every point lost names the finding IDs behind it. The check rejects a score under 10 with none, or one that names a refuted finding.
 - Unverified findings cost nothing. Say in the reason if they would change the score.
-- Score what's there. A feature that isn't built yet isn't a defect unless the docs or UI say it works.
+- Score what's there. A feature that isn't built yet isn't a defect unless the docs or UI say it works, and a gap that matters only for planned work costs at most what a `low` finding does, as [severity.md](severity.md) says.
 - Give scores in whole or half points.
 - Say that scores compare areas within this repo. Without a benchmark of other codebases, they aren't a ranking against other projects.
