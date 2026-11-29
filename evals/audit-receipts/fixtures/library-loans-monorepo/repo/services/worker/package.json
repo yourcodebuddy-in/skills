@@ -1,0 +1,20 @@
+{
+  "name": "@shelfwise/worker",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "The nightly jobs: hold expiry, overdue notices, lost-item billing and sending notices.",
+  "exports": {
+    ".": "./src/run.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node --conditions=source src/main.ts",
+    "test": "node --conditions=source --test"
+  },
+  "dependencies": {
+    "@shelfwise/circulation": "^1.4.0"
+  }
+}

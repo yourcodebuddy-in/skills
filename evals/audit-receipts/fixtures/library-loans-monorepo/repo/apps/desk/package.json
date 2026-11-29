@@ -1,0 +1,23 @@
+{
+  "name": "@shelfwise/desk",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "The circulation desk app staff use at every branch.",
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "files": [
+    "src",
+    "scripts"
+  ],
+  "scripts": {
+    "start": "node --conditions=source src/main.ts",
+    "slips": "node --conditions=source scripts/print-overdue-slips.ts",
+    "test": "node --conditions=source --test"
+  },
+  "dependencies": {
+    "@shelfwise/circulation": "^1.4.0",
+    "moment-timezone": "^0.5.46"
+  }
+}
