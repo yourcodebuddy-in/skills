@@ -4,7 +4,7 @@ How audit-receipts compares with asking the same model plainly, version by versi
 
 ## Summary
 
-**The current version is 0.1.7**, which rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
+**The current version is 0.1.8**, which fixes three places where 0.1.7's instructions contradicted each other, toward what recorded runs already did. No model run has measured it. **0.1.7** rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
 
 What is measured:
 

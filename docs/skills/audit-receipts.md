@@ -73,7 +73,7 @@ A verifier from another model family is used only if you offer one, since it sen
 
 ## Results
 
-The current version is 0.1.7, which rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
+The current version is 0.1.8, which fixes three places where 0.1.7's instructions contradicted each other, and wasn't run by a model. Version 0.1.7 rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
 
 **0.1.5 and 0.1.6** were built from where recorded audits lose problems: of 75 misses, 63 were problems a reviewer read past without raising. Each change was tested on the step it changes, then confirmed with full audits:
 

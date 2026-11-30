@@ -4,7 +4,7 @@ Every measurement of the `review-receipts` skill, newest test first. [docs/BENCH
 
 ## Summary
 
-The current version is **1.1.1**, which rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). Every result below was measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
+The current version is **1.1.2**, which fixes gaps and a contradiction in 1.1.1's text without adding a rule. No model run has measured it. **1.1.1** rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). Every result below was measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
 
 | Measure | 1.0.0 | 1.1.0 |
 | --- | --- | --- |

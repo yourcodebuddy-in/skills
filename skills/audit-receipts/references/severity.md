@@ -4,7 +4,7 @@ Rate what would actually go wrong if nobody touched the code for a month, and fo
 
 ## The project's bar
 
-The project's own bar comes first. If the project writes down what blocks a release or a merge, in a review guide, contributing guide, or release checklist, that's the bar. The lead (the agent running the audit) copies each of its points as a numbered `BAR` line (`B-1`, `B-2`, ...), in the project's own words.
+The project's own bar comes first. If the project writes down what blocks a release or a merge, in a review guide, contributing guide, release checklist or instruction file, that's the bar. The lead (the agent running the audit) copies each of its points as a numbered `BAR` line (`B-1`, `B-2`, ...), in the project's own words.
 
 A finding meets the bar only if it matches one of those points, and a `BARPOINT` line names which and why. Severities below the bar still follow the definitions here.
 
