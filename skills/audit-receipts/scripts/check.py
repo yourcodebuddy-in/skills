@@ -76,14 +76,32 @@ def validate(ledger, problems, source):
     return missing_returns(ledger) + problems
 
 
+# The readers of a slice in Standard and Deep mode, each with its reading order. Deep adds the third on hotspot slices.
+READERS = {"a": "as listed", "b": "reversed", "c": "largest file first"}
+
+
 def missing_returns(ledger):
-    """Slices and flows with no notes file yet: what a stopped run starts again."""
-    expected = sorted(set(files_by_slice(ledger["rows"])) | set(ledger["flows"]), key=slice_order)
-    return [
-        f"NO RETURN    {name}: no notes file; start its {'flow' if FLOW.match(name) else 'slice'} reviewer, which writes notes/{name}.txt"
-        for name in expected
-        if name not in ledger["returned"]
-    ]
+    """Slices, slice readers and flows with no notes file yet: what a stopped run starts again.
+
+    Quick mode has one reviewer per slice. Standard and Deep have two readers per slice, and Deep three on a slice
+    that holds a hotspot.
+    """
+    problems = []
+    hot = {r["slice"] for r in ledger["rows"] if r["slice"] != "excluded" and r["note"] == "hot"}
+    for name in sorted(set(files_by_slice(ledger["rows"])) | set(ledger["flows"]), key=slice_order):
+        if FLOW.match(name) or ledger["mode"] == "quick":
+            if name not in ledger["returned"]:
+                kind = "flow" if FLOW.match(name) else "slice"
+                problems.append(f"NO RETURN    {name}: no notes file; start its {kind} reviewer, which writes notes/{name}.txt")
+            continue
+        readers = "abc" if ledger["mode"] == "deep" and name in hot else "ab"
+        for reader in readers:
+            if f"{name}-{reader}" not in ledger["returned"]:
+                problems.append(
+                    f"NO RETURN    {name}-{reader}: no notes file; start slice {name}'s reader {reader}, "
+                    f"reading {READERS[reader]}, which writes notes/{name}-{reader}.txt"
+                )
+    return problems
 
 
 # ---------------------------------------------------------------- notes and spot checks

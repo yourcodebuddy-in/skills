@@ -4,7 +4,7 @@ How audit-receipts compares with asking the same model plainly, version by versi
 
 ## Summary
 
-**The current version is 0.1.8**, which fixes three places where 0.1.7's instructions contradicted each other, toward what recorded runs already did. No model run has measured it. **0.1.7** rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
+**The current version is 0.1.9**, which reads every slice with two independent readers in Standard mode. On a real editor codebase, one reader found 50% of what three found together, and two found 79%. One audit of `expense-claims-monorepo` with 0.1.9 found 18 of 18 planted problems with no false alarms, at $12.75, against 0.1.7's $9.13 ([details](#version-019)). **0.1.8** fixes three places where 0.1.7's instructions contradicted each other. **0.1.7** rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
 
 What is measured:
 
@@ -29,6 +29,57 @@ On every unseen fixture, a plain request in Claude Code already found every plan
 | 0.1.0 | Released: passes all 4 rules | No skill only | 18 / 22 of 24 | 4 / 38 | 0 / 0, none invented | $0.36 / $4.72 |
 
 Each cell is no skill / the version compared with / this version (for 0.1.0, no skill / 0.1.0). Counts are summed over two runs each. 0.1.4's cost is a median; the others come from rows reported as mean time and cost per audit. 0.1.5's full audits found 15 and 16 of 18 planted problems on development fixtures, with no false alarms, at $7.06 and $9.92 ([details](#version-015)).
+
+## Version 0.1.9
+
+Released on 2026-11-30. Standard mode reads every slice with two independent readers, in opposite orders, where it had one. Deep mode adds a third on hotspot slices. The check lists a missing reader as `NO RETURN`. The plan and release rule were written before the run, in [PLAN-0.1.9.md](plans/PLAN-0.1.9.md).
+
+### Why
+
+The recorded Deep audit of the Mail Quilt editor at 9ab089c had three Sonnet readers on each of 14 slices. A text-only judge (Claude Sonnet 5.5, $0.26) regrouped their 146 verified problems, so that duplicates the lead hadn't merged weren't counted as misses.
+
+| Readers | Share of the problems the three found |
+| --- | --- |
+| 1 | 50% |
+| 2 | 79% |
+
+For the 12 problems at `medium` or above, one reader found 67%. The misses didn't depend on where a file came in the reading order (53%, 46%, 41% and 46% by quarter), on file size or on slice size. A problem was found by about half the readers whether its file held one problem or five, and the readers didn't differ by kind of problem. The reviewer brief already asks for the checks that were missed. So the misses look random per reader, and a second independent reader is the lever this data supports. These shares come from one audit of one codebase, and three readers don't find everything, so "79%" is of what three found, not of all problems.
+
+### The confirmation run
+
+One Standard audit of the development fixture `expense-claims-monorepo`, against 0.1.7's run on the same fixture. Claude Sonnet 5.5 audited, and Claude Opus 5.5 judged.
+
+| | 0.1.7 | 0.1.9 |
+| --- | --- | --- |
+| Planted problems found | 18 of 18 | 18 of 18 |
+| At the bar | 3 of 3 | 3 of 3 |
+| False alarms, invented claims, traps reported | 0, 0, 0 | 0, 0, 0 |
+| Other real problems | 49 | 46 |
+| Nits | 14 | 32 |
+| Severity off | 7% | 6% |
+| Lesson for the repeated mistake | 1 of 1 | 0 of 1 |
+| Lessons sound | 8 of 13 | 9 of 12 |
+| Subagents | 20 | 27 |
+| Active time | 21.2 min | 21.2 min |
+| Cost | $9.13 | $12.75 |
+
+**Release rule:** met. Both readers ran on both slices and the lead's check passed. It found at least 16 of 18 planted problems, with no more than 1 false alarm and no trap reported. Its cost was no more than $14.61, 1.6 times 0.1.7's.
+
+**Each reader alone,** before verification, from `run.mjs funnel`: reader a raised 15 of 18 planted problems and reader b 17 of 18. Reader b raised two that reader a missed, both about months computed in UTC. Together with the flows and the tools, the final report had all 18.
+
+What this run can't show:
+
+- **A gain in planted problems.** 0.1.7 already found 18 of 18 on this fixture.
+- **A gain in other real problems.** It reported 46 against 49, with more nits. One run each can't tell that apart from noise.
+- **The lesson for the repeated mistake.** It was missed this time. Lessons were already known to be unreliable when reviewers raise every instance themselves, and this run is one more case of it.
+- **Cost on a large codebase.** The fixture has two slices, where reviewers are a small part of the cost, so it rose 40%. On a codebase with many slices the share is higher, and so is the rise. It hasn't been measured.
+
+| Stage | Cost |
+| --- | --- |
+| The audit | $12.75 |
+| Grading the audit | $0.88 |
+| Grading what was raised, and each reader alone | $1.62 |
+| Regrouping the editor findings | $0.26 |
 
 ## Version 0.1.6
 

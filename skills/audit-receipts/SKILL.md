@@ -3,7 +3,7 @@ name: audit-receipts
 description: Audits a whole codebase or a large part of it, reading every file, and checks each finding against the code before reporting it. Covers bugs, security, design, dead and duplicated code, tests, docs that don't match the code, dependencies, and decisions already made, then scores each area and proposes guards against repeated mistakes. Use when someone asks to audit, review, assess, rate, or health-check a repo, a package, or a service as a whole, wants to know how well it's written or whether it's ready to build on, asks for a full or deep code review that isn't about one change, or wants an earlier audit rechecked.
 license: MIT
 metadata:
-  version: "0.1.8"
+  version: "0.1.9"
 ---
 
 # Audit receipts
@@ -24,6 +24,7 @@ The work happens in an audit folder. Agents write their lines into it, and toget
 
 - **Lead:** you. You run the workflow, start the subagents, and write `lead.txt`.
 - **Slice:** a group of files one reviewer can read whole. `audit.py scope` makes the slices in step 1.
+- **Reader:** one of the reviewers of a slice, each reading it independently in its own order.
 - **Hotspot:** a file that git history shows changing most often, for its size. `scope` marks them. A hotspot slice is a slice that holds one.
 - **Flow:** an open question about where things can go wrong, traced across slices, such as "can a request reach another tenant's data?" You pick the flows in step 2.
 - **The bar:** what the project says blocks a release or a merge, copied as numbered points `B-1`, `B-2` and so on. If the project has none, the default bar in [references/severity.md](references/severity.md) applies.
@@ -41,8 +42,10 @@ The work happens in an audit folder. Agents write their lines into it, and toget
 | Mode | Runs |
 | --- | --- |
 | Quick | one reviewer per slice; no flows; every finding verified; no lessons |
-| Standard (default) | Quick, plus the flow traces and lessons |
-| Deep | Standard, plus three readers on each hotspot slice, a system reviewer, and a verifier from another model family if offered |
+| Standard (default) | two readers per slice, plus the flow traces and lessons |
+| Deep | Standard, plus a third reader on each hotspot slice, a system reviewer, and a verifier from another model family if offered |
+
+One reader of a slice misses about half of what three readers find together, and misses different things each time. A second reader is why Standard reads every slice twice.
 
 A **follow-up** audits only the files changed since an earlier audit, at any of the three depths. It rechecks every earlier finding and lesson where it was. When the user asks to re-audit or recheck, follow [references/follow-up.md](references/follow-up.md) alongside the steps below.
 
@@ -78,7 +81,7 @@ By default, `scope` leaves out what nobody on the project maintains by hand, suc
 Then tell the user, in a few lines, and wait for one go-ahead:
 
 - what will be audited: files, lines, slices, and what was left out and why
-- the mode, how many agents it starts, and that a whole-repo audit is expensive. As a guide, in testing, a Standard audit of a 3,000 to 6,000-line repo started 11 to 20 subagents and took 5 to 12 minutes. It cost about 10 to 20 times as much as asking for an audit plainly. Cost grows with the number of lines
+- the mode, how many agents it starts, and that a whole-repo audit is expensive. As a guide, in testing, a Standard audit of an 83-file test project started 27 subagents, worked for about 21 minutes and cost $12.75. A plain request for an audit cost $0.55 to $0.61 on test projects of that size. Cost grows with the number of lines
 - the verifier, which by default is a fresh agent on the same model. If the host can run a model from a different family, such as another provider in the same tool or another vendor's CLI, offer it, and say that this sends the code to that vendor. Use it only if the user says yes. If the user named a model, use that one
 - whether you may start services or run the test suite in a throwaway copy, where the project needs them
 
@@ -130,30 +133,36 @@ Check each row in the code, since a script can't see a dependency a framework lo
 
 ### 4. Hunt
 
-Start one reviewer per slice and one per flow now, all at once, with the host's tool for subagents. Give each exactly this, filled in, and nothing more, so it stays independent of your view:
+Start every reviewer now, all at once, with the host's tool for subagents:
+
+| Mode | Each slice | Each flow |
+| --- | --- | --- |
+| Quick | one reviewer: notes `<slice>.txt`, IDs `S3-` | none |
+| Standard | reader a, files as listed: `<slice>-a.txt`, IDs `S3A-`; reader b, files in reverse: `<slice>-b.txt`, IDs `S3B-` | one reviewer: `<flow>.txt`, IDs `F2-` |
+| Deep | as Standard, plus on a hotspot slice reader c, largest file first: `<slice>-c.txt`, IDs `S3C-` | as Standard |
+
+Give each exactly this, filled in, and nothing more, so it stays independent of your view and of the other readers:
 
 ```text
 Audit <slice S3: its file list from scope.tsv, or flow F2: its question> in <repo path> at commit <commit>.
+<For a slice reader only: Read the files in this order: as listed | reversed | largest file first.>
 <For a flow only: The map is at <repo path>/audits/<name>/map.md.>
 Read <skill-dir>/references/reviewer.md and follow it. Project rules and decisions: <paths from map.md>.
-The bar: <the BAR lines>. Use finding IDs starting <S3-> or <F2->.
-Write your lines to <repo path>/audits/<name>/notes/<S3>.txt, the only file you may write, and return only a count of them.
+The bar: <the BAR lines>. Use finding IDs starting <S3A-, S3B-, S3C-, S3- or F2->.
+Write your lines to <repo path>/audits/<name>/notes/<S3-a, S3-b, S3-c, S3 or F2>.txt, the only file you may write, and return only a count of them.
 ```
 
 Each flow reviewer gets its question and the map, and follows the flow wherever it goes.
 
 Each agent writes its own notes file and returns only a count, so its lines never pass through your context. Never retype, merge, or summarize notes. Only if an agent can't write files, save its return into that file exactly as it came back.
 
-In Deep mode, also:
+In Deep mode, also start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), `cycles.tsv`, and `<skill-dir>/references/system-reviewer.md`. It writes `notes/SYS.txt`, with IDs `SYS-1`, `SYS-2`.
 
-- Run three reviewers on each hotspot slice, in place of its one reviewer. Tell each a different reading order: as listed, reversed, largest file first. Save their notes as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs.
-- Start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), `cycles.tsv`, and `<skill-dir>/references/system-reviewer.md`. It writes `notes/SYS.txt`, with IDs `SYS-1`, `SYS-2`.
-
-**Done when** every slice and flow, and in Deep mode the system reviewer, has a notes file. `audit.py check` lists any slice or flow without one as `NO RETURN`.
+**Done when** every slice reader and flow, and in Deep mode the system reviewer, has a notes file. `audit.py check` lists any reader or flow without one as `NO RETURN`.
 
 ### 5. Verify
 
-First, merge duplicates. Where two reviewers raised the same problem at the same place, add `DUP <later-id> of <first-id>` to `lead.txt`. Merge only true duplicates, and never drop a finding at this step. Then run:
+First, merge duplicates. Two readers of a slice raise many of the same problems. Where two reviewers raised the same problem at the same place, add `DUP <later-id> of <first-id>` to `lead.txt`. Merge only true duplicates, and never drop a finding at this step. Then run:
 
 ```sh
 python3 <skill-dir>/scripts/audit.py verify-plan audits/<name>

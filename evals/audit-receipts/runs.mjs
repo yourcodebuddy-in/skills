@@ -199,13 +199,14 @@ export function recount(iterationDir) {
 }
 
 // The FIND lines in every notes/*.txt file under a folder, in folder order.
-function findLines(dir) {
+// The FIND lines in every notes file under dir, or only in those whose path matches `only`.
+function findLines(dir, only = /./) {
   const lines = [];
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) {
-      lines.push(...findLines(path));
-    } else if (path.includes("/notes/") && path.endsWith(".txt")) {
+      lines.push(...findLines(path, only));
+    } else if (path.includes("/notes/") && path.endsWith(".txt") && only.test(path)) {
       lines.push(...readFileSync(path, "utf8").split("\n").filter((row) => /^\s*FIND\s/.test(row)));
     }
   }
@@ -227,6 +228,16 @@ export function funnel(iterationDir) {
     const { followup } = readJson(join(runDir, "timing.json"));
     writeFileSync(join(stub, "timing.json"), JSON.stringify({ stub: true, words: lines.length, ...(followup ? { followup } : {}) }));
     written += 1;
+    // Each slice reader alone, from notes/S<n>-a.txt, -b and -c, to show what one reader finds that another doesn't.
+    for (const reader of ["a", "b", "c"]) {
+      const own = findLines(notes, new RegExp(`/notes/S\\d+-${reader}\\.txt$`));
+      if (!own.length) continue;
+      const readerStub = join(`${iterationDir}-funnel`, `eval-${evalCase.id}`, `${config}-reader-${reader}`, run);
+      mkdirSync(join(readerStub, "outputs"), { recursive: true });
+      writeFileSync(join(readerStub, "outputs/review.md"), `Findings raised by slice reader ${reader} alone, before verification:\n\n${own.join("\n")}`);
+      writeFileSync(join(readerStub, "timing.json"), JSON.stringify({ stub: true, words: own.length, ...(followup ? { followup } : {}) }));
+      written += 1;
+    }
   }
   console.log(`wrote ${written} funnel runs to ${iterationDir}-funnel. Next: grade and report --iteration <n>-funnel`);
 }

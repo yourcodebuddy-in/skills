@@ -21,8 +21,10 @@ Everything else in the audit folder is for agents to read, and the check ignores
 | `prior.tsv` | `audit.py scope`, in a follow-up | the earlier findings |
 | `map.md` | you | the system, the bar, rules, decisions, and flows as `- F<n>.` items |
 | `lead.txt` | you | `MODE`, `BAR`, `TOOL`, `GAP`, your `T-` findings, `DUP`, `SCORE`, `DECISION`, `ROUTE`, `LESSON`, `NOLESSON`, `PRIOR`, `SUMMARY` |
-| `notes/<S3>.txt`, `notes/<F2>.txt` | each slice and flow reviewer | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
-| `notes/<S3>-a.txt`, `-b`, `-c` | the three readers of a hotspot slice, in Deep mode | the same |
+| `notes/<S3>-a.txt`, `-b` | the two readers of each slice, in Standard and Deep mode | `FILE`, `FIND`, `CITE`, `FIX`, `BARPOINT` |
+| `notes/<S3>-c.txt` | the third reader of a hotspot slice, in Deep mode | the same |
+| `notes/<S3>.txt` | the one reviewer of each slice, in Quick mode | the same |
+| `notes/<F2>.txt` | each flow reviewer | the same |
 | `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
 | `notes/SWEEP-<n>.txt` | each sweep agent | `SWEPT` for each verified finding; `FIND`, `CITE`, `FIX`; and `LIKE <P1-n> <id>` for the finding each repeats |
 | `verify/SWEEP.txt` | the sweep findings' verifier | verdicts |
@@ -65,7 +67,7 @@ SUMMARY Sound core with two cross-team leaks in the order routes.
 ```
 
 - `MODE` is `quick`, `standard` or `deep`. A follow-up uses the mode of its depth.
-- Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the three readers of a hotspot slice). They start `SYS-` for the system reviewer, `P1-`, `P2-` for the sweep agents, and `T-` for your own findings from tools.
+- Finding IDs start with the slice reader or flow: `S3A-`, `S3B-`, and `S3C-` in Deep mode, for the readers of slice S3; `S3-` for its one reviewer in Quick mode; `F2-` for a flow. They start `SYS-` for the system reviewer, `P1-`, `P2-` for the sweep agents, and `T-` for your own findings from tools.
 - Severities are `bar`, `high`, `medium`, `low` and `nit`, defined in [severity.md](severity.md). Every finding whose final severity is `bar` has a `BARPOINT` line naming one of the `BAR` lines, or a point of the default bar.
 - Verdicts are `Confirmed`, `Likely`, `Overstated` (with a `SEVERITY` line, lower than the finding's), `Refuted` (with a `REFUTE` line quoting the code that disproves it) and `Unverified`.
 - A severity changes only through a verifier. A verifier lowers one with Overstated. If a verifier says a finding meets a bar point it was rated below, a reviewer of that slice re-rates the `FIND` line in its notes file. Then a verifier checks it again, with proof. You never change a verdict or a severity yourself.

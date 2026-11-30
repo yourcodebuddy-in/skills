@@ -312,7 +312,7 @@ def standard_ledger(repo):
     """A Standard-mode ledger that should pass: a bar, parts with lenses, a flow, the system reviewer, a lesson and a recheck."""
     repo.write("map.md", "# Map\n\n## Flows\n\n- F1. Can a new customer's first order fail?\n")
     repo.write(
-        "notes/S1.txt",
+        "notes/S1-a.txt",
         """\
         FILE src/orders.py: creates orders and refunds; checked the fee path, refunds over the total; S1-1, S1-3
         FILE src/util.py: a single helper that doubles a number; checked callers and the return value; S1-2
@@ -325,6 +325,13 @@ def standard_ledger(repo):
         CITE S1-2 src/util.py:2: return x * 2
         FIND S1-3 src/orders.py:9 low readability: the error doesn't say the order or the amount
         CITE S1-3 src/orders.py:9: raise ValueError("refund larger than order")
+        """,
+    )
+    repo.write(
+        "notes/S1-b.txt",
+        """\
+        FILE src/orders.py: read in reverse; create_order adds a fee to the order total, refund raises past the total; S1-1 again
+        FILE src/util.py: double(x) returns twice its input; one caller, nothing else to check
         """,
     )
     repo.write(
@@ -382,8 +389,8 @@ class LedgerTests(unittest.TestCase):
 
     def test_a_ledger_without_parts_lenses_or_a_system_reviewer_passes(self):
         edit(self.repo, "lead.txt", "PART src/**: order service; Python 3; lenses services,tests\n", "")
-        edit(self.repo, "notes/S1.txt", "LENS S1 services: traced create_order for a new customer; S1-1\n", "")
-        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        edit(self.repo, "notes/S1-a.txt", "LENS S1 services: traced create_order for a new customer; S1-1\n", "")
+        edit(self.repo, "notes/S1-a.txt", "LENS S1 tests: no tests exist for either file\n", "")
         edit(self.repo, "notes/F1.txt", "LENS F1 services: followed a first order end to end\n", "")
         (self.repo.audit / "notes/SYS.txt").unlink()
         code, out = self.repo.check()
@@ -398,12 +405,47 @@ class LedgerTests(unittest.TestCase):
 
     def test_missing_returns_are_listed_first(self):
         (self.repo.audit / "notes/F1.txt").unlink()
-        (self.repo.audit / "notes/S1.txt").unlink()
+        (self.repo.audit / "notes/S1-a.txt").unlink()
         code, out = self.repo.check()
         self.assertEqual(code, 1)
         rows = out.splitlines()
         self.assertTrue(rows[0].startswith("NO RETURN    S1"), out)
         self.assertTrue(rows[1].startswith("NO RETURN    F1"), out)
+
+    def test_standard_needs_both_readers_of_a_slice(self):
+        (self.repo.audit / "notes/S1-b.txt").unlink()
+        code, out = self.repo.check()
+        self.assertEqual(code, 1)
+        self.assertIn("NO RETURN    S1-b: no notes file; start slice S1's reader b, reading reversed", out)
+        self.assertNotIn("NO RETURN    S1-a", out)
+
+    def test_standard_doesnt_count_a_single_unlettered_notes_file(self):
+        (self.repo.audit / "notes/S1-a.txt").rename(self.repo.audit / "notes/S1.txt")
+        (self.repo.audit / "notes/S1-b.txt").unlink()
+        code, out = self.repo.check()
+        self.assertIn("NO RETURN    S1-a", out)
+        self.assertIn("NO RETURN    S1-b", out)
+
+    def test_quick_needs_one_reviewer_per_slice(self):
+        edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        (self.repo.audit / "notes/S1-b.txt").unlink()
+        code, out = self.repo.check()
+        self.assertNotIn("NO RETURN", out)
+
+    def test_deep_needs_a_third_reader_only_on_a_hotspot_slice(self):
+        edit(self.repo, "lead.txt", "MODE standard", "MODE deep")
+
+        def mark_hot(path):
+            rows = (self.repo.audit / "scope.tsv").read_text().splitlines()
+            rows = [r.rsplit("\t", 1)[0] + ("\thot" if r.startswith(f"S1\t{path}\t") else "\t") if r.startswith("S1\t") else r for r in rows]
+            (self.repo.audit / "scope.tsv").write_text("\n".join(rows) + "\n")
+
+        mark_hot(None)
+        code, out = self.repo.check()
+        self.assertNotIn("NO RETURN    S1-c", out)
+        mark_hot("src/orders.py")
+        code, out = self.repo.check()
+        self.assertIn("NO RETURN    S1-c: no notes file; start slice S1's reader c, reading largest file first", out)
 
     def test_an_empty_notes_file_is_no_return(self):
         (self.repo.audit / "notes/F1.txt").write_text("\n")
@@ -411,13 +453,13 @@ class LedgerTests(unittest.TestCase):
         self.assertIn("NO RETURN    F1", out)
 
     def test_missing_lens_fails(self):
-        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        edit(self.repo, "notes/S1-a.txt", "LENS S1 tests: no tests exist for either file\n", "")
         code, out = self.repo.check()
         self.assertEqual(code, 1)
         self.assertIn("NO LENS      S1 tests: part src/** needs it", out)
 
     def test_lens_line_from_another_reviewer_does_not_count(self):
-        edit(self.repo, "notes/S1.txt", "LENS S1 tests: no tests exist for either file\n", "")
+        edit(self.repo, "notes/S1-a.txt", "LENS S1 tests: no tests exist for either file\n", "")
         self.repo.append("notes/F1.txt", "LENS S1 tests: no tests exist for either file\n")
         code, out = self.repo.check()
         self.assertIn("NO LENS      S1 tests", out)
@@ -443,12 +485,12 @@ class LedgerTests(unittest.TestCase):
         self.assertNotIn("UNREACHED PART", out)
 
     def test_bar_finding_must_name_its_point(self):
-        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
+        edit(self.repo, "notes/S1-a.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
         code, out = self.repo.check()
         self.assertIn("BAR UNNAMED  S1-1", out)
 
     def test_bar_point_must_be_a_bar_line(self):
-        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1:", "BARPOINT S1-1 B-7:")
+        edit(self.repo, "notes/S1-a.txt", "BARPOINT S1-1 B-1:", "BARPOINT S1-1 B-7:")
         code, out = self.repo.check()
         self.assertIn("BAD BARPOINT S1-1: B-7 isn't one of the BAR lines", out)
 
@@ -480,16 +522,16 @@ class LedgerTests(unittest.TestCase):
         (lib / "package.json").write_text('{"name": "mailer", "version": "1.2.3"}\n')
         (lib / "dist").mkdir()
         (lib / "dist" / "conn.js").write_text("const a = 1;\nconst err = new Error('Connection closed');\n")
-        self.repo.append("notes/S1.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: const err = new Error('Connection closed');\n")
+        self.repo.append("notes/S1-a.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: const err = new Error('Connection closed');\n")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
         self.assertNotIn("UNCHECKED", out)
-        self.repo.append("notes/S1.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: text that isn't there\n")
+        self.repo.append("notes/S1-a.txt", "CITE S1-1 mailer@1.2.3 dist/conn.js:2: text that isn't there\n")
         code, out = self.repo.check()
         self.assertIn("BAD CITE     S1-1 mailer@1.2.3 dist/conn.js:2: that text isn't in the file", out)
 
     def test_a_library_quote_without_an_installed_copy_is_kept_and_marked_unchecked(self):
-        self.repo.append("notes/S1.txt", "CITE S1-2 @scope/auth@1.7.23 dist/api/index.mjs:88: const pluginEndpoints = options.plugins\n")
+        self.repo.append("notes/S1-a.txt", "CITE S1-2 @scope/auth@1.7.23 dist/api/index.mjs:88: const pluginEndpoints = options.plugins\n")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
         self.assertIn("UNCHECKED    @scope/auth@1.7.23 dist/api/index.mjs", out)
@@ -498,7 +540,7 @@ class LedgerTests(unittest.TestCase):
         self.assertIn("not checked against the code", (self.repo.audit / "REPORT.md").read_text())
 
     def test_file_lines_may_say_which_lines_were_read(self):
-        edit(self.repo, "notes/S1.txt", "FILE src/util.py:", "FILE src/util.py (lines 1-2):")
+        edit(self.repo, "notes/S1-a.txt", "FILE src/util.py:", "FILE src/util.py (lines 1-2):")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
 
@@ -580,7 +622,7 @@ class LedgerTests(unittest.TestCase):
     def test_a_cluster_with_a_nit_needs_no_lesson(self):
         self.repo.write("notes/SWEEP.txt", "LIKE S1-3 S1-2\n")
         self.drop_lesson()
-        edit(self.repo, "notes/S1.txt", "FIND S1-3 src/orders.py:9 low readability:", "FIND S1-3 src/orders.py:9 nit readability:")
+        edit(self.repo, "notes/S1-a.txt", "FIND S1-3 src/orders.py:9 low readability:", "FIND S1-3 src/orders.py:9 nit readability:")
         code, out = self.repo.check()
         self.assertEqual(code, 0, out)
 
@@ -591,7 +633,7 @@ class LedgerTests(unittest.TestCase):
 
     def test_latest_recheck_replaces_the_earlier_verdict(self):
         edit(self.repo, "verify/S1.txt", "VERDICT S1-1 Confirmed: ran create_order for a new customer in a temp copy and it raised AttributeError\n", "VERDICT S1-1 Overstated: only a customer's first order is affected\nSEVERITY S1-1 low: rare\n")
-        edit(self.repo, "notes/S1.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
+        edit(self.repo, "notes/S1-a.txt", "BARPOINT S1-1 B-1: a valid new customer can't place an order\n", "")
         self.repo.write(
             "verify/recheck-2.txt",
             "VERDICT S1-1 Refuted: refund checks the amount first\nREFUTE S1-1 src/orders.py:8: if amount > order.total:\n",
@@ -695,7 +737,7 @@ class LedgerTests(unittest.TestCase):
         self.assertIn("- S1-9: fixed:", report)
 
     def test_report_keeps_nits_in_the_appendix(self):
-        edit(self.repo, "notes/S1.txt", "FIND S1-2 src/util.py:2 low readability", "FIND S1-2 src/util.py:2 nit readability")
+        edit(self.repo, "notes/S1-a.txt", "FIND S1-2 src/util.py:2 low readability", "FIND S1-2 src/util.py:2 nit readability")
         edit(self.repo, "lead.txt", "findings S1-2, S1-3;", "findings S1-1;")
         code, out = run(["report", str(self.repo.audit)], self.repo.root)
         self.assertEqual(code, 0, out)
@@ -709,7 +751,7 @@ class VerifyPlanTests(unittest.TestCase):
         try:
             repo.scope()
             repo.write(
-                "notes/S1.txt",
+                "notes/S1-a.txt",
                 """\
                 FIND S1-1 src/orders.py:3 bar bug: a first order fails
                 FIND S1-2 src/util.py:2 low readability: vague name
