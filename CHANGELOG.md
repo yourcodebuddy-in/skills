@@ -2,6 +2,13 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## audit-receipts 0.1.10
+
+- **Standard reads each slice with one reviewer again,** as before 0.1.9. Two readers per slice are used only when the user asks for them. 0.1.9 made two readers the default, which raised the cost by 40% on a test project without any test showing a better audit.
+- **The check still enforces readers when they're used:** a slice with a reader a needs its reader b, and a hotspot slice in Deep mode needs readers a, b and c.
+
+**Measured:** not run by a model. It restores 0.1.8's default, and the script's 85 tests pass.
+
 ## audit-receipts 0.1.9
 
 - **Standard mode reads every slice twice,** with two independent readers in opposite orders. Deep mode adds a third reader on hotspot slices, as before. Quick mode is unchanged.

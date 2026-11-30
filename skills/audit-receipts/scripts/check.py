@@ -76,25 +76,29 @@ def validate(ledger, problems, source):
     return missing_returns(ledger) + problems
 
 
-# The readers of a slice in Standard and Deep mode, each with its reading order. Deep adds the third on hotspot slices.
+# The readers of a slice, each with its reading order: three on a hotspot slice in Deep mode, and two on any
+# other slice when the user asked for two readers.
 READERS = {"a": "as listed", "b": "reversed", "c": "largest file first"}
 
 
 def missing_returns(ledger):
     """Slices, slice readers and flows with no notes file yet: what a stopped run starts again.
 
-    Quick mode has one reviewer per slice. Standard and Deep have two readers per slice, and Deep three on a slice
-    that holds a hotspot.
+    A slice has one reviewer, or readers a, b and c on a hotspot slice in Deep mode. A slice with a reader a also
+    needs its reader b, since readers come in pairs when the user asks for two.
     """
     problems = []
     hot = {r["slice"] for r in ledger["rows"] if r["slice"] != "excluded" and r["note"] == "hot"}
     for name in sorted(set(files_by_slice(ledger["rows"])) | set(ledger["flows"]), key=slice_order):
-        if FLOW.match(name) or ledger["mode"] == "quick":
+        if ledger["mode"] == "deep" and name in hot:
+            readers = "abc"
+        elif f"{name}-a" in ledger["returned"] or f"{name}-b" in ledger["returned"]:
+            readers = "ab"
+        else:
             if name not in ledger["returned"]:
                 kind = "flow" if FLOW.match(name) else "slice"
                 problems.append(f"NO RETURN    {name}: no notes file; start its {kind} reviewer, which writes notes/{name}.txt")
             continue
-        readers = "abc" if ledger["mode"] == "deep" and name in hot else "ab"
         for reader in readers:
             if f"{name}-{reader}" not in ledger["returned"]:
                 problems.append(
