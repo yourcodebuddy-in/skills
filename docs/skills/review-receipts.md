@@ -48,13 +48,15 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 ## What to expect
 
-- **Against a plain request:** on 35 real pull requests, graded by a model that wrote none of the reviews, it added about 8 points of F1 to Sonnet. It trails the best published review tools by about 13 points.
-- **False alarms on code it wasn't developed on:** with 1.1.0 on fresh pull requests, 3% of Sonnet's findings and 16% of Haiku's were false alarms. Read Haiku's reports critically.
+- **Shorter reports that are mostly real:** on 35 new pull requests, 73% of Sonnet's findings with the skill were real issues, against 50% for Sonnet alone, which listed 64 nits to the skill's 7.
+- **But it misses real problems Sonnet alone would raise:** on those pull requests, Sonnet with the skill found 27 of 74 known defects, against 34 without it. On Haiku it found a few more than Haiku alone, 28 against 25. Recall is the main gap.
+- **False alarms:** 7% of Sonnet's findings and 16% of Haiku's were wrong on those pull requests. Read Haiku's reports critically.
+- **Against published tools:** on 35 benchmark pull requests, graded by a model that wrote none of the reviews, it added about 8 points of F1 to Sonnet, and trails the best published tools by about 13.
 - **Time and cost:** about three minutes per pull request in testing, at $0.33 per PR on Sonnet and $0.08 on Haiku as reported for 1.0.0. Trivial changes take one short pass.
 
 ## Results
 
-The current version is 1.1.2, which fixes gaps and a contradiction in 1.1.1's text, and wasn't run by a model. Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
+The current version is 1.1.2, which fixes gaps and a contradiction in 1.1.1's text. The [third fresh test](../../evals/review-receipts/RESULTS.md#third-fresh-test) measured it against no skill on 35 new pull requests; its totals are under What to expect above. Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
 
 | On 35 real PRs | Recall | F1 | Reported cost per PR |
 | --- | --- | --- | --- |

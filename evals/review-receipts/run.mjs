@@ -34,6 +34,8 @@ const FRESH_SUITES = {
   "fresh2-v2": join(WORKSPACE, "cache/fresh-prs-2-keys-v2.json"),
   "fresh2-v3": join(WORKSPACE, "cache/fresh-prs-2-keys-v3.json"),
   "fresh-v3": join(WORKSPACE, "cache/fresh-prs-keys-v3.json"),
+  // The third sample, under plans/FRESH-TEST-3-PLAN.md. Its key is built the keys-v3 way, into the default keys folder.
+  fresh3: join(WORKSPACE, "cache/fresh-prs-3.json"),
 };
 const PUBLISHED_REVIEWS = join(WORKSPACE, "cache/martian/results/benchmark_data.json");
 const SNAPSHOTS = join(WORKSPACE, "cache/snapshots");
@@ -96,7 +98,7 @@ function parseArgs(argv) {
   return out;
 }
 
-// Fixtures by default, or real PRs with --suite dev (15 PRs), holdout (the other 35), all, fresh, or fresh2.
+// Fixtures by default, or real PRs with --suite dev (15 PRs), holdout (the other 35), all, fresh, fresh2, or fresh3.
 function loadSuite(suite) {
   if (!suite) return readJson(join(HERE, "evals.json")).evals;
   if (FRESH_SUITES[suite]) return readJson(FRESH_SUITES[suite]);
@@ -512,7 +514,11 @@ async function gradeOne(evalCase, runDir, judgeModel) {
   rmSync(parent, { recursive: true, force: true });
   if (stoppedAtLimit(output.stdout)) return;
   const parsed = parseJudgeOutput("judge output", runDir, output);
-  if (!parsed.structured_output) throw new Error(`judge returned no structured output for ${runDir}: ${output.stdout.slice(0, 300)}`);
+  // One bad reply leaves this run ungraded and lets the rest go on. A rerun tries it again.
+  if (!parsed.structured_output) {
+    console.error(`not graded ${shortRunPath(runDir)}: ${output.stdout.slice(0, 300)}`);
+    return;
+  }
   writeJson(gradingPath, { ...parsed.structured_output, judge_cost_usd: parsed.total_cost_usd });
   console.log(`graded ${shortRunPath(runDir)}`);
 }
