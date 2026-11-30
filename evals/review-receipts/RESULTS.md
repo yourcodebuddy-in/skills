@@ -4,7 +4,7 @@ Every measurement of the `review-receipts` skill, newest test first. [docs/BENCH
 
 ## Summary
 
-The current version is **1.1.2**, which fixes gaps and a contradiction in 1.1.1's text without adding a rule. No model run has measured it. **1.1.1** rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). Every result below was measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
+The current version is **1.1.2**, which fixes gaps and a contradiction in 1.1.1's text without adding a rule. The [third fresh test](#third-fresh-test) measured it on 35 new PRs. On Sonnet it found fewer known defects than Sonnet alone, 27 against 34 of 74, but 73% of its findings were real issues against 50%, with 7 nits against 64. On Haiku it did better than Haiku alone on every count, by small margins. That sample is held out for the next comparison. **1.1.1** rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). The results from the second fresh test down were measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
 
 | Measure | 1.0.0 | 1.1.0 |
 | --- | --- | --- |
@@ -37,6 +37,77 @@ How sure we are:
 - **The rules:** the success rules a fresh-test plan sets before any PR is selected. A new version replaces 1.0.0 only if, on both models, its false-alarm rate is no higher, its invented claims are no more, and its real issues don't fall by more than 25%.
 
 [README.md](README.md#what-it-measures) defines the other measures.
+
+## Third fresh test
+
+Run on 2026-11-30, under [its plan](plans/FRESH-TEST-3-PLAN.md). It measured 1.1.2 and the same model with no skill, on 35 PRs from 35 projects in 12 languages that no version was developed against. No version decision rides on it. **This sample is held out** for the next comparison, so only these totals have been read: no review, answer-key entry or per-PR result.
+
+The version under test was frozen at `SKILL.md` hash `2aac0240f68b5a50`, the 1.1.2 release. Every agent ran inside the eval sandbox. The answer key, built from the reviewed diff and the later commits as the corrected keys were, holds 74 known defects.
+
+### Findings
+
+Every finding outside the answer key was checked against the code by Claude Opus 5.5.
+
+| | Findings | Real issues | Nits | False alarms | Invented | Inflated severity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, no skill | 149 | 75 (50%) | 64 | 5 (3.4%) | 1 | 7 |
+| Sonnet, 1.1.2 | 55 | 40 (73%) | 7 | 4 (7.3%) | 1 | 2 |
+| Haiku, no skill | 157 | 49 (31%) | 66 | 29 (18.5%) | 5 | 27 |
+| Haiku, 1.1.2 | 124 | 53 (43%) | 40 | 20 (16.1%) | 3 | 21 |
+
+Real issues are findings that match the key plus findings outside it that the check found valid. Rows don't sum to the total: findings judged out of scope or unverifiable aren't shown.
+
+### Overall scores
+
+One run per PR, scored against the key by Claude Sonnet 5.5.
+
+| | Known defects found | Precision | Recall | F1 | Findings per PR | Mean time per PR | Reported cost per PR |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Sonnet, no skill | 34 of 74 | 22.8 | 45.9 | 30.5 | 4.3 | 52 s | $0.193 |
+| Sonnet, 1.1.2 | 27 of 74 | 49.1 | 36.5 | 41.9 | 1.6 | 164 s | $0.386 |
+| Haiku, no skill | 25 of 74 | 15.9 | 33.8 | 21.6 | 4.5 | 58 s | $0.012 |
+| Haiku, 1.1.2 | 28 of 74 | 22.6 | 37.8 | 28.3 | 3.5 | 145 s | $0.046 |
+
+**On Sonnet, the skill finds fewer real problems than no skill.** Sonnet alone found 34 known defects and 75 real issues. With 1.1.2 it found 27 and 40. Sonnet alone buries them among 64 nits in 149 findings, so the skill's reports are much easier to act on: 73% of their findings are real issues, against 50%. But its filtering drops real issues along with the nits. Its false alarms were 4 against 5, too few to tell apart.
+
+**On Haiku, the skill helps on every count, by small margins.** It found 28 known defects against 25, and 53 real issues against 49, with fewer false alarms, invented claims and inflated ratings. One in six of its findings is still a false alarm.
+
+The first fresh test showed the same pattern on Sonnet with an earlier version: against its corrected key, no skill had higher recall than 1.0.0 (37.5 against 28.1). So finding more, without bringing back the noise, is the main gap to close.
+
+### Review bots on the same PRs
+
+Each bot commented on only some of these PRs, so each row covers that bot's PRs only, and rows can't be compared with each other or with the runs above. Comments are those from before the first fix. Some fixes may have been prompted by a bot's comment, which favors that bot.
+
+| Bot | PRs | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- |
+| Greptile | 8 | 90.0 | 75.0 | 81.8 |
+| Cubic | 4 | 85.7 | 50.0 | 63.2 |
+| Claude | 3 | 40.0 | 57.1 | 47.1 |
+| CodeRabbit | 9 | 43.8 | 46.7 | 45.2 |
+| Cursor | 2 | 100 | 25.0 | 40.0 |
+| Copilot | 11 | 100 | 5.0 | 9.5 |
+
+Qodo and Gemini commented on one PR each, too few to report.
+
+### Cost
+
+| Stage | Cost |
+| --- | --- |
+| Answer key (Claude Opus 5.5) | $5.18 |
+| Review runs, 140 | $22.30 |
+| Scoring against the key (Claude Sonnet 5.5) | $4.57 |
+| Checking findings outside the key (Claude Opus 5.5) | $17.69 |
+| **Total** | **$49.74** |
+
+The median run took 141 s for Sonnet with the skill and 42 s without. The longest took 743 s.
+
+### Limits
+
+- One run per PR. Grading identical reviews twice has moved F1 by up to 3.4 points, and identical runs differ by more. The counts here are small.
+- The key holds only what developers went on to fix, and was built by a model. Recall misses real issues nobody fixed. That's why real issues, which counts valid findings outside the key, matters as much as recall.
+- The Sonnet judge scoring Sonnet's reviews has favored them before. Both Sonnet rows share that bias.
+- Eight skill runs, four per model, show the skill's own installed folder as an untracked file in the repo copy. That's the runner's install, not an agent's change. No run moved the branch or created a forbidden file.
+- Three Sonnet runs and two Haiku runs didn't load the skill on their own: 32 and 33 of 35 did. They're counted as 1.1.2 runs, as a user would get them.
 
 ## Second fresh test
 

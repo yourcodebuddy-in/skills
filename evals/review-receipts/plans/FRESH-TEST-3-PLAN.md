@@ -1,0 +1,75 @@
+# Third fresh test plan
+
+Written on 2026-11-30, before any PR in this sample was selected or any result was seen. Both earlier fresh samples are used, so no claim about a new version can be tested until there's a new one.
+
+## Purpose
+
+This sample has two jobs:
+
+1. **A baseline now.** Measure 1.1.2 and the same model with no skill on pull requests neither was developed against. Every published number for review-receipts so far was measured on 1.1.0 or 1.0.0.
+2. **A holdout for the next change.** A later version is compared with 1.1.2 on these PRs, under rules written before that comparison is run.
+
+The second job only works if nothing about this sample shapes the next version. So until a later version is compared on it:
+
+- Only the totals in the [record](#record) are read: recall, false-alarm rate, invented claims, real issues, cost and time, per configuration and model.
+- No review, answer-key entry, judge verdict or per-PR result is opened. That includes reading them to find out why a defect was missed. Diagnosis uses the spent samples (`dev`, `holdout`, `fresh`, `fresh2`) instead.
+- Any exception is recorded here, with the PR and what was read.
+
+## The pull requests
+
+The same rules and procedure as [the first fresh test](FRESH-TEST-PLAN.md), drawn from the candidates its search found on 2026-11-07, with these differences:
+
+- The seed is `fresh-3-2026-11-30`.
+- No repository from the first or second sample is used, including their reserves.
+- The answer key is built the way the corrected keys were (`keys-v3`): the judge sees the reviewed diff and the later commits, and counts only defects in the reviewed code.
+
+Blocks of bot-written text get removed from PR descriptions before any run, and any new kind found gets recorded.
+
+## What gets run
+
+One run per PR, on Sonnet and on Haiku, for:
+
+- `with_skill`: review-receipts 1.1.2, frozen at the `SKILL.md` hash recorded below.
+- `no_skill`: the same model and host with no skill.
+
+A judge (Claude Sonnet 5.5) matches each report to the answer key. A judge (Claude Opus 5.5) checks every finding not in the key against the code, for both configurations on both models. Published bots' comments on these PRs, from before the first fix, are scored with the same matching judge.
+
+## What it reports
+
+No version decision rides on this baseline. It reports, per configuration and model:
+
+- **Known defects found:** findings matching the answer key, out of all key defects.
+- **False-alarm rate:** findings judged wrong, divided by all findings.
+- **Invented claims:** findings that state something about the code that isn't there.
+- **Real issues:** matches plus unmatched findings judged valid.
+- **Benchmark F1,** cost and time per PR.
+
+## Rules for the later comparison
+
+Written now, so they can't be fitted to a result. A later version replaces 1.1.2 only if, on both models, against 1.1.2 rerun on the same day and host:
+
+1. Its false-alarm rate is no higher.
+2. Its invented claims are no more.
+3. Its known defects found rise by at least 5 of the key's defects on Sonnet, and don't fall on Haiku.
+
+Rule 3 is set at 5 defects because one run per PR moves the count by a few defects run to run. A smaller gain can't be told apart from noise with one run each. A change aimed at something other than recall needs its own rules, written into a new section here before it's run.
+
+## Rules while running
+
+- No change to the skill between selecting PRs and finishing the runs.
+- The answer key isn't read, as above.
+- All totals get published, whichever way they go.
+
+## Record
+
+- **Selection:** `select --set 3` qualified 377 of 1,396 candidates. 251 were left out for a repository in an earlier sample.
+- **PRs that couldn't be built, and were replaced by reserves:** `tenstorrent/tt-metal` #57047 (repo over about 2 GB).
+- **Sample:** 35 PRs in 12 languages, 28 with later commits and 7 without, with 74 known defects from the answer key. 9 PRs have none, 2 of them among the 28. By language: 4 each for JavaScript, TypeScript, Java, C# and Ruby, 3 each for PHP and Go, 2 each for C++, Kotlin, Swift and Rust, and 1 for Python.
+- **New kind of bot-written text, removed before any run:** Kodus's `kody-pr-summary` block, on `Belphemur/SoundSwitch` #2452. `prepare-fresh-prs.mjs` now strips it.
+- **Text left in PR descriptions:** contributor-template comments on 4 PRs, and a non-bot marker on `pascalorg/editor` #939.
+- **Fixed while building the key:** `meshtastic/Meshtastic-Android` #7806 has a top-level path named `feature`, the snapshot's branch name, so `git diff main feature` failed. It now ends with `--`. No key entry was read.
+- **Frozen version:** `SKILL.md` hash `2aac0240f68b5a50`, the 1.1.2 release.
+- **Key cost:** $5.18 reported by the judge.
+- **Fixed while scoring:** one judge reply without structured output stopped a whole scoring batch. `run.mjs grade` now logs such a run and goes on, and a rerun scored it. All 179 runs, bots included, were scored, and all 140 model runs had their findings outside the key checked.
+- **Totals read:** those in [the results](../RESULTS.md#third-fresh-test), and the changed-file list in each run's `timing.json`, to check a flag on 8 runs. That list held only the skill folder the runner installs.
+- **Cost:** $49.74 in all.

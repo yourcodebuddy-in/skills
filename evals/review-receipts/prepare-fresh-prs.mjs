@@ -5,7 +5,7 @@
 //   node evals/review-receipts/prepare-fresh-prs.mjs build      makes a local repo for each PR, taking reserves for any that fail
 //   node evals/review-receipts/prepare-fresh-prs.mjs key        builds the answer key with a judge. Uses model usage
 //   node evals/review-receipts/prepare-fresh-prs.mjs import-bots  copies each bot's comments into iteration-fresh-bots for grading
-// Add --set 2 to any of these except search, for a second sample.
+// Add --set 2 or --set 3 to any of these except search, for a later sample.
 //
 // The version under review is the PR as it stood before its first review, so later fixes can't leak in.
 
@@ -30,7 +30,7 @@ const SUITE = join(ROOT, `workspace/review-receipts/cache/fresh-prs${SUFFIX}.jso
 const KEY_FLAG = process.argv.indexOf("--key-dir");
 const KEY_DIR = KEY_FLAG > 0 ? process.argv[KEY_FLAG + 1] : "keys";
 const KEYED_SUITE = KEY_DIR === "keys" ? SUITE : SUITE.replace(/\.json$/, `-${KEY_DIR}.json`);
-const SEEDS = { 1: "fresh-2026-11-07", 2: "fresh-2-2026-11-08" };
+const SEEDS = { 1: "fresh-2026-11-07", 2: "fresh-2-2026-11-08", 3: "fresh-3-2026-11-30" };
 const SNAPSHOTS = join(ROOT, "workspace/review-receipts/cache/snapshots");
 const BOT_ITERATION = join(ROOT, `workspace/review-receipts/iteration-fresh${SUFFIX}-bots`);
 
@@ -68,6 +68,8 @@ const BOT_BLOCKS = [
   /<!-- This is an auto-generated description by cubic\. -->[\s\S]*?<!-- End of auto-generated description by cubic\. -->/g,
   /<!-- CURSOR_SUMMARY -->[\s\S]*?<!-- \/CURSOR_SUMMARY -->/g,
   /<!-- codesmith:footer -->[\s\S]*?<!-- \/codesmith:footer -->/g,
+  // Kodus. Found in the third sample.
+  /<!-- kody-pr-summary:start -->[\s\S]*?<!-- kody-pr-summary:end -->/g,
   /<!-- coderabbit-ai-generated:v1 -->/g,
   /<!-- codesmith:autofix:disabled -->/g,
 ];
@@ -427,7 +429,7 @@ async function buildKey() {
           patches += `${await ghWithRetry("api", `repos/${pr.repo}/commits/${sha}`, "-H", "Accept: application/vnd.github.patch")}\n`;
           if (patches.length > MAX_PATCH_CHARS) break;
         }
-        const reviewed = run("git", ["diff", "main", "feature"], join(SNAPSHOTS, pr.id));
+        const reviewed = run("git", ["diff", "main", "feature", "--"], join(SNAPSHOTS, pr.id));
         const cwd = mkdtempSync(join(tmpdir(), "er-key-"));
         const result = spawnSync("sandbox-exec", [
           "-f", join(HERE, "sandbox.sb"),

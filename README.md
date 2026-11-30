@@ -8,7 +8,7 @@ Each skill is a plain [Agent Skills](https://agentskills.io) folder, so any agen
 
 | Skill | Use it to | What to expect | Details |
 | --- | --- | --- | --- |
-| [review-receipts](skills/review-receipts/SKILL.md) | Review a change, branch or pull request | On 35 real pull requests it added about 8 points of F1 to Sonnet, and still trails the best review tools by about 13. On fresh pull requests, 3% of its Sonnet findings were false alarms | [How it works and how it did](docs/skills/review-receipts.md) |
+| [review-receipts](skills/review-receipts/SKILL.md) | Review a change, branch or pull request | On 35 new pull requests, 73% of its Sonnet findings were real issues, against 50% for Sonnet alone, but it found fewer known defects: 27 of 74 against 34. It trails the best review tools by about 13 points of F1 | [How it works and how it did](docs/skills/review-receipts.md) |
 | [audit-receipts](skills/audit-receipts/SKILL.md) | Audit a whole codebase, or recheck an earlier audit | On test projects, versions since 0.1.3 found 15 to 18 of 18 planted problems, where a plain request found 11 to 14. On a real 37,600-line backend, a Standard audit read all 307 files and verified 180 findings in 41 minutes, for $35 | [How it works and how it did](docs/skills/audit-receipts.md) |
 
 Each skill's page says how it works, how it was tested, and where it falls short.

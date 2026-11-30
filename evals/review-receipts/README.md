@@ -27,12 +27,13 @@ Fixtures are the default. Add `--suite <name>` to a command to use real PRs inst
 | All real PRs | `all` | `dev` and `holdout` together |
 | First fresh sample | `fresh` | PRs nobody had studied, drawn from GitHub by `prepare-fresh-prs.mjs` |
 | Second fresh sample | `fresh2` | A second sample from the same search, leaving out the repositories in the first |
+| Third fresh sample | `fresh3` | A third sample from the same search, leaving out both earlier samples' repositories. Its key is built the corrected way. Held out: see [its plan](plans/FRESH-TEST-3-PLAN.md) for what may be read |
 | Rebuilt keys | `fresh-v3`, `fresh2-v3` | The two fresh samples, with answer keys rebuilt from the reviewed diff |
 | First rebuild attempt | `fresh2-v2` | The second sample with its first rebuilt key, which also left out defects the diff caused by not changing another file |
 
 Each fixture has `base/` (main), `head/` (files overlaid for the branch), and a proof script. The `proofs` command runs the tests on both sides, and the proof at the head. The tests must pass, so planted bugs aren't obvious from a red suite. The proof must show that the bug happens, or that the clean change really is clean.
 
-Both fresh samples are now used. For a claim about improvement, draw a new sample of PRs nobody has studied. Write the plan and success rules first, as in [plans/FRESH-TEST-PLAN.md](plans/FRESH-TEST-PLAN.md), and change the seed so a new sample gets drawn.
+The first two fresh samples are used. The third is held out for the next comparison, so read only its totals. After it, draw a new sample of PRs nobody has studied. Write the plan and success rules first, as in [plans/FRESH-TEST-PLAN.md](plans/FRESH-TEST-PLAN.md), and change the seed so a new sample gets drawn.
 
 The answer-key judge for fresh PRs sees the reviewed diff as well as the later commits, and counts only defects in reviewed code. Keys built before 2026-11-08 didn't see the diff, so they also counted fixes to code added after the first review.
 
@@ -94,7 +95,7 @@ node evals/review-receipts/prepare-fresh-prs.mjs import-bots
 node evals/review-receipts/run.mjs run --suite fresh --iteration fresh --configs prev_skill,with_skill
 ```
 
-Add `--set 2` to every step except `search` to draw the second sample, then run it with `--suite fresh2`.
+Add `--set 2` or `--set 3` to every step except `search` to draw a later sample, then run it with `--suite fresh2` or `--suite fresh3`.
 
 `key --key-dir <name>` builds a separate answer key without touching the original. The corrected keys that the results use were built with `--key-dir keys-v3`: `--set 2` for the second sample, graded with `--suite fresh2-v3`, and the first sample's equivalent for `--suite fresh-v3`. `keys-v2` (`--suite fresh2-v2`) was a first attempt that also left out defects the reviewed diff caused by not changing another file.
 
