@@ -2,6 +2,14 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## audit-receipts 0.1.9
+
+- **Standard mode reads every slice twice,** with two independent readers in opposite orders. Deep mode adds a third reader on hotspot slices, as before. Quick mode is unchanged.
+- **The check lists a missing reader** as `NO RETURN S3-b`, so a lead can't quietly run fewer readers than the mode asks for.
+- **The evals' `funnel` command** also grades each slice reader alone.
+
+**Measured:** on the recorded Deep audit of a real editor codebase, one Sonnet reader found 50% of the problems three readers found together, and two found 79%. One Standard audit of a development fixture found 18 of 18 planted problems with no false alarms, as 0.1.7 did, at $12.75 against $9.13. It missed the lesson for the repeated mistake, which 0.1.7's run had. The gain in problems found isn't measured on a fixture, because the fixture was already at 18 of 18.
+
 ## audit-receipts 0.1.8
 
 - **Three instructions no longer contradict each other.** Each now says what recorded runs already did:

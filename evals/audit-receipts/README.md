@@ -91,7 +91,7 @@ node evals/audit-receipts/run.mjs judge-prompt --iteration 1 --cases tenant-note
 - `proofs` checks that the tests pass, every proof passes, and nothing is left behind in the repo. For a fixture with a second commit (`followUp` in `case.json`), it then applies `followup/` and checks the follow-up's test command and proofs the same way, on a second line marked `(follow-up)`.
 - `run --dry-run` builds the fixture repo, installs the skill and prints the commits, the command and the prompt, then stops without starting an agent. It leaves the repo in a temp folder for you to look at.
 - `run` and `grade` skip finished work, so a failed or interrupted command can be rerun.
-- `funnel` grades what the reviewers raised in their notes, before verification, as a separate run. If the reviewers' notes hold a planted problem that the report doesn't, verification or the report lost it.
+- `funnel` grades what the reviewers raised in their notes, before verification, as a separate run. If the reviewers' notes hold a planted problem that the report doesn't, verification or the report lost it. It also grades each slice reader's notes alone, as `<config>-reader-a`, `-b` and `-c`, to show what one reader finds that another doesn't.
 
 Results go to `workspace/audit-receipts/iteration-N/`, which is git-ignored. Each run keeps the transcript, the final answer, the audit folder if one was written, and `timing.json`.
 

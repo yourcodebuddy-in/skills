@@ -4,7 +4,7 @@ The workflow runs in any agent host and on any model. It relies on a few capabil
 
 | It needs | Where the host has it | Where it doesn't |
 | --- | --- | --- |
-| Subagents | the host's own tool for starting an agent | review each slice yourself, one at a time, rereading from the start each time, and say so in the report |
+| Subagents | the host's own tool for starting an agent | review each slice yourself, one at a time, rereading from the start each time, once for each reader the mode asks for, in its order. Say so in the report: your second reading isn't independent of the first |
 | A subagent that writes its own notes file | it writes the file, and returns only a count | save its return into the file exactly as it came back. Never retype, merge, or summarize it |
 | Waiting for subagents | wait for every agent's result before going on, in the same turn | the same. Never end your turn to wait. Never rely on a timer, a background wake-up or a notification to resume: a run that did stalled and never finished |
 | A different model family for verifying | offered in step 1, used only on a yes | a fresh agent on the same model verifies |

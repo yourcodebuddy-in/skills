@@ -58,8 +58,10 @@ Agents fail at audits in known ways. The skill answers each with something a scr
 | Mode | What it adds |
 | --- | --- |
 | Quick | One reviewer per part |
-| Standard, the default | Flows across the system, and lessons |
-| Deep | Three reviewers on the most-changed parts, and a system reviewer for layering, cycles and contracts across packages |
+| Standard, the default | Two independent readers per part, flows across the system, and lessons |
+| Deep | A third reader on the most-changed parts, and a system reviewer for layering, cycles and contracts across packages |
+
+Standard reads every part twice because one reader misses about half of what three find, and misses different things each time.
 
 A verifier from another model family is used only if you offer one, since it sends your code to that vendor.
 
@@ -67,13 +69,14 @@ A verifier from another model family is used only if you offer one, since it sen
 
 ## What to expect
 
-- **On a real codebase:** a Standard audit of a 37,600-line TypeScript backend read and noted all 307 files and verified 180 findings, in 41 minutes for $35. Its one finding at the release bar was reproduced by hand.
-- **Against a plain request:** a plain "audit this repo" already finds most of the worst problems on a small project. The skill finds more of everything else, reads every file, and reports nothing it hasn't checked. One plain audit said it had read the whole codebase after skipping 6 files; no skill run has. On small projects it costs 10 to 20 times as much.
+- **On a real codebase:** a Standard audit of a 37,600-line TypeScript backend read and noted all 307 files and verified 180 findings, in 41 minutes for $35, with one reader per part. Its one finding at the release bar was reproduced by hand. With two readers since 0.1.9, expect more findings and a higher cost: on a test project the cost rose 40%.
+- **What a second reader adds:** on a real editor codebase, one reader found 50% of what three readers found together, and two found 79%.
+- **Against a plain request:** a plain "audit this repo" already finds most of the worst problems on a small project. The skill finds more of everything else, reads every file, and reports nothing it hasn't checked. One plain audit said it had read the whole codebase after skipping 6 files; no skill run has. On small projects it cost 10 to 20 times as much with one reader. With two, one audit cost $12.75, where plain requests on projects of that size cost $0.55 to $0.61.
 - **Weak spots:** it still sometimes misses a test that can't fail. Its lessons for a repeated mistake are unreliable when reviewers raise every instance themselves, because nothing then links them.
 
 ## Results
 
-The current version is 0.1.8, which fixes three places where 0.1.7's instructions contradicted each other, and wasn't run by a model. Version 0.1.7 rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
+The current version is 0.1.9, which reads every part with two readers in Standard mode. One audit of a test project found 18 of 18 planted problems with no false alarms, at $12.75, 40% more than 0.1.7 there ([details](../../evals/audit-receipts/RESULTS.md#version-019)). Version 0.1.8 fixes three places where 0.1.7's instructions contradicted each other. Version 0.1.7 rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
 
 **0.1.5 and 0.1.6** were built from where recorded audits lose problems: of 75 misses, 63 were problems a reviewer read past without raising. Each change was tested on the step it changes, then confirmed with full audits:
 

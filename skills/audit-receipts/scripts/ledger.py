@@ -108,7 +108,9 @@ def read_ledger(folder):
     for file in ledger_files(folder):
         text = file.read_text(encoding="utf-8", errors="replace")
         if file.parent.name == "notes" and text.strip():
+            # Both the reviewer it belongs to (S3) and the file itself (S3-a), so each reader can be checked.
             returned.add(owner(f"notes/{file.name}:0"))
+            returned.add(file.stem)
         for number, raw in enumerate(text.splitlines(), 1):
             # Agents often write a line as a list item or in backticks.
             row = raw.strip().lstrip("-* ").strip("`").strip()
@@ -158,7 +160,7 @@ def empty_ledger(commit, rows, returned, flows):
     return {
         "commit": commit,
         "rows": rows,
-        "returned": returned,  # reviewers with a notes file that isn't empty
+        "returned": returned,  # reviewers, and notes file names such as S3-a, with a notes file that isn't empty
         "flows": flows,  # flow names from map.md
         "notes": {},  # path: [(note, where)] from FILE lines
         "finds": {},  # id: {path, line, sev, cat, claim, where} from FIND lines
