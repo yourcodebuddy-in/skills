@@ -54,7 +54,7 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 ## Results
 
-The current version is 1.1.1, which rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
+The current version is 1.1.2, which fixes gaps and a contradiction in 1.1.1's text, and wasn't run by a model. Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
 
 | On 35 real PRs | Recall | F1 | Reported cost per PR |
 | --- | --- | --- | --- |

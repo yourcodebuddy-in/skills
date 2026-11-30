@@ -3,7 +3,7 @@ name: review-receipts
 description: Reviews code and checks each finding against the code before reporting it, with a severity based on what would actually go wrong. Use whenever someone wants a second opinion on code or a change that already exists, whatever words they use, such as review, check, look over, take a look, sanity check, audit, is it OK or safe to merge or ship, is anything wrong with it, or does it do what an issue or spec asks. Covers branches, diffs, pull requests, commits, staged changes, migrations, scripts, config, docs, and infrastructure, in any language, including quick looks and changes described as trivial or just a refactor.
 license: MIT
 metadata:
-  version: "1.1.1"
+  version: "1.1.2"
 ---
 
 # Review receipts
@@ -138,6 +138,12 @@ Fix what it reports and run it again until it prints `PASS`:
 | Checker says | Meaning | What to do |
 | --- | --- | --- |
 | `TOO FEW PASSES` | The hunt in step 2 didn't run. | Go back and run it. |
+| `BAD LINE` | A line doesn't match any format above, or `PASSES` lacks its total. | Rewrite it in the format shown. |
+| `NO REASON` | A `FILE` line lists no candidates and gives no reason, or `PASSES trivial` gives no reason. | Add the candidates or the reason. |
+| `NO OUTCOME` | A candidate has no outcome. | Give it Confirmed, Likely, Question, Preexisting, or Dropped. |
+| `NO EVIDENCE` | An outcome says nothing about what supports it. | Say what you ran or traced. |
+| `NO CITATION` | A Confirmed or Likely candidate has no `CITE` line. | Add one with the exact code. |
+| `NO CANDIDATE` | An outcome has no line stating its suspicion. | Add the suspicion line. |
 | `LIST TRIMMED` | The merged list is much shorter than what the passes returned. | Go back, restore what was dropped, and verify it. |
 | `NOT COVERED` | A changed file wasn't accounted for. | Go and read it, rather than just adding a line. |
 | `NOT FOUND` or `WRONG LINE` | A citation doesn't match the code. | Correct it or drop the candidate. |
@@ -189,7 +195,7 @@ F1 Unsure: what you couldn't check
 F1 path:line: the finding, its trigger, and its wrong result
 ```
 
-Then read the code it cites. Drop a finding if the refutation holds. Drop one marked Unsure if what couldn't be checked is the outside fact the finding depends on.
+Then read the code it cites. Drop a finding if the refutation holds. Drop one marked Unsure if what couldn't be checked is the outside fact the finding depends on. Keep any other Unsure finding, and name what couldn't be checked under Not checked.
 
 Only if your host has no way to start agents, do this yourself. Start from each finding's callers rather than from your earlier reasoning, and say so in the report.
 
@@ -222,8 +228,8 @@ Fix: the smallest change.
 ## Should fix
 (same format)
 
-## Questions
-- A question the author can answer, and why it matters.
+## Question
+- The one question the author can answer, and the Must fix its answer would decide.
 
 ## Already there, not caused by this change
 - `path:line`: what's wrong, in one line.

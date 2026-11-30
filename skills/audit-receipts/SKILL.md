@@ -3,7 +3,7 @@ name: audit-receipts
 description: Audits a whole codebase or a large part of it, reading every file, and checks each finding against the code before reporting it. Covers bugs, security, design, dead and duplicated code, tests, docs that don't match the code, dependencies, and decisions already made, then scores each area and proposes guards against repeated mistakes. Use when someone asks to audit, review, assess, rate, or health-check a repo, a package, or a service as a whole, wants to know how well it's written or whether it's ready to build on, asks for a full or deep code review that isn't about one change, or wants an earlier audit rechecked.
 license: MIT
 metadata:
-  version: "0.1.7"
+  version: "0.1.8"
 ---
 
 # Audit receipts
@@ -134,6 +134,7 @@ Start one reviewer per slice and one per flow now, all at once, with the host's 
 
 ```text
 Audit <slice S3: its file list from scope.tsv, or flow F2: its question> in <repo path> at commit <commit>.
+<For a flow only: The map is at <repo path>/audits/<name>/map.md.>
 Read <skill-dir>/references/reviewer.md and follow it. Project rules and decisions: <paths from map.md>.
 The bar: <the BAR lines>. Use finding IDs starting <S3-> or <F2->.
 Write your lines to <repo path>/audits/<name>/notes/<S3>.txt, the only file you may write, and return only a count of them.
@@ -145,7 +146,7 @@ Each agent writes its own notes file and returns only a count, so its lines neve
 
 In Deep mode, also:
 
-- Run three reviewers on each hotspot slice. Tell each a different reading order: as listed, reversed, largest file first. Save their notes as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs.
+- Run three reviewers on each hotspot slice, in place of its one reviewer. Tell each a different reading order: as listed, reversed, largest file first. Save their notes as `<slice>-a.txt`, `-b`, `-c`, with IDs starting `S3A-`, `S3B-`, `S3C-` so no two share one. Separate passes miss different bugs.
 - Start one system reviewer with the map, `links.tsv` (which slices import which, written by `scope`), `cycles.tsv`, and `<skill-dir>/references/system-reviewer.md`. It writes `notes/SYS.txt`, with IDs `SYS-1`, `SYS-2`.
 
 **Done when** every slice and flow, and in Deep mode the system reviewer, has a notes file. `audit.py check` lists any slice or flow without one as `NO RETURN`.

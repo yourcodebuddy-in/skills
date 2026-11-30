@@ -2,6 +2,15 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## audit-receipts 0.1.8
+
+- **Three instructions no longer contradict each other.** Each now says what recorded runs already did:
+  - The flow reviewer's brief now includes the map's path, as the step after it already said. The 0.1.7 run's lead added it unprompted.
+  - In Deep mode, the three readers of a hotspot slice replace its one reviewer. Every recorded Deep audit ran them that way, and the check accepts it.
+  - `severity.md` now names instruction files as a place the project's bar can be written, as `SKILL.md` already did.
+
+**Measured:** not run by a model. These change wording only where the text disagreed with itself, toward what recorded runs did. 81 script tests pass.
+
 ## audit-receipts 0.1.7
 
 - **Easier to follow.** `SKILL.md` and its references were rewritten for clarity: shorter sentences, actions first, a short list of terms, and each rule stated once. No rule was added, dropped or changed.
@@ -65,6 +74,14 @@ Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 ## audit-receipts 0.1.0
 
 First release. See [its page](docs/skills/audit-receipts.md) for how it works and how it scored, and [the results](evals/audit-receipts/RESULTS.md) for what it wasn't tested on.
+
+## review-receipts 1.1.2
+
+- **The report has one Question section, for at most one question,** matching step 5's "keep at most one Question outcome". Before, the template had a plural "Questions" list.
+- **An Unsure finding from the fresh agent is kept** unless the unchecked part is the outside fact the finding depends on, and what couldn't be checked goes under Not checked. Before, the text said only when to drop one.
+- **Every checker message is explained** in step 4's table: `BAD LINE`, `NO REASON`, `NO OUTCOME`, `NO EVIDENCE`, `NO CITATION` and `NO CANDIDATE` were missing.
+
+**Measured:** not run by a model. These resolve contradictions and gaps in the text without adding a rule. The checker's tests pass.
 
 ## review-receipts 1.1.1
 
