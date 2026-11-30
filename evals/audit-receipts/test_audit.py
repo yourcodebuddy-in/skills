@@ -412,22 +412,22 @@ class LedgerTests(unittest.TestCase):
         self.assertTrue(rows[0].startswith("NO RETURN    S1"), out)
         self.assertTrue(rows[1].startswith("NO RETURN    F1"), out)
 
-    def test_standard_needs_both_readers_of_a_slice(self):
+    def test_a_slice_with_reader_a_needs_reader_b(self):
         (self.repo.audit / "notes/S1-b.txt").unlink()
         code, out = self.repo.check()
         self.assertEqual(code, 1)
         self.assertIn("NO RETURN    S1-b: no notes file; start slice S1's reader b, reading reversed", out)
         self.assertNotIn("NO RETURN    S1-a", out)
 
-    def test_standard_doesnt_count_a_single_unlettered_notes_file(self):
+    def test_one_reviewer_per_slice_is_the_default(self):
         (self.repo.audit / "notes/S1-a.txt").rename(self.repo.audit / "notes/S1.txt")
         (self.repo.audit / "notes/S1-b.txt").unlink()
         code, out = self.repo.check()
-        self.assertIn("NO RETURN    S1-a", out)
-        self.assertIn("NO RETURN    S1-b", out)
+        self.assertEqual(code, 0, out)
 
     def test_quick_needs_one_reviewer_per_slice(self):
         edit(self.repo, "lead.txt", "MODE standard", "MODE quick")
+        (self.repo.audit / "notes/S1-a.txt").rename(self.repo.audit / "notes/S1.txt")
         (self.repo.audit / "notes/S1-b.txt").unlink()
         code, out = self.repo.check()
         self.assertNotIn("NO RETURN", out)
