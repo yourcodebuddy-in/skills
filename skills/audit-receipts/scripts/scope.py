@@ -80,7 +80,14 @@ def scope(args):
 
     changes = churn(args.months, root)
     hot = hotspots(included, changes)
-    slices = slice_files(sorted(included), args.max_lines)
+    # On larger repos, pack hot files into their own slices so Deep mode's three readers
+    # cover the top churn files without tripling mostly-cold slices.
+    if hot and sum(n for _, n in included) > args.max_lines * 2:
+        hot_files = sorted(f for f in included if f[0] in hot)
+        cold_files = sorted(f for f in included if f[0] not in hot)
+        slices = slice_files(hot_files, args.max_lines) + slice_files(cold_files, args.max_lines)
+    else:
+        slices = slice_files(sorted(included), args.max_lines)
 
     out = Path(args.out)
     (out / "notes").mkdir(parents=True, exist_ok=True)
@@ -94,7 +101,7 @@ def scope(args):
     for row in header:
         print(row[2:])
     print(f"{len(included)} files, {total} lines, in {len(slices)} slices; {len(excluded)} excluded; {len(hot)} hotspots")
-    print_slices(slices)
+    print_slices(slices, hot)
     if excluded:
         print_excluded(excluded)
     print(f"links: {imports} imports between files in scope, {crossing} of them across slices")
@@ -325,11 +332,12 @@ def write_scope(out, commit, header, dirty, slices, changes, hot, excluded):
             handle.write(f"excluded\t{path}\t0\t0\t{reason}\n")
 
 
-def print_slices(slices):
+def print_slices(slices, hot=()):
     for number, members in enumerate(slices, 1):
         folders = sorted({str(Path(p).parent) for p, _ in members})
         shown = ", ".join(folders[:4]) + (f" and {len(folders) - 4} more" if len(folders) > 4 else "")
-        print(f"  S{number}: {len(members)} files, {sum(n for _, n in members)} lines: {shown}")
+        tag = " [hotspot]" if any(p in hot for p, _ in members) else ""
+        print(f"  S{number}{tag}: {len(members)} files, {sum(n for _, n in members)} lines: {shown}")
 
 
 def print_excluded(excluded):

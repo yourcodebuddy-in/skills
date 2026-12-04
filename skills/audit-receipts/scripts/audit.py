@@ -3,7 +3,8 @@
 
     python3 audit.py scope  --out <dir> [--max-lines 4000] [--months 12] [--exclude <glob>] [--include <glob>] [--since <old dir>] [path ...]
     python3 audit.py spots  <dir>
-    python3 audit.py verify-plan <dir>
+    python3 audit.py dedupe-candidates <dir> [--window 10]
+    python3 audit.py verify-plan <dir> [--batch-size 40] [--write-inputs]
     python3 audit.py check  <dir>
     python3 audit.py report <dir>
 
@@ -48,9 +49,16 @@ sys.dont_write_bytecode = True
 from check import check
 from report import report
 from scope import DEFAULT_MAX_LINES, scope
-from verifiers import spots, verify_plan
+from verifiers import DEFAULT_BATCH_SIZE, DEFAULT_DEDUPE_WINDOW, dedupe_candidates, spots, verify_plan
 
-COMMANDS = {"scope": scope, "spots": spots, "verify-plan": verify_plan, "check": check, "report": report}
+COMMANDS = {
+    "scope": scope,
+    "spots": spots,
+    "dedupe-candidates": dedupe_candidates,
+    "verify-plan": verify_plan,
+    "check": check,
+    "report": report,
+}
 
 
 def main():
@@ -66,8 +74,13 @@ def main():
     p.add_argument("paths", nargs="*", help="limit the audit to these paths")
     p = commands.add_parser("spots", help="list each slice's files whose notes a verifier checks")
     p.add_argument("dir")
+    p = commands.add_parser("dedupe-candidates", help="list nearby findings on the same file that may be duplicates")
+    p.add_argument("dir")
+    p.add_argument("--window", type=int, default=DEFAULT_DEDUPE_WINDOW, help="max line distance within a file")
     p = commands.add_parser("verify-plan", help="say which findings and spot checks each verifier gets")
     p.add_argument("dir")
+    p.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="max low/nit findings per batch verifier")
+    p.add_argument("--write-inputs", action="store_true", help="write inputs/<group>.txt for each verifier group")
     p = commands.add_parser("check", help="check the ledger")
     p.add_argument("dir")
     p = commands.add_parser("report", help="write REPORT.md from the ledger")

@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from check import validate
-from ledger import VERIFIED, build, final_severity, lens_needs, primary
+from ledger import SEVERITIES, VERIFIED, build, final_severity, lens_needs, primary
 from shared import slice_order
 
 
@@ -69,9 +69,14 @@ def by_place(ledger, ids):
 
 
 def lowered_from(ledger, fid):
-    """"lowered from <severity>" if a verifier changed the finding's severity, or ""."""
+    """"lowered from <severity>" or "raised from <severity>" if a verifier changed the finding's severity, or ""."""
     raised_as = ledger["finds"][fid]["sev"]
-    return f"lowered from {raised_as}" if final_severity(ledger, fid) != raised_as else ""
+    final = final_severity(ledger, fid)
+    if final == raised_as:
+        return ""
+    if final in SEVERITIES and raised_as in SEVERITIES and SEVERITIES.index(final) < SEVERITIES.index(raised_as):
+        return f"raised from {raised_as}"
+    return f"lowered from {raised_as}"
 
 
 def entry(ledger, fid, level="###"):
