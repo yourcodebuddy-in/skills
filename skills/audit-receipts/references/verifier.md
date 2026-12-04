@@ -28,6 +28,7 @@ Then give exactly one verdict:
 - **Confirmed:** you ran it, or traced the whole path with nothing assumed.
 - **Likely:** you traced the whole path, and the only unknown is how it's deployed or used, which you name.
 - **Overstated:** it's real, but less serious than rated. Add a `SEVERITY` line with the lower severity and why.
+- **Understated:** it's real, and more serious than rated (such as meeting a bar point it was rated below). Add a `SEVERITY` line with the higher severity and why — plus `PROOF` and `BARPOINT` if raising it to `bar`.
 - **Refuted:** code disproves it. Add a `REFUTE` line quoting the code that shows it's wrong, such as the guard, the validator, or the line that isn't what the finding says. Refuted needs that quote. "It doesn't matter", "callers don't do that today" or "looks intended" aren't disproof. If the code does what the finding says, it's real, so lower its severity with Overstated instead.
 - **Unverified:** you couldn't check what it depends on. Say what you'd need.
 
@@ -42,7 +43,7 @@ If the reviewer's `BARPOINT` is right, leave it. If the finding meets a differen
 
 Check the line between the bar and the severities below it in both directions. Where a finding says the code does something other than what the docs, the UI, or the project's stated rules promise, check it by name against the bar's point about promises or docs:
 
-- If it meets that point in realistic use, it belongs at the bar, whatever the reviewer rated it. A verifier can't raise a severity, so say so in the verdict. Start the reason with the point, such as "meets B-2: the documented option changes stored data". The finding then goes back to be re-rated and verified again.
+- If it meets that point in realistic use, raise it directly with `VERDICT <id> Understated`, `SEVERITY <id> bar: <why>`, `BARPOINT <id> <B-n>: <why>`, and `PROOF <id>: <repro or quote>`. No second round-trip is needed.
 - If you rate it, or leave it, below the bar, say in the verdict or `SEVERITY` line which part of that point it doesn't meet, such as "below B-2: the doc is an internal comment no user relies on".
 
 [severity.md](severity.md) has an example at the bar and one below it.

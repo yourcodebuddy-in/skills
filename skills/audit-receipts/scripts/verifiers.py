@@ -1,19 +1,21 @@
-"""The `spots` and `verify-plan` commands: which notes the verifiers spot-check, and which findings each verifier gets."""
+"""The `spots`, `verify-plan` and `dedupe-candidates` commands: verifier spot-checks, batching/inputs, and duplicate hints."""
 
 import hashlib
 import math
 from collections import defaultdict
 from pathlib import Path
 
-from ledger import build, files_by_slice, owner, read_scope
+from ledger import build, files_by_slice, owner, read_ledger, read_scope
 from shared import finding_order, slice_order
 
 # Share of each slice's files whose notes a verifier checks against the file.
 SPOT_SHARE = 0.05
 MIN_SPOTS = 2
 
-# Findings below medium get one verifier between them; the rest get one per slice or flow.
+# Findings below medium are batched; large audits shard batches so one verifier isn't overloaded.
 BATCHED = {"low", "nit"}
+DEFAULT_BATCH_SIZE = 40
+DEFAULT_DEDUPE_WINDOW = 10
 
 
 def spot_sample(commit, rows):
@@ -41,8 +43,10 @@ def spots(args):
 
 def verify_plan(args):
     """Prints which findings and spot checks each verifier gets: one verifier per slice or flow for findings at
-    medium and above, and one batch for low and nit findings and the spot checks of slices with no verifier."""
+    medium and above, and sharded batches for low and nit findings and the spot checks of slices with no verifier."""
     folder = Path(args.dir)
+    batch_size = max(1, getattr(args, "batch_size", DEFAULT_BATCH_SIZE))
+    write_inputs = getattr(args, "write_inputs", False)
     ledger, problems, _ = build(folder)
     bad = [p for p in problems if p.startswith(("BAD LINE", "DUPLICATE ID"))]
     if bad:
@@ -52,19 +56,96 @@ def verify_plan(args):
     own, batch, done = findings_to_verify(ledger)
     spot_files = spots_to_check(ledger)
     batch_spots = []
+    groups = []
     for name in sorted(set(own) | set(spot_files), key=slice_order):
-        spots_text = f"; spot checks {' '.join(sorted(spot_files[name]))}" if spot_files[name] else ""
+        spots_list = sorted(spot_files[name])
+        spots_text = f"; spot checks {' '.join(spots_list)}" if spots_list else ""
         if own[name]:
             print(f"{name}: one verifier for {len(own[name])} at medium or above: {' '.join(own[name])}{spots_text}")
+            groups.append((name, own[name], spots_list))
         else:
-            batch_spots += sorted(spot_files[name])
+            batch_spots += spots_list
     if batch or batch_spots:
-        spots_text = f"; spot checks {' '.join(batch_spots)}" if batch_spots else ""
-        print(f"batch: one verifier for {len(batch)} low and nit findings: {' '.join(batch) or 'none'}{spots_text}")
+        if len(batch) <= batch_size:
+            spots_text = f"; spot checks {' '.join(batch_spots)}" if batch_spots else ""
+            print(f"batch: one verifier for {len(batch)} low and nit findings: {' '.join(batch) or 'none'}{spots_text}")
+            groups.append(("batch", batch, batch_spots))
+        else:
+            chunks = [batch[i:i + batch_size] for i in range(0, len(batch), batch_size)]
+            spot_buckets = [[] for _ in chunks]
+            for idx, path in enumerate(batch_spots):
+                spot_buckets[idx % len(chunks)].append(path)
+            for idx, (chunk, spots_list) in enumerate(zip(chunks, spot_buckets), 1):
+                gname = f"batch-{idx}"
+                spots_text = f"; spot checks {' '.join(spots_list)}" if spots_list else ""
+                print(f"{gname}: one verifier for {len(chunk)} low and nit findings: {' '.join(chunk)}{spots_text}")
+                groups.append((gname, chunk, spots_list))
     if not own and not batch and not batch_spots:
         print("nothing left to verify")
     if done:
         print(f"{done} findings already have a verdict and are left out; duplicates are verified through the finding they duplicate")
+    if write_inputs and groups:
+        write_verifier_inputs(folder, groups)
+    return 0
+
+
+def write_verifier_inputs(folder, groups):
+    """Writes inputs/<group>.txt for every verifier group from the exact FIND/CITE/FIX/BARPOINT/FILE lines."""
+    entries, _, _ = read_ledger(folder)
+    finding_lines = defaultdict(list)
+    file_lines = defaultdict(list)
+    for kind, m, where in entries:
+        rel, lineno = where.rsplit(":", 1)
+        if not (rel.startswith("notes/") or rel == "lead.txt"):
+            continue
+        if kind in ("FIND", "CITE", "FIX", "BARPOINT"):
+            finding_lines[m["id"]].append(m.string)
+        elif kind == "FILE":
+            file_lines[m["path"]].append(m.string)
+    inputs_dir = folder / "inputs"
+    inputs_dir.mkdir(parents=True, exist_ok=True)
+    for name, fids, spots_list in groups:
+        lines = []
+        for fid in fids:
+            lines.extend(finding_lines.get(fid, []))
+        for path in spots_list:
+            lines.extend(file_lines.get(path, []))
+        (inputs_dir / f"{name}.txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    print(f"wrote {len(groups)} verifier input {'file' if len(groups) == 1 else 'files'} in {inputs_dir}")
+
+
+def dedupe_candidates(args):
+    """Lists non-duplicate findings on the same file within a line window, to speed up DUP merging."""
+    folder = Path(args.dir)
+    window = max(0, getattr(args, "window", DEFAULT_DEDUPE_WINDOW))
+    ledger, _, _ = build(folder)
+    by_path = defaultdict(list)
+    for fid, find in ledger["finds"].items():
+        if fid not in ledger["dups"]:
+            by_path[find["path"]].append((find["line"], fid, find))
+    clusters = []
+    for path in sorted(by_path):
+        items = sorted(by_path[path], key=lambda item: (item[0], finding_order(item[1])))
+        current = []
+        for item in items:
+            if current and item[0] - current[-1][0] <= window:
+                current.append(item)
+            else:
+                if len(current) > 1:
+                    clusters.append((path, current))
+                current = [item]
+        if len(current) > 1:
+            clusters.append((path, current))
+    if not clusters:
+        print("no nearby duplicate candidates found")
+        return 0
+    for path, items in clusters:
+        lo, hi = items[0][0], items[-1][0]
+        span = f"{lo}" if lo == hi else f"{lo}-{hi}"
+        print(f"{path}:{span} ({len(items)} findings):")
+        for line, fid, find in items:
+            print(f"  {fid} ({find['sev']} {find['cat']}, line {line}): {find['claim']}")
+    print(f"{len(clusters)} candidate {'cluster' if len(clusters) == 1 else 'clusters'} (within {window} lines)")
     return 0
 
 

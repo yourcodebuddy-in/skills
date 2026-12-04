@@ -1082,6 +1082,167 @@ class SliceTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_large_repo_packs_hot_files_into_dedicated_hotspot_slices(self):
+        # 10 files x 25 lines = 250 lines (> 2 * max_lines=100), so top 10% (1 file) gets its own hotspot slice
+        # instead of turning a multi-file cold slice into a hotspot slice.
+        files = {f"pkg/f{i}.py": "x = 1\n" * 25 for i in range(10)}
+        repo = Repo(files)
+        try:
+            for n in range(3):
+                repo.commit({"pkg/f0.py": f"# rev {n}\n" + "x = 1\n" * 25})
+            code, out = repo.scope("--max-lines", "100")
+            self.assertEqual(code, 0, out)
+            rows = [r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S")]
+            hot_slices = {r[0] for r in rows if len(r) > 4 and r[4] == "hot"}
+            self.assertEqual(len(hot_slices), 1, rows)
+            hot_slice = next(iter(hot_slices))
+            hot_slice_files = [r[1] for r in rows if r[0] == hot_slice]
+            self.assertEqual(hot_slice_files, ["pkg/f0.py"])
+            self.assertIn("[hotspot]", out)
+        finally:
+            repo.close()
+
+
+class VerifierWorkflowTests(unittest.TestCase):
+    SAMPLE = {"src/orders.py": ORDERS, "src/util.py": "def double(x):\n    return x + x\n"}
+
+    def test_verify_plan_shards_large_batch_and_writes_inputs(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write(
+                "notes/S1.txt",
+                """
+                FILE src/orders.py: creates orders and refunds; checked None, zero and negative amounts; S1-1
+                FILE src/util.py: adds fees; checked non-numeric input; S1-2
+                FIND S1-1 src/orders.py:3 high bug: crashes when total is None
+                CITE S1-1 src/orders.py:3: total = order.total + fee
+                FIX S1-1: default total to 0
+                FIND S1-2 src/util.py:2 low bug: vague helper name
+                CITE S1-2 src/util.py:2: return x + x
+                FIND S1-3 src/util.py:1 nit readability: missing docstring
+                CITE S1-3 src/util.py:1: def double(x):
+                FIND S1-4 src/orders.py:10 low bug: negative refund allowed
+                CITE S1-4 src/orders.py:10: return order.total - amount
+                """,
+            )
+            code, out = run(["verify-plan", str(repo.audit), "--batch-size", "2", "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("batch-1: one verifier for 2 low and nit findings: S1-2 S1-3", out)
+            self.assertIn("batch-2: one verifier for 1 low and nit findings: S1-4", out)
+            self.assertIn("wrote 3 verifier input files", out)
+            s1_input = (repo.audit / "inputs/S1.txt").read_text()
+            self.assertIn("FIND S1-1 src/orders.py:3 high bug:", s1_input)
+            self.assertIn("FILE src/orders.py:", s1_input)
+            b1_input = (repo.audit / "inputs/batch-1.txt").read_text()
+            self.assertIn("FIND S1-2", b1_input)
+            self.assertIn("FIND S1-3", b1_input)
+            self.assertNotIn("FIND S1-4", b1_input)
+            b2_input = (repo.audit / "inputs/batch-2.txt").read_text()
+            self.assertIn("FIND S1-4", b2_input)
+        finally:
+            repo.close()
+
+    def test_dedupe_candidates_clusters_nearby_findings_and_skips_dups(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write(
+                "notes/S1-a.txt",
+                """
+                FIND S1A-1 src/orders.py:3 high bug: total can be None
+                FIND S1A-2 src/util.py:2 low readability: vague name
+                """,
+            )
+            repo.write(
+                "notes/S1-b.txt",
+                """
+                FIND S1B-1 src/orders.py:5 high bug: None total crashes add
+                """,
+            )
+            code, out = run(["dedupe-candidates", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("src/orders.py:3-5 (2 findings):", out)
+            self.assertIn("S1A-1", out)
+            self.assertIn("S1B-1", out)
+            self.assertNotIn("S1A-2", out)
+            repo.write("lead.txt", "DUP S1B-1 of S1A-1\n")
+            code, out = run(["dedupe-candidates", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("no nearby duplicate candidates found", out)
+        finally:
+            repo.close()
+
+    def test_understated_verdict_raises_severity_directly_and_enforces_bar_proof(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write("lead.txt", "MODE quick\nBAR B-1: no crash on first order (README.md:1)\nSCORE orders 7/10: S1-1 (-3)\nSUMMARY Crash on first order.\n")
+            repo.write(
+                "notes/S1.txt",
+                """
+                FILE src/orders.py: creates orders and refunds; checked None and negative amounts; S1-1
+                FILE src/util.py: helper functions; checked arithmetic; clean
+                FIND S1-1 src/orders.py:3 medium bug: total is None on first order
+                CITE S1-1 src/orders.py:3: total = order.total + fee
+                """,
+            )
+            # Missing SEVERITY -> NO SEVERITY
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-1 Understated: actually crashes every first order\n"
+                "SPOT src/orders.py: accurate: matches file\n"
+                "SPOT src/util.py: accurate: matches file\n",
+            )
+            code, out = run(["check", str(repo.audit)], repo.root)
+            self.assertEqual(code, 1)
+            self.assertIn("NO SEVERITY  S1-1", out)
+
+            # Raising to bar without PROOF or BARPOINT -> BAR UNPROVEN + BAR UNNAMED
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-1 Understated: actually crashes every first order\n"
+                "SEVERITY S1-1 bar: hits every new customer\n"
+                "SPOT src/orders.py: accurate: matches file\n"
+                "SPOT src/util.py: accurate: matches file\n",
+            )
+            code, out = run(["check", str(repo.audit)], repo.root)
+            self.assertEqual(code, 1)
+            self.assertIn("BAR UNPROVEN S1-1", out)
+            self.assertIn("BAR UNNAMED  S1-1", out)
+
+            # Lowering with Understated -> NOT HIGHER
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-1 Understated: actually less serious\n"
+                "SEVERITY S1-1 low: rare\n"
+                "SPOT src/orders.py: accurate: matches file\n"
+                "SPOT src/util.py: accurate: matches file\n",
+            )
+            code, out = run(["check", str(repo.audit)], repo.root)
+            self.assertEqual(code, 1)
+            self.assertIn("NOT HIGHER   S1-1", out)
+
+            # Full valid Understated to bar with PROOF + BARPOINT -> PASS and report shows "raised from medium"
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-1 Understated: ran in temp copy and every first order crashes\n"
+                "SEVERITY S1-1 bar: crashes every new customer\n"
+                "PROOF S1-1: python3 -c 'create_order()' raised TypeError\n"
+                "BARPOINT S1-1 B-1: crashes on first order\n"
+                "SPOT src/orders.py: accurate: matches file\n"
+                "SPOT src/util.py: accurate: matches file\n",
+            )
+            code, out = run(["check", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            code, out = run(["report", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            report_text = (repo.audit / "REPORT.md").read_text()
+            self.assertIn("## At the release bar (1)", report_text)
+            self.assertIn("Understated, raised from medium", report_text)
+        finally:
+            repo.close()
+
 
 class InstallTests(unittest.TestCase):
     def test_a_copied_scripts_folder_runs_isolated_and_writes_no_bytecode(self):

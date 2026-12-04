@@ -26,7 +26,7 @@ Everything else in the audit folder is for agents to read, and the check ignores
 | `notes/SYS.txt` | the system reviewer, in Deep mode | the same |
 | `notes/SWEEP-<n>.txt` | each sweep agent | `SWEPT` for each verified finding; `FIND`, `CITE`, `FIX`; and `LIKE <P1-n> <id>` for the finding each repeats |
 | `verify/SWEEP.txt` | the sweep findings' verifier | verdicts |
-| `inputs/<group>.txt` | you | what one verifier checks, for each group `verify-plan` prints: the `FIND`, `CITE`, `FIX` and `BARPOINT` lines, copied, and the spot files' `FILE` lines |
+| `inputs/<group>.txt` | `audit.py verify-plan --write-inputs` (or you) | what one verifier checks, for each group `verify-plan` prints: the `FIND`, `CITE`, `FIX` and `BARPOINT` lines, copied, and the spot files' `FILE` lines |
 | `verify/<group>.txt`, `verify/recheck-<n>.txt` | each verifier | `VERDICT`, `PROOF`, `SEVERITY`, `REFUTE`, `BARPOINT`, `SPOT` |
 
 A recheck's verdict replaces the earlier one, with its `SEVERITY`, `PROOF`, `REFUTE` and `BARPOINT` lines. So a recheck that leaves a finding at the bar writes its own `BARPOINT`. The highest recheck number wins.
@@ -67,8 +67,8 @@ SUMMARY Sound core with two cross-team leaks in the order routes.
 - `MODE` is `quick`, `standard` or `deep`. A follow-up uses the mode of its depth.
 - Finding IDs start with the slice or flow (`S3-`, `F2-`; `S3A-`, `S3B-`, `S3C-` for the readers of slice S3). They start `SYS-` for the system reviewer, `P1-`, `P2-` for the sweep agents, and `T-` for your own findings from tools.
 - Severities are `bar`, `high`, `medium`, `low` and `nit`, defined in [severity.md](severity.md). Every finding whose final severity is `bar` has a `BARPOINT` line naming one of the `BAR` lines, or a point of the default bar.
-- Verdicts are `Confirmed`, `Likely`, `Overstated` (with a `SEVERITY` line, lower than the finding's), `Refuted` (with a `REFUTE` line quoting the code that disproves it) and `Unverified`.
-- A severity changes only through a verifier. A verifier lowers one with Overstated. If a verifier says a finding meets a bar point it was rated below, a reviewer of that slice re-rates the `FIND` line in its notes file. Then a verifier checks it again, with proof. You never change a verdict or a severity yourself.
+- Verdicts are `Confirmed`, `Likely`, `Overstated` (with a `SEVERITY` line, lower than the finding's), `Understated` (with a `SEVERITY` line, higher than the finding's, plus `PROOF` and `BARPOINT` if raised to `bar`), `Refuted` (with a `REFUTE` line quoting the code that disproves it) and `Unverified`.
+- A severity changes only through a verifier (`Overstated` to lower, `Understated` to raise). You never change a verdict or a severity yourself.
 - `FILE <path>:` may say which lines were read, as `FILE <path> (lines 1-80):`. A note on a file outside the scope, such as one a flow followed a call into, is kept but counts for nothing.
 - A `CITE` or `REFUTE` of installed library code names the package, its version and the file inside the package, then the line: `CITE S11-01 nodemailer@10.5.0 dist/esm/smtp-connection/index.js:980: const err = this._formatError(`. Always give a line number, never a function name in its place. The check reads the quote from the installed copy (`node_modules`, pnpm's `node_modules/.pnpm`, or a `.venv`). If the package isn't installed where the audit runs, the quote is kept, and the report says it wasn't checked.
 - `SPOT` is `accurate`, `partly accurate` (the note is right about what the file does, with small slips), `partly wrong` or `wrong`. The check treats `partly accurate` as accurate and `partly wrong` as wrong.

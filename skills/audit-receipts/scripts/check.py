@@ -177,7 +177,7 @@ def problems_with_finding(ledger, source, fid, in_scope):
             problems.append(f"BAD CITE     {fid} {path}:{line}: {error} ({where})")
     verdict = ledger["verdicts"].get(fid)
     if verdict is None:
-        problems.append(f"NO VERDICT   {fid}: a verifier must give Confirmed, Likely, Overstated, Refuted or Unverified")
+        problems.append(f"NO VERDICT   {fid}: a verifier must give Confirmed, Likely, Overstated, Understated, Refuted or Unverified")
         return problems
     name, text, _ = verdict
     if name not in VERDICTS:
@@ -198,9 +198,15 @@ def problems_with_finding(ledger, source, fid, in_scope):
             problems.append(f"NO SEVERITY  {fid}: Overstated needs a SEVERITY line with the lower severity")
         elif new[0] in SEVERITIES and find["sev"] in SEVERITIES and SEVERITIES.index(new[0]) <= SEVERITIES.index(find["sev"]):
             problems.append(f"NOT LOWER    {fid}: Overstated must lower the severity, from {find['sev']}")
+    if name == "Understated":
+        new = ledger["severity"].get(fid)
+        if new is None:
+            problems.append(f"NO SEVERITY  {fid}: Understated needs a SEVERITY line with the higher severity")
+        elif new[0] in SEVERITIES and find["sev"] in SEVERITIES and SEVERITIES.index(new[0]) >= SEVERITIES.index(find["sev"]):
+            problems.append(f"NOT HIGHER   {fid}: Understated must raise the severity, from {find['sev']}")
     if name in KEPT and final_severity(ledger, fid) == "bar":
-        if name != "Confirmed" or not ledger["proofs"].get(fid):
-            problems.append(f"BAR UNPROVEN {fid}: a release-bar finding needs Confirmed and a PROOF line (a failing test, a command, or quoted library source), or a lower severity")
+        if name not in ("Confirmed", "Understated") or not ledger["proofs"].get(fid):
+            problems.append(f"BAR UNPROVEN {fid}: a release-bar finding needs Confirmed (or Understated) and a PROOF line (a failing test, a command, or quoted library source), or a lower severity")
     return problems
 
 

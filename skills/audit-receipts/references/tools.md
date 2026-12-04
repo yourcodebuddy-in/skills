@@ -21,7 +21,7 @@ Use what the project has, or a widely used tool for its language. Tools that mus
 | Types and lint | `tsc`, ESLint, oxlint, Biome; mypy, pyright, ruff; `go vet`, staticcheck; clippy; SpotBugs, detekt; RuboCop; PHPStan; Roslyn analyzers |
 | Tests and coverage | the project's test command; coverage only if it's already set up |
 | Vulnerable dependencies | `npm`/`pnpm audit`, pip-audit, govulncheck, cargo-audit, OWASP Dependency-Check, bundler-audit, `composer audit`, `dotnet list package --vulnerable`; OSV-Scanner for any |
-| Secrets | gitleaks, TruffleHog |
+| Secrets | `gitleaks detect --redact=100`, `trufflehog` with `--no-verification` and matched values redacted |
 | Static security analysis | Semgrep, CodeQL; bandit, gosec, Brakeman |
 | Dead code | knip, ts-prune; vulture; `deadcode` for Go; cargo-machete; debride |
 | Duplication | jscpd, PMD CPD |
@@ -32,4 +32,5 @@ Use what the project has, or a widely used tool for its language. Tools that mus
 
 - Dead-code tools miss dynamic use, framework conventions, aliases and config. Search the repo before treating anything as unused.
 - Duplication tools find exact copies. Run them over the test files too, since duplicate tests often sit in different files. The costly duplication is usually near-copies of one rule, which reviewers find by reading.
+- **Redact all secret-scanner output.** Always run secret scanners with matched values redacted (for example `gitleaks detect --redact=100`). Never echo, quote, or write raw secret values into model context, `lead.txt`, `CITE` lines, or `REPORT.md`. Record only the file path, line number, rule/detector name, and a redacted placeholder; for a `CITE` line on a secret finding, quote only the non-secret prefix of the line (such as the variable or key name).
 - A clean result is worth recording too, such as "no known vulnerabilities" or "0.4% duplication", because it supports the scores.
