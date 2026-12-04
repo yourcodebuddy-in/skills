@@ -1,11 +1,12 @@
-"""The `spots`, `verify-plan` and `dedupe-candidates` commands: verifier spot-checks, batching/inputs, and duplicate hints."""
+"""The `spots`, `verify-plan`, `sweep-plan` and `dedupe-candidates` commands: verifier spot-checks, batching/inputs, and duplicate hints."""
 
 import hashlib
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 
-from ledger import build, files_by_slice, owner, read_ledger, read_scope
+from ledger import VERIFIED, build, files_by_slice, final_severity, owner, primary, read_ledger, read_scope
 from shared import finding_order, slice_order
 
 # Share of each slice's files whose notes a verifier checks against the file.
@@ -89,19 +90,29 @@ def verify_plan(args):
     return 0
 
 
-def write_verifier_inputs(folder, groups):
-    """Writes inputs/<group>.txt for every verifier group from the exact FIND/CITE/FIX/BARPOINT/FILE lines."""
+def write_verifier_inputs(folder, groups, rows=None):
+    """Writes inputs/<group>.txt for every verifier group from the exact FIND/CITE/FIX/BARPOINT/FILE lines.
+
+    For spot-check files, only FILE lines written by that file's own slice reviewer(s) are included — never
+    narrow flow-reviewer FILE lines from notes/F*.txt, which only describe one flow through the file.
+    """
+    if rows is None:
+        _, rows = read_scope(folder)
+    slice_of = {r["path"]: r["slice"] for r in rows if r["slice"] != "excluded"}
     entries, _, _ = read_ledger(folder)
     finding_lines = defaultdict(list)
     file_lines = defaultdict(list)
     for kind, m, where in entries:
-        rel, lineno = where.rsplit(":", 1)
+        rel, _ = where.rsplit(":", 1)
         if not (rel.startswith("notes/") or rel == "lead.txt"):
             continue
         if kind in ("FIND", "CITE", "FIX", "BARPOINT"):
             finding_lines[m["id"]].append(m.string)
         elif kind == "FILE":
-            file_lines[m["path"]].append(m.string)
+            who = owner(where)
+            expected_slice = slice_of.get(m["path"])
+            if expected_slice is None or who == expected_slice:
+                file_lines[m["path"]].append(m.string)
     inputs_dir = folder / "inputs"
     inputs_dir.mkdir(parents=True, exist_ok=True)
     for name, fids, spots_list in groups:
@@ -112,6 +123,55 @@ def write_verifier_inputs(folder, groups):
             lines.extend(file_lines.get(path, []))
         (inputs_dir / f"{name}.txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     print(f"wrote {len(groups)} verifier input {'file' if len(groups) == 1 else 'files'} in {inputs_dir}")
+
+
+def sweep_plan(args):
+    """Groups unswept verified findings (low and above, excluding P- sweep findings) into parallel sweep batches."""
+    folder = Path(args.dir)
+    batch_size = max(1, getattr(args, "batch_size", DEFAULT_BATCH_SIZE))
+    write_inputs = getattr(args, "write_inputs", False)
+    ledger, _, _ = build(folder)
+    swept = {primary(ledger, f) for f in ledger["swept"] if f in ledger["finds"]}
+    by_owner = defaultdict(list)
+    for fid in sorted(ledger["finds"], key=finding_order):
+        if re.match(r"P\d*-", fid) or fid in ledger["dups"] or fid in swept:
+            continue
+        if ledger["verdicts"].get(fid, ("",))[0] not in VERIFIED or final_severity(ledger, fid) == "nit":
+            continue
+        by_owner[owner(ledger["finds"][fid]["where"]) or "lead"].append(fid)
+    # Keep each slice's or flow's findings together where they fit in a batch.
+    batches, current = [], []
+    for name in sorted(by_owner, key=slice_order):
+        group = by_owner[name]
+        if current and len(current) + len(group) > batch_size:
+            batches.append(current)
+            current = []
+        for i in range(0, len(group), batch_size):
+            part = group[i:i + batch_size]
+            if current and len(current) + len(part) > batch_size:
+                batches.append(current)
+                current = []
+            current.extend(part)
+    if current:
+        batches.append(current)
+    if not batches:
+        print("nothing left to sweep")
+        return 0
+    for idx, fids in enumerate(batches, 1):
+        print(f"SWEEP-{idx}: {len(fids)} findings: {' '.join(fids)}")
+    if write_inputs:
+        entries, _, _ = read_ledger(folder)
+        lines_by_id = defaultdict(list)
+        for kind, m, _ in entries:
+            if kind in ("FIND", "CITE", "VERDICT", "SEVERITY"):
+                lines_by_id[m["id"]].append(m.string)
+        inputs_dir = folder / "inputs"
+        inputs_dir.mkdir(parents=True, exist_ok=True)
+        for idx, fids in enumerate(batches, 1):
+            lines = [line for fid in fids for line in lines_by_id.get(fid, [])]
+            (inputs_dir / f"SWEEP-{idx}.txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        print(f"wrote {len(batches)} sweep input {'file' if len(batches) == 1 else 'files'} in {inputs_dir}")
+    return 0
 
 
 def dedupe_candidates(args):

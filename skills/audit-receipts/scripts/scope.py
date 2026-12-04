@@ -228,10 +228,20 @@ def churn(months, cwd):
     return Counter(row for row in output.splitlines() if row)
 
 
+# Docs and tests change often and are large, so they shouldn't crowd out runtime code for hotspot passes.
+NON_HOTSPOT = re.compile(
+    r"(^|/)(?:docs?|tests?|__tests__|browser-tests|e2e|fixtures?)/"
+    r"|\.(?:md|mdx|txt|rst)$"
+    r"|(?:^|/)(?:[^/]+\.(?:test|spec)\.[^/]+|test_[^/]+\.py|[^/]+_test\.go)$",
+    re.IGNORECASE,
+)
+
+
 def hotspots(included, changes):
-    """The tenth of the files that changed most often, weighted by size, leaving out any that never changed."""
-    ranked = sorted(included, key=lambda f: changes[f[0]] * math.log2(f[1] + 2), reverse=True)
-    hot_count = max(1, round(len(included) * HOTSPOT_SHARE)) if included else 0
+    """The tenth of runtime source files that changed most often, weighted by size (falling back to all files)."""
+    pool = [f for f in included if not NON_HOTSPOT.search(f[0])] or included
+    ranked = sorted(pool, key=lambda f: changes[f[0]] * math.log2(f[1] + 2), reverse=True)
+    hot_count = max(1, round(len(pool) * HOTSPOT_SHARE)) if pool else 0
     return {p for p, _ in ranked[:hot_count] if changes[p] > 0}
 
 

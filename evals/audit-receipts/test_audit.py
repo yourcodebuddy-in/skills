@@ -1243,6 +1243,87 @@ class VerifierWorkflowTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_verify_plan_write_inputs_excludes_flow_file_notes_from_slice_spot_checks(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write(
+                "notes/S1.txt",
+                """
+                FILE src/orders.py: slice note covering create_order and refund; checked None and negative amounts
+                FILE src/util.py: slice note covering double helper; clean
+                FIND S1-1 src/orders.py:3 high bug: total is None
+                CITE S1-1 src/orders.py:3: total = order.total + fee
+                """,
+            )
+            repo.write(
+                "notes/F1.txt",
+                "FILE src/orders.py: narrow flow-only note mentioning refund path only\n",
+            )
+            code, out = run(["verify-plan", str(repo.audit), "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            s1_input = (repo.audit / "inputs/S1.txt").read_text()
+            self.assertIn("slice note covering create_order", s1_input)
+            self.assertNotIn("narrow flow-only note", s1_input)
+        finally:
+            repo.close()
+
+    def test_hotspots_exclude_docs_and_tests_when_source_files_exist(self):
+        files = {
+            **{f"src/m{i}.py": "x = 1\n" * 30 for i in range(5)},
+            "docs/CHANGELOG.md": "# log\n" * 80,
+            "tests/app.test.py": "assert True\n" * 80,
+        }
+        repo = Repo(files)
+        try:
+            for n in range(5):
+                repo.commit({"docs/CHANGELOG.md": f"# rev {n}\n" + "# log\n" * 80, "tests/app.test.py": f"# rev {n}\n" + "assert True\n" * 80})
+            repo.commit({"src/m0.py": "# changed\n" + "x = 1\n" * 30})
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            rows = [r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S")]
+            hot_paths = [r[1] for r in rows if len(r) > 4 and r[4] == "hot"]
+            self.assertEqual(hot_paths, ["src/m0.py"])
+        finally:
+            repo.close()
+
+    def test_sweep_plan_batches_unswept_verified_low_plus_and_writes_inputs(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write(
+                "notes/S1.txt",
+                """
+                FIND S1-1 src/orders.py:3 high bug: total is None
+                CITE S1-1 src/orders.py:3: total = order.total + fee
+                FIND S1-2 src/orders.py:10 low bug: negative refund
+                CITE S1-2 src/orders.py:10: return order.total - amount
+                FIND S1-3 src/util.py:1 nit readability: missing docstring
+                CITE S1-3 src/util.py:1: def double(x):
+                FIND S1-4 src/util.py:2 low bug: vague helper
+                CITE S1-4 src/util.py:2: return x + x
+                """,
+            )
+            repo.write(
+                "verify/S1.txt",
+                """
+                VERDICT S1-1 Confirmed: reproduces in temp copy
+                VERDICT S1-2 Confirmed: allows negative refund
+                VERDICT S1-3 Confirmed: no docstring
+                VERDICT S1-4 Refuted: clear in context
+                """,
+            )
+            code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "1", "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("SWEEP-1: 1 findings: S1-1", out)
+            self.assertIn("SWEEP-2: 1 findings: S1-2", out)
+            self.assertNotIn("S1-3", out)
+            self.assertNotIn("S1-4", out)
+            self.assertIn("FIND S1-1", (repo.audit / "inputs/SWEEP-1.txt").read_text())
+            self.assertIn("VERDICT S1-1 Confirmed", (repo.audit / "inputs/SWEEP-1.txt").read_text())
+        finally:
+            repo.close()
+
 
 class InstallTests(unittest.TestCase):
     def test_a_copied_scripts_folder_runs_isolated_and_writes_no_bytecode(self):

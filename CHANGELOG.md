@@ -8,12 +8,13 @@ Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
   - Secret scanners must run with matched values redacted (for example `gitleaks detect --redact=100`), and raw secret values are never printed, quoted, or written into model context or the ledger.
   - Checking external issue trackers during `ROUTE` is now opt-in only, limited to issue numbers, states and titles (never bodies or comments), and treated as untrusted data.
   - The audit folder defaults to outside the repo so git metadata (`.git/info/exclude`) and the working tree stay untouched unless the user asks otherwise.
-- **Packs hotspot files into dedicated slices on large repos:** when total lines exceed `2 × --max-lines`, `scope` slices the top 10% `hot` files separately from cold files. In two recorded 96k–113k LOC Deep audits, mixing hot files into general slices caused 73–83% of all slices to get three readers.
-- **Auto-shards batch verification and generates verifier inputs:** `verify-plan` shards `low` and `nit` findings into `batch-1`, `batch-2`, ... (default `--batch-size 40`, keeping `batch` when ≤40), and `--write-inputs` writes `inputs/<group>.txt` directly from exact ledger lines.
+- **Packs runtime hotspot files into dedicated slices on large repos:** `scope` ranks hotspots over runtime source files (excluding docs and test files so changelogs and browser specs don't crowd out source code) and, when total lines exceed `2 × --max-lines`, slices hot files separately from cold files. In two recorded 96k–113k LOC Deep audits, mixing hot files into general slices caused 73–83% of all slices to get three readers.
+- **Auto-shards batch verification and generates verifier & sweep inputs:** `verify-plan` shards `low` and `nit` findings into `batch-1`, `batch-2`, ... (default `--batch-size 40`, keeping `batch` when ≤40), and `--write-inputs` writes `inputs/<group>.txt` directly (filtering spot-check `FILE` lines to the slice's own notes so flow notes don't trigger false `SPOT WRONG`). `sweep-plan --write-inputs` similarly batches unswept verified findings into `inputs/SWEEP-<n>.txt`.
 - **Duplicate pre-clustering:** `audit.py dedupe-candidates <dir>` lists nearby non-duplicate findings on the same file to speed up Step 5 `DUP` merging.
 - **Direct verifier escalation (`Understated`):** a verifier can raise a finding's severity directly with `VERDICT <id> Understated` and `SEVERITY` (plus `PROOF` and `BARPOINT` if raised to `bar`), removing the extra re-rate and recheck round-trip.
+- **Clarifies waiting across blocking and reactive-wakeup hosts** in `SKILL.md` and `references/hosts.md`.
 
-**Measured:** not run by a model. Changes come from two real 96k–113k LOC Deep audits and Snyk's security scan; 89 script tests and 12 fixture proofs pass.
+**Measured:** not run by a model. Changes come from two real 96k–113k LOC Deep audits and Snyk's security scan; 92 script tests and 12 fixture proofs pass.
 
 ## audit-receipts 0.1.10
 
