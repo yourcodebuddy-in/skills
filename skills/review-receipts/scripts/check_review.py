@@ -42,8 +42,9 @@ MIN_REASON_CHARS = 12
 # In testing, true duplicates took a list down to a little over half its length.
 MIN_LIST_KEPT = 0.4
 
-OUTCOMES = {"Confirmed", "Likely", "Question", "Preexisting", "Dropped"}
+OUTCOMES = {"Confirmed", "Likely", "Question", "Preexisting", "Refuted", "Dropped"}
 NEEDS_CITATION = {"Confirmed", "Likely"}
+NEEDS_DISPROOF = {"Refuted"}
 
 # Files nobody reviews line by line. Their change is still expected to be noticed in the diff.
 SKIPPED_FILES = re.compile(
@@ -58,7 +59,8 @@ PASSES_LINE = re.compile(r"^PASSES\s+(?P<count>\d+)\s*(?P<how>agents|solo|trivia
 FILE_LINE = re.compile(r"^FILE\s+(?P<path>.+?):\s*(?P<rest>.*)$")
 CANDIDATE_LINE = re.compile(r"^(?P<id>C\d+)\s+(?P<path>[^\s:]+):(?P<line>\d+)(?:-\d+)?:\s*(?P<text>.*)$")
 OUTCOME_LINE = re.compile(r"^(?P<id>C\d+)\s+(?P<outcome>[A-Z][a-z]+):?\s*(?P<text>.*)$")
-CITE_LINE = re.compile(r"^CITE\s+(?P<path>[^\s:]+):(?P<line>\d+)(?:-\d+)?:\s?(?P<quote>.*)$")
+CITE_LINE = re.compile(r"^CITE\s+(?:(?P<id>C\d+)\s+)?(?P<path>[^\s:]+):(?P<line>\d+)(?:-\d+)?:\s?(?P<quote>.*)$")
+REFUTE_LINE = re.compile(r"^REFUTE\s+(?:(?P<id>C\d+)\s+)?(?P<path>[^\s:]+):(?P<line>\d+)(?:-\d+)?:\s?(?P<quote>.*)$")
 
 SUSPECT_COUNT = re.compile(r"^\d+$")
 CANDIDATE_ID = re.compile(r"\bC\d+\b")
@@ -187,6 +189,8 @@ class Notes:
     outcomes: dict = field(default_factory=dict)
     # Candidates with at least one CITE line.
     cited: set = field(default_factory=set)
+    # Candidates with at least one REFUTE line.
+    refuted: set = field(default_factory=set)
     problems: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
 
@@ -210,12 +214,20 @@ def read_notes(rows, base):
             notes.covered.append(match["path"])
         elif match := CITE_LINE.match(row):
             status, detail = check_citation(match["path"], int(match["line"]), match["quote"], base)
-            if current:
-                notes.cited.add(current)
+            target = match["id"] or current
+            if target:
+                notes.cited.add(target)
             if status in ("NOT FOUND", "WRONG LINE"):
                 notes.problems.append(f"{status:<12} {match['path']}:{match['line']}: {detail}")
             elif status == "OUTSIDE DIFF":
                 notes.warnings.append(f"{status:<12} {match['path']}:{match['line']}: {detail}")
+        elif match := REFUTE_LINE.match(row):
+            status, detail = check_citation(match["path"], int(match["line"]), match["quote"], base)
+            target = match["id"] or current
+            if target:
+                notes.refuted.add(target)
+            if status in ("NOT FOUND", "WRONG LINE"):
+                notes.problems.append(f"BAD REFUTE   {match['path']}:{match['line']}: {detail}")
         elif match := CANDIDATE_LINE.match(row):
             notes.candidates[match["id"]] = row
             current = match["id"]
@@ -259,15 +271,17 @@ def candidate_number(candidate):
     return int(candidate[1:])
 
 
-def check_outcomes(candidates, outcomes, cited):
-    """Problems with candidates and outcomes that don't pair up, and kept findings with no citation."""
+def check_outcomes(candidates, outcomes, cited, refuted=()):
+    """Problems with candidates and outcomes that don't pair up, kept findings with no citation, and refutations with no disproof."""
     problems = []
     for candidate in sorted(candidates, key=candidate_number):
         outcome = outcomes.get(candidate)
         if outcome is None:
-            problems.append(f"NO OUTCOME   {candidate}: give it Confirmed, Likely, Question, Preexisting, or Dropped")
+            problems.append(f"NO OUTCOME   {candidate}: give it Confirmed, Likely, Question, Preexisting, Refuted, or Dropped")
         elif outcome in NEEDS_CITATION and candidate not in cited:
             problems.append(f"NO CITATION  {candidate}: add a CITE line with the exact code")
+        elif outcome in NEEDS_DISPROOF and candidate not in refuted:
+            problems.append(f"NO DISPROOF  {candidate}: Refuted needs a REFUTE line quoting the code that disproves it")
     for candidate in sorted(set(outcomes) - set(candidates), key=candidate_number):
         problems.append(f"NO CANDIDATE {candidate}: it has an outcome but no line stating the suspicion")
     return problems
@@ -282,7 +296,7 @@ def main():
     problems = notes.problems + check_passes(notes.passes, len(notes.candidates))
     if args.base:
         problems += check_coverage(notes.covered, args.base)
-    problems += check_outcomes(notes.candidates, notes.outcomes, notes.cited)
+    problems += check_outcomes(notes.candidates, notes.outcomes, notes.cited, notes.refuted)
 
     for row in problems + notes.warnings:
         print(row)

@@ -103,6 +103,15 @@ Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
 First release. See [its page](docs/skills/audit-receipts.md) for how it works and how it scored, and [the results](evals/audit-receipts/RESULTS.md) for what it wasn't tested on.
 
+## review-receipts 1.2.0
+
+- **Adds `scripts/diff_context.py`:** run in Step 1 before hunting, surfacing importers outside the diff (callers to check), sibling files in changed folders, project rule/release-bar files in `<base>`, untouched test hints, runtime import cycles touching changed files, and newly added dependencies.
+- **Replaces 3 identical cheapest-model file-order passes with 3 specialized hunting lenses:** (1) *Logic & Diff*, (2) *Callers, Contracts & Siblings*, and (3) *Security, Concurrency, Rules & Tests* (including hollow/mock-heavy tests), fed by `diff_context.py` and using the same model by default.
+- **Replaces double-drop filtering (Step 4 self-verify + Step 6 refuter) with one independent verifier pass and mechanically checked `REFUTE`:** `check_review.py` now supports `Refuted` with a required `REFUTE <path>:<line>: <code that disproves it>` citation (`NO DISPROOF` / `BAD REFUTE` on failure), stopping real bugs from being dropped on hand-wavy judgments.
+- **Supports both blocking and reactive-wakeup hosts** and tightens untrusted PR/issue text rules.
+
+**Measured:** not yet run by a model (Claude CLI returned 403 `oauth_not_allowed_for_organization` during the dev benchmark attempt). 32 checker/context unit tests and 32 fixture proofs pass; `--suite fresh3` remains held out.
+
 ## review-receipts 1.1.2
 
 - **The report has one Question section, for at most one question,** matching step 5's "keep at most one Question outcome". Before, the template had a plural "Questions" list.
