@@ -8,18 +8,13 @@ Lessons are written in Standard and Deep mode, after the ledger check passes, so
 
 This section is for the lead. Before grouping findings into lessons, have the repo swept for more of each verified finding's cause.
 
-Don't do the sweep yourself. By now your context holds the whole audit, and a lead sweeping at the end of it settles for the first search. Hand it to fresh agents that raised none of the findings:
-
-- Give each one about 40 verified findings at `low` or above, keeping each slice's or flow's findings together.
-- Start them all at once, so a large audit's sweep takes minutes, rather than one agent working through every finding.
-- Number them 1, 2 and on, and give each this brief, filled in:
+Don't do the sweep yourself. By now your context holds the whole audit, and a lead sweeping at the end of it settles for the first search. Run `python3 <skill-dir>/scripts/audit.py sweep-plan <audit-dir> --write-inputs` to batch unswept verified findings (about 40 each, keeping each slice's or flow's findings together) into `inputs/SWEEP-<n>.txt`, then hand each batch to a fresh agent that raised none of the findings, all started at once:
 
 ```text
 You're sweeping a codebase audit of <repo path> at commit <commit> for more of each verified finding's cause.
-The audit folder is audits/<name>: its notes/ hold the findings (FIND, CITE) and verify/ their verdicts.
-Your findings: <their IDs>.
+Your findings are in <audit-dir>/inputs/SWEEP-<n>.txt.
 Read the section "Sweep for more of each pattern" of <skill-dir>/references/lessons.md and do what it says for each of your findings.
-Write the SWEPT lines and the new findings' FIND, CITE, FIX and LIKE lines, with IDs P<n>-1, P<n>-2 and on, to audits/<name>/notes/SWEEP-<n>.txt, the only file you may write.
+Write the SWEPT lines and the new findings' FIND, CITE, FIX and LIKE lines, with IDs P<n>-1, P<n>-2 and on, to <audit-dir>/notes/SWEEP-<n>.txt, the only file you may write.
 Don't verify the new findings or write lessons. Return only how many lines you wrote.
 ```
 

@@ -2,6 +2,15 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## audit-receipts 0.1.12
+
+- **Ranks hotspots over runtime source files only:** `scope` excludes docs and test files when ranking hotspots (falling back to all files if none qualify), so changelogs and browser specs don't crowd out source code for Deep mode's three-reader pass.
+- **Filters flow `FILE` notes out of slice spot-checks:** `verify-plan --write-inputs` includes only the slice's own reviewer `FILE` notes for spot-check files, preventing narrow flow notes from causing false `SPOT WRONG` errors.
+- **Adds `audit.py sweep-plan <dir> [--batch-size 40] [--write-inputs]`:** batches unswept verified findings (`low` and above) by slice/flow into `inputs/SWEEP-<n>.txt` for parallel sweep agents.
+- **Clarifies subagent waiting across blocking and reactive-wakeup hosts** in `SKILL.md` and `references/hosts.md`.
+
+**Measured:** not run by a model. Changes come from inspecting three recorded Mail Quilt audits; 92 script tests and 12 fixture proofs pass.
+
 ## audit-receipts 0.1.11
 
 - **Fixes all three Snyk security findings (`W007`, `W011`, `W013`):**

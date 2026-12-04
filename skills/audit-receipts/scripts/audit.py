@@ -5,6 +5,7 @@
     python3 audit.py spots  <dir>
     python3 audit.py dedupe-candidates <dir> [--window 10]
     python3 audit.py verify-plan <dir> [--batch-size 40] [--write-inputs]
+    python3 audit.py sweep-plan <dir> [--batch-size 40] [--write-inputs]
     python3 audit.py check  <dir>
     python3 audit.py report <dir>
 
@@ -49,13 +50,14 @@ sys.dont_write_bytecode = True
 from check import check
 from report import report
 from scope import DEFAULT_MAX_LINES, scope
-from verifiers import DEFAULT_BATCH_SIZE, DEFAULT_DEDUPE_WINDOW, dedupe_candidates, spots, verify_plan
+from verifiers import DEFAULT_BATCH_SIZE, DEFAULT_DEDUPE_WINDOW, dedupe_candidates, spots, sweep_plan, verify_plan
 
 COMMANDS = {
     "scope": scope,
     "spots": spots,
     "dedupe-candidates": dedupe_candidates,
     "verify-plan": verify_plan,
+    "sweep-plan": sweep_plan,
     "check": check,
     "report": report,
 }
@@ -81,6 +83,10 @@ def main():
     p.add_argument("dir")
     p.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="max low/nit findings per batch verifier")
     p.add_argument("--write-inputs", action="store_true", help="write inputs/<group>.txt for each verifier group")
+    p = commands.add_parser("sweep-plan", help="group unswept verified findings into parallel sweep batches")
+    p.add_argument("dir")
+    p.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="max findings per sweep agent")
+    p.add_argument("--write-inputs", action="store_true", help="write inputs/SWEEP-<n>.txt for each sweep agent")
     p = commands.add_parser("check", help="check the ledger")
     p.add_argument("dir")
     p = commands.add_parser("report", help="write REPORT.md from the ledger")
