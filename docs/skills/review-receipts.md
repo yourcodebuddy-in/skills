@@ -35,8 +35,8 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 | Problem | What the skill does |
 | --- | --- |
-| Bugs get missed at random | Three independent hunting passes that can't see each other. On 15 development PRs, combining three separate Haiku reviews raised the share of known issues found from 47% to 70%, not counting false positives |
-| Wrong findings | A verification step tries to disprove each suspicion by reading the code. Then a fresh subagent that didn't raise the findings tries to refute them |
+| Bugs get missed at random | Three specialized hunting passes fed by `diff_context.py` (importers outside the diff, siblings, rules, import cycles, new deps): *Logic & Diff*, *Callers, Contracts & Siblings*, and *Security, Concurrency, Rules & Tests* |
+| Wrong findings & over-dropping | One independent verifier checks every candidate against the code; `Refuted` requires a mechanically verified `REFUTE path:line: <code>` quote, and real edge-case bugs are downgraded instead of dropped |
 | Invented code or APIs | A script checks every cited line against the real file, and claims about an API must be checked rather than remembered |
 | Skipped steps | The same script rejects submitted notes if a changed file or suspicion isn't accounted for. It only helps when it runs: in testing of 1.0.0, runs reached its PASS on 27 of 35 PRs on Sonnet and 22 of 35 on Haiku |
 | Minor issues treated as deal breakers | Severity comes from one question: if this merged today and nobody touched it for a month, what exactly goes wrong, and for whom? |
@@ -56,7 +56,7 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 ## Results
 
-The current version is 1.1.2, which fixes gaps and a contradiction in 1.1.1's text. The [third fresh test](../../evals/review-receipts/RESULTS.md#third-fresh-test) measured it against no skill on 35 new pull requests; its totals are under What to expect above. Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
+The current version is 1.2.0, which adds `diff_context.py`, switches the three hunting passes to specialized lenses, and replaces double-drop verification with a single independent verifier enforcing code-cited `REFUTE` lines; it hasn't been measured by a model run yet (32 unit tests and 32 fixture proofs pass, and `--suite fresh3` remains held out). Version 1.1.2 fixed gaps and a contradiction in 1.1.1's text; the [third fresh test](../../evals/review-receipts/RESULTS.md#third-fresh-test) measured 1.1.2 against no skill on 35 new pull requests (totals under What to expect above). Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
 
 | On 35 real PRs | Recall | F1 | Reported cost per PR |
 | --- | --- | --- | --- |

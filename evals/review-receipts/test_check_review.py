@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "skills", "review-receipts", "scripts", "check_review.py")
+DIFF_CONTEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "skills", "review-receipts", "scripts", "diff_context.py")
 
 BASE_CODE = "def a():\n    return 1\n\ndef b():\n    x = 1\n    return x\n"
 HEAD_CODE = "def a():\n    return 2\n\ndef b():\n    x = 1\n    return x\n\ndef c(items):\n    for i in items:\n        print(i)\n"
@@ -170,6 +171,70 @@ class CheckerTest(unittest.TestCase):
         # With no flags at all, no changed file needs a FILE line, so these notes pass.
         code, output = self.run_checker("PASSES 3 agents 0\n", ())
         self.assertEqual(code, 0, output)
+
+
+    def test_refuted_requires_matching_refute_quote(self):
+        self.assert_fails(ONE_SUSPICION + "C1 m.py:2: bad\nC1 Refuted: guarded earlier in the file\n", "NO DISPROOF")
+        self.assert_fails(
+            ONE_SUSPICION + "C1 m.py:2: bad\nC1 Refuted: guarded earlier in the file\nREFUTE m.py:5: nonexistent_guard()\n",
+            "BAD REFUTE",
+        )
+        # Disproving code outside the diff passes with no warning.
+        code, output = self.check(
+            ONE_SUSPICION + "C1 m.py:2: bad\nC1 Refuted: b() still initializes x to 1\nREFUTE C1 m.py:5: x = 1\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("OUTSIDE DIFF", output)
+
+    def test_cite_accepts_optional_candidate_id(self):
+        code, output = self.check(
+            ONE_SUSPICION + "C1 m.py:2: bad\nC1 Confirmed: ran it and got wrong return\nCITE C1 m.py:2: return 2\n"
+        )
+        self.assertEqual(code, 0, output)
+
+
+class DiffContextTest(unittest.TestCase):
+    def test_diff_context_surfaces_importers_siblings_rules_cycles_and_deps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def write(rel, content):
+                full = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as handle:
+                    handle.write(content)
+
+            def git(*args):
+                subprocess.run(
+                    ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                    cwd=tmp, check=True, capture_output=True,
+                )
+
+            git("init", "-q", "-b", "main", "--template=")
+            write("AGENTS.md", "# rules\n")
+            write("package.json", '{"dependencies": {}}\n')
+            write("src/a.ts", "export const a = 1;\n")
+            write("src/b.ts", "import { a } from './a';\nexport const b = a + 1;\n")
+            write("src/sibling.ts", "export const s = 2;\n")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            git("checkout", "-qb", "feature")
+            write("src/a.ts", "import { b } from './b';\nexport const a = b + 1;\n")
+            write("package.json", '{"dependencies": {"lodash": "^4.17.21"}}\n')
+            git("add", "-A")
+            git("commit", "-qm", "change")
+
+            res = subprocess.run(
+                [sys.executable, DIFF_CONTEXT, "--base", "main"],
+                cwd=tmp, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            out = res.stdout
+            self.assertIn("AGENTS.md", out)
+            self.assertIn("src/a.ts <- src/b.ts", out)
+            self.assertIn("src/sibling.ts", out)
+            self.assertIn("0 test files touched", out)
+            self.assertIn("Runtime import cycles", out)
+            self.assertIn("src/a.ts -> src/b.ts -> src/a.ts", out)
+            self.assertIn("package.json: lodash", out)
 
 
 if __name__ == "__main__":
