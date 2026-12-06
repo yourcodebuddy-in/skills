@@ -432,7 +432,7 @@ class LedgerTests(unittest.TestCase):
         code, out = self.repo.check()
         self.assertNotIn("NO RETURN", out)
 
-    def test_deep_needs_a_third_reader_only_on_a_hotspot_slice(self):
+    def test_deep_needs_two_readers_on_a_hotspot_slice(self):
         edit(self.repo, "lead.txt", "MODE standard", "MODE deep")
 
         def mark_hot(path):
@@ -440,12 +440,25 @@ class LedgerTests(unittest.TestCase):
             rows = [r.rsplit("\t", 1)[0] + ("\thot" if r.startswith(f"S1\t{path}\t") else "\t") if r.startswith("S1\t") else r for r in rows]
             (self.repo.audit / "scope.tsv").write_text("\n".join(rows) + "\n")
 
+        # Non-hotspot slice in Deep mode needs only one reviewer.
         mark_hot(None)
+        (self.repo.audit / "notes/S1-a.txt").rename(self.repo.audit / "notes/S1.txt")
+        (self.repo.audit / "notes/S1-b.txt").unlink()
         code, out = self.repo.check()
-        self.assertNotIn("NO RETURN    S1-c", out)
+        self.assertNotIn("NO RETURN", out)
+        # Hotspot slice in Deep mode needs readers a and b (no longer c by default).
         mark_hot("src/orders.py")
         code, out = self.repo.check()
-        self.assertIn("NO RETURN    S1-c: no notes file; start slice S1's reader c, reading largest file first", out)
+        self.assertIn("NO RETURN    S1-a", out)
+        self.assertIn("NO RETURN    S1-b: no notes file; start slice S1's reader b, reading reversed", out)
+        self.assertNotIn("NO RETURN    S1-c", out)
+        # Adding a third reader (-c) requires a and b alongside it.
+        self.repo.write("notes/S1-c.txt", "FILE src/orders.py: read largest first; checked totals and refunds\n")
+        (self.repo.audit / "notes/S1.txt").rename(self.repo.audit / "notes/S1-a.txt")
+        code, out = self.repo.check()
+        self.assertIn("NO RETURN    S1-b", out)
+        self.assertNotIn("NO RETURN    S1-a", out)
+        self.assertNotIn("NO RETURN    S1-c", out)
 
     def test_an_empty_notes_file_is_no_return(self):
         (self.repo.audit / "notes/F1.txt").write_text("\n")
@@ -558,12 +571,17 @@ class LedgerTests(unittest.TestCase):
         code, out = self.repo.check()
         self.assertIn("SPOT WRONG", out)
 
-    def test_every_verified_finding_says_what_was_swept(self):
-        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3:", "SWEPT S1-3:")
+    def test_every_verified_medium_plus_finding_says_what_was_swept(self):
+        # Removing low findings from SWEPT still passes.
+        edit(self.repo, "lead.txt", "SWEPT S1-2 S1-3: names and messages without their value, read every def and raise in src -> no more\n", "")
+        code, out = self.repo.check()
+        self.assertEqual(code, 0, out)
+        # Removing a bar/medium+ finding from SWEPT fails with NOT SWEPT.
+        edit(self.repo, "lead.txt", 'SWEPT S1-1: grep "\\.total +" in src -> only orders.py:3\n', "")
         code, out = self.repo.check()
         self.assertEqual(code, 1, out)
-        self.assertIn("NOT SWEPT    S1-2", out)
-        self.assertNotIn("NOT SWEPT    S1-3", out)
+        self.assertIn("NOT SWEPT    S1-1", out)
+        self.assertNotIn("NOT SWEPT    S1-2", out)
 
     def test_swept_says_what_it_found(self):
         edit(self.repo, "lead.txt", "-> only orders.py:3", "only orders.py:3")
@@ -1268,16 +1286,27 @@ class VerifierWorkflowTests(unittest.TestCase):
         finally:
             repo.close()
 
-    def test_hotspots_exclude_docs_and_tests_when_source_files_exist(self):
+    def test_hotspots_exclude_docs_tests_styles_and_configs_when_source_files_exist(self):
         files = {
             **{f"src/m{i}.py": "x = 1\n" * 30 for i in range(5)},
             "docs/CHANGELOG.md": "# log\n" * 80,
             "tests/app.test.py": "assert True\n" * 80,
+            "src/styles.css": "body { color: red; }\n" * 80,
+            "package.json": '{"name": "app"}\n' * 10,
+            ".github/workflows/ci.yml": "name: CI\n" * 40,
         }
         repo = Repo(files)
         try:
             for n in range(5):
-                repo.commit({"docs/CHANGELOG.md": f"# rev {n}\n" + "# log\n" * 80, "tests/app.test.py": f"# rev {n}\n" + "assert True\n" * 80})
+                repo.commit(
+                    {
+                        "docs/CHANGELOG.md": f"# rev {n}\n" + "# log\n" * 80,
+                        "tests/app.test.py": f"# rev {n}\n" + "assert True\n" * 80,
+                        "src/styles.css": f"/* rev {n} */\n" + "body { color: red; }\n" * 80,
+                        "package.json": f'{{"name": "app", "v": {n}}}\n',
+                        ".github/workflows/ci.yml": f"# rev {n}\n" + "name: CI\n" * 40,
+                    }
+                )
             repo.commit({"src/m0.py": "# changed\n" + "x = 1\n" * 30})
             code, out = repo.scope()
             self.assertEqual(code, 0, out)
@@ -1287,7 +1316,97 @@ class VerifierWorkflowTests(unittest.TestCase):
         finally:
             repo.close()
 
-    def test_sweep_plan_batches_unswept_verified_low_plus_and_writes_inputs(self):
+    def test_migration_snapshots_are_excluded_by_default(self):
+        repo = Repo(
+            {
+                "src/app.ts": "export const x = 1;\n",
+                "packages/db/migrations/0001_init/snapshot.json": '{"version": "7"}\n',
+                "packages/db/migrations/meta/0000_snapshot.json": '{"version": "7"}\n',
+            }
+        )
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            rows = {r.split("\t")[1]: r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if "\t" in r and not r.startswith("slice")}
+            self.assertEqual(rows["packages/db/migrations/0001_init/snapshot.json"][0], "excluded")
+            self.assertEqual(rows["packages/db/migrations/0001_init/snapshot.json"][4], "migration snapshot")
+            self.assertEqual(rows["packages/db/migrations/meta/0000_snapshot.json"][0], "excluded")
+        finally:
+            repo.close()
+
+    def test_large_repo_absorbs_direct_folder_files_and_separates_test_slices(self):
+        files = {
+            **{f"packages/api/src/m{i}.ts": "export const x = 1;\n" * 60 for i in range(4)},
+            "packages/api/package.json": '{"name": "api"}\n',
+            "packages/api/tsconfig.json": '{"compilerOptions": {}}\n',
+            **{f"packages/api/test/m{i}.test.ts": "test('x', () => {});\n" * 60 for i in range(3)},
+        }
+        repo = Repo(files)
+        try:
+            code, out = repo.scope("--max-lines", "150")
+            self.assertEqual(code, 0, out)
+            rows = [r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S")]
+            by_slice = {}
+            for s, path, lines, *_ in rows:
+                by_slice.setdefault(s, []).append((path, int(lines)))
+            # package.json + tsconfig.json (2 lines total) are absorbed into an api src slice rather than a 2-line slice.
+            self.assertFalse(any(sum(l for _, l in items) < 10 for items in by_slice.values()), by_slice)
+            # Test files are packed into their own [tests] slice(s) at 2x max_lines.
+            self.assertIn("[tests]", out)
+            self.assertIn("estimated subagents", out)
+        finally:
+            repo.close()
+
+    def test_verify_plan_packs_small_medium_slices_and_shards_oversized_owners(self):
+        repo = Repo(
+            {
+                "src/a.py": ORDERS,
+                "src/b.py": ORDERS,
+                "src/c.py": ORDERS,
+            }
+        )
+        try:
+            repo.scope("--max-lines", "10")
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/a.py: orders and refunds helper module; checked fee and refund\n"
+                "FIND S1-1 src/a.py:3 medium bug: total can be None\nCITE S1-1 src/a.py:3: total = order.total + fee\n",
+            )
+            repo.write(
+                "notes/S2.txt",
+                "FILE src/b.py: second orders helper module; checked fee and refund\n"
+                "FIND S2-1 src/b.py:3 medium bug: total can be None\nCITE S2-1 src/b.py:3: total = order.total + fee\n",
+            )
+            repo.write(
+                "notes/S3.txt",
+                "FILE src/c.py: third orders helper module; checked fee and refund\n"
+                "FIND S3-1 src/c.py:3 high bug: total can be None\nCITE S3-1 src/c.py:3: total = order.total + fee\n",
+            )
+            code, out = run(["verify-plan", str(repo.audit), "--verify-size", "3", "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("verify-1 (S1 S2 S3): one verifier for 3 at medium or above: S1-1 S2-1 S3-1", out)
+            v1 = (repo.audit / "inputs/verify-1.txt").read_text()
+            self.assertIn("FIND S1-1", v1)
+            self.assertIn("FIND S2-1", v1)
+            self.assertIn("FIND S3-1", v1)
+            # Oversized single owner (> 2 * verify_size) shards cleanly.
+            repo.write(
+                "notes/F1.txt",
+                "\n".join(
+                    f"FIND F1-{i} src/a.py:3 medium bug: issue {i}\nCITE F1-{i} src/a.py:3: total = order.total + fee"
+                    for i in range(1, 8)
+                )
+                + "\n",
+            )
+            code, out = run(["verify-plan", str(repo.audit), "--verify-size", "3", "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("F1-1: one verifier for 3 at medium or above:", out)
+            self.assertIn("F1-2: one verifier for 3 at medium or above:", out)
+            self.assertIn("F1-3: one verifier for 1 at medium or above:", out)
+        finally:
+            repo.close()
+
+    def test_sweep_plan_defaults_to_medium_plus_and_supports_include_low(self):
         repo = Repo(self.SAMPLE)
         try:
             repo.scope()
@@ -1316,11 +1435,17 @@ class VerifierWorkflowTests(unittest.TestCase):
             code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "1", "--write-inputs"], repo.root)
             self.assertEqual(code, 0, out)
             self.assertIn("SWEEP-1: 1 findings: S1-1", out)
-            self.assertIn("SWEEP-2: 1 findings: S1-2", out)
+            self.assertNotIn("S1-2", out)
             self.assertNotIn("S1-3", out)
             self.assertNotIn("S1-4", out)
             self.assertIn("FIND S1-1", (repo.audit / "inputs/SWEEP-1.txt").read_text())
             self.assertIn("VERDICT S1-1 Confirmed", (repo.audit / "inputs/SWEEP-1.txt").read_text())
+            # Opt-in --include-low brings back verified low findings.
+            code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "1", "--include-low"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("SWEEP-1: 1 findings: S1-1", out)
+            self.assertIn("SWEEP-2: 1 findings: S1-2", out)
+            self.assertNotIn("S1-3", out)
         finally:
             repo.close()
 

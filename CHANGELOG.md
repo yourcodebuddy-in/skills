@@ -2,6 +2,16 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## audit-receipts 0.1.13
+
+- **Packs `medium+` verifiers into balanced groups:** `verify-plan` packs neighboring slices/flows into verifier groups of up to `--verify-size 15` findings (`verify-1`, `verify-2`, ...; solo owners keep their own name, oversized single owners >30 findings shard). Replayed on a 151k-line Deep audit, this cut `medium+` verifiers from 62 (averaging 3.6 findings each) to 18.
+- **Sweeps `medium` and above by default:** `check` (`NOT SWEPT`) and `sweep-plan` now require sweeping verified findings at `medium` and above (`--include-low` restores `low` sweeps). In the 151k-line audit, 362 `low` parents produced 0 `bar`/`high` findings and 118 `NO LESSON` errors; sweeping `medium+` cuts sweep batches from 16 to 6 while keeping 100% of `bar`/`high` sweep catches. Lessons still accept `low` findings when linked.
+- **Cuts slice fragmentation, excludes styles/configs from hotspots, and separates `[tests]` slices:** `scope` now excludes CSS/JSON/YAML/TOML/`.github/` from hotspot ranking, auto-excludes Drizzle migration snapshots (`migrations/**/snapshot.json`), absorbs small direct-folder files (like `package.json`/`tsconfig.json`) into same-folder slices, merges tiny hotspot slices, packs test files into separate `[tests]` slices at `2× --max-lines` on large repos, and prints an estimated subagent count per mode. Replayed on a 156k-line monorepo, this cut 60 slices (13 hotspots) to 47 slices (10 runtime-only hotspots, 14 `[tests]`).
+- **Deep mode uses two hotspot readers (`a`, `b`) by default** (adding reader `c` only when asked), cutting a third of hotspot reading cost after the 26 extra `-b`/`-c` readers on the 151k-line audit added 0 unique `bar`/`high` findings.
+- **Adds concurrency waves, subagent cleanup, tiered-model routing, and tighter Flow/`SYS` guidance:** caps parallel waves to 8–12 concurrent subagents to prevent network/NAT saturation and stalls, directs leads to reap finished subagents after each phase, adds a tiered-model role table for repos >20k lines in `references/hosts.md`, warns on wide `--since` follow-ups, and focuses Flow/`SYS` agents on execution paths and package boundaries (~15–40 files) rather than 100+ file rereads.
+
+**Measured:** not run by a model. Changes come from inspecting three recorded 131k–151k LOC Mail Quilt Deep audits and replaying `scope`, `verify-plan` and `sweep-plan` on the real repo and saved ledger; 95 script tests and 12 fixture proofs pass.
+
 ## audit-receipts 0.1.12
 
 - **Ranks hotspots over runtime source files only:** `scope` excludes docs and test files when ranking hotspots (falling back to all files if none qualify), so changelogs and browser specs don't crowd out source code for Deep mode's three-reader pass.
