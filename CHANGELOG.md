@@ -2,6 +2,14 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## review-receipts 1.2.1
+
+- **Fixes `diff_context.py` gaps:** implements Go internal module import parsing, JS/TS workspace package (`package.json` `name`/`exports`) and `tsconfig.json` `@/` path-alias resolution, `pyproject.toml` dependency detection (PEP 621 and Poetry), and `skills-lock.json` / migration snapshot exclusions.
+- **Closes the `Dropped` escape hatch & adds `references/verifying.md`:** `check_review.py` now rejects `Dropped` outcomes unless explicitly prefixed with `taste:` or `uncheckable:` (`BAD DROP`), accepts installed library citations (`<package>@<version> <path>:<line>`), strips markdown list bullets/backticks around ledger lines, and syncs `SKIPPED_FILES` with `diff_context.py`. Step 4 now gives the verifier a dedicated brief and exact return template.
+- **Right-sizes cost and aligns model routing:** adds a `Small` tier (`PASSES 2 small <n>`) for ≤30-line non-security diffs, aligns Step 2 with `docs/skills/review-receipts.md` to prefer a fast/cheaper model for hunting passes while keeping the strong model for lead and verifier, adds a secret-redaction ground rule and subagent cleanup note, and fixes a stale `step 8` reference in `SKILL.md`.
+
+**Measured:** not run by a model (`--suite fresh3` remains held out). All unit tests and 32 fixture proofs pass.
+
 ## audit-receipts 0.1.13
 
 - **Packs `medium+` verifiers into balanced groups:** `verify-plan` packs neighboring slices/flows into verifier groups of up to `--verify-size 15` findings (`verify-1`, `verify-2`, ...; solo owners keep their own name, oversized single owners >30 findings shard). Replayed on a 151k-line Deep audit, this cut `medium+` verifiers from 62 (averaging 3.6 findings each) to 18.

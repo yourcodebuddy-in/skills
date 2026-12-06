@@ -192,6 +192,69 @@ class CheckerTest(unittest.TestCase):
         )
         self.assertEqual(code, 0, output)
 
+    def test_dropped_requires_taste_or_uncheckable_prefix(self):
+        self.assert_fails(
+            ONE_SUSPICION + "C1 m.py:2: bad\nC1 Dropped: callers never pass None today so harmless\n",
+            "BAD DROP",
+        )
+        code, output = self.check(
+            ONE_SUSPICION + "C1 m.py:2: naming\nC1 Dropped: taste: prefers a different helper name with no clarity bug\n"
+        )
+        self.assertEqual(code, 0, output)
+        code, output = self.check(
+            ONE_SUSPICION + "C1 m.py:2: external\nC1 Dropped: uncheckable: external webhook payload format is not in repo\n"
+        )
+        self.assertEqual(code, 0, output)
+
+    def test_small_passes_tier_requires_two_passes_and_count(self):
+        code, output = self.check(GOOD_NOTES.replace(PASSES, "PASSES 2 small 0"))
+        self.assertEqual(code, 0, output)
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 1 small 0"), "TOO FEW PASSES")
+        self.assert_fails(GOOD_NOTES.replace(PASSES, "PASSES 2 small 20"), "LIST TRIMMED")
+
+    def test_markdown_bullets_and_backticks_are_stripped(self):
+        notes = (
+            "- `PASSES 3 agents 1`\n"
+            "- FILE m.py: C1\n"
+            "* FILE gone.py: no candidates, deleted and unused\n"
+            "- C1 m.py:2: returns two now\n"
+            "- C1 Confirmed: ran it and got two back\n"
+            "- `CITE C1 m.py:2: return 2`\n"
+        )
+        code, output = self.check(notes)
+        self.assertEqual(code, 0, output)
+
+    def test_installed_library_quote_checked_and_uninstalled_warns(self):
+        lib_dir = os.path.join(self.folder.name, "node_modules", "demo-lib")
+        os.makedirs(os.path.join(lib_dir, "dist"), exist_ok=True)
+        with open(os.path.join(lib_dir, "package.json"), "w", encoding="utf-8") as h:
+            h.write('{"name": "demo-lib", "version": "1.2.3"}\n')
+        with open(os.path.join(lib_dir, "dist", "index.js"), "w", encoding="utf-8") as h:
+            h.write("const a = 1;\nexport const limit = 100;\n")
+        code, output = self.check(
+            ONE_SUSPICION
+            + "C1 m.py:2: exceeds limit\n"
+            + "C1 Confirmed: checked installed demo-lib source\n"
+            + "CITE C1 demo-lib@1.2.3 dist/index.js:2: export const limit = 100;\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("UNCHECKED", output)
+        self.assert_fails(
+            ONE_SUSPICION
+            + "C1 m.py:2: exceeds limit\n"
+            + "C1 Confirmed: checked installed demo-lib source\n"
+            + "CITE C1 demo-lib@1.2.3 dist/index.js:2: wrong text\n",
+            "NOT FOUND",
+        )
+        code, output = self.check(
+            ONE_SUSPICION
+            + "C1 m.py:2: exceeds limit\n"
+            + "C1 Confirmed: checked uninstalled lib\n"
+            + "CITE C1 missing-lib@9.0.0 dist/index.js:2: export const x = 1;\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("UNCHECKED", output)
+
 
 class DiffContextTest(unittest.TestCase):
     def test_diff_context_surfaces_importers_siblings_rules_cycles_and_deps(self):
@@ -235,6 +298,56 @@ class DiffContextTest(unittest.TestCase):
             self.assertIn("Runtime import cycles", out)
             self.assertIn("src/a.ts -> src/b.ts -> src/a.ts", out)
             self.assertIn("package.json: lodash", out)
+
+    def test_diff_context_resolves_go_workspace_aliases_pyproject_and_skips_skills(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def write(rel, content):
+                full = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w", encoding="utf-8") as handle:
+                    handle.write(content)
+
+            def git(*args):
+                subprocess.run(
+                    ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args],
+                    cwd=tmp, check=True, capture_output=True,
+                )
+
+            git("init", "-q", "-b", "main", "--template=")
+            write("skills-lock.json", '{"skills": {"ext": {}}}\n')
+            write(".agents/skills/ext/AGENTS.md", "# external skill\n")
+            write("go.mod", "module example.com/app\n\ngo 1.22\n")
+            write("pkg/auth/auth.go", "package auth\nfunc Check() bool { return true }\n")
+            write("cmd/srv/main.go", 'package main\nimport "example.com/app/pkg/auth"\nfunc main() { auth.Check() }\n')
+            write("packages/core/package.json", '{"name": "@repo/core", "exports": {".": "./dist/index.js"}}\n')
+            write("packages/core/src/index.ts", "export const core = 1;\n")
+            write("apps/web/tsconfig.json", '{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}\n')
+            write("apps/web/src/util.ts", "export const u = 1;\n")
+            write("apps/web/src/app.ts", 'import { core } from "@repo/core";\nimport { u } from "@/util";\nexport const x = core + u;\n')
+            write("pyproject.toml", '[project]\nname = "demo"\ndependencies = ["httpx>=0.27"]\n')
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            git("checkout", "-qb", "feature")
+            write("pkg/auth/auth.go", "package auth\nfunc Check() bool { return false }\n")
+            write("packages/core/src/index.ts", "export const core = 2;\n")
+            write("apps/web/src/util.ts", "export const u = 2;\n")
+            write("pyproject.toml", '[project]\nname = "demo"\ndependencies = ["httpx>=0.27", "pydantic>=2"]\n')
+            write("packages/db/migrations/0001_init/snapshot.json", '{"version": "7"}\n')
+            git("add", "-A")
+            git("commit", "-qm", "change")
+
+            res = subprocess.run(
+                [sys.executable, DIFF_CONTEXT, "--base", "main"],
+                cwd=tmp, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            out = res.stdout
+            self.assertIn("pkg/auth/auth.go <- cmd/srv/main.go", out)
+            self.assertIn("packages/core/src/index.ts <- apps/web/src/app.ts", out)
+            self.assertIn("apps/web/src/util.ts <- apps/web/src/app.ts", out)
+            self.assertIn("pyproject.toml: pydantic", out)
+            self.assertNotIn("snapshot.json", out)
+            self.assertNotIn(".agents/skills/ext", out)
 
 
 if __name__ == "__main__":
