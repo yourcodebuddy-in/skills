@@ -188,11 +188,14 @@ export function agyRun(events, files, repo) {
       .map((p) => p.match(/\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
       .filter(Boolean),
   )];
-  const auditDirs = [...new Set(
-    toolSteps
+  const auditDirs = [...new Set([
+    ...toolSteps
       .map((s) => String(s.tool_info?.parameters?.CommandLine ?? ""))
       .flatMap((cmd) => [...cmd.matchAll(/audit\.py\s+scope\b[^\n]*?--out\s+['"]?([^\s'"]+)/g)].map((m) => m[1])),
-  )];
+    ...toolSteps
+      .map((s) => String(s.tool_info?.output ?? ""))
+      .flatMap((out) => [...out.matchAll(/wrote\s+(\/[^\s]+?)\/(?:scope\.tsv|REPORT\.md)\b/g)].map((m) => m[1])),
+  ])];
   const usage = result.usage ?? {};
   return {
     answer: result.response ?? "",
