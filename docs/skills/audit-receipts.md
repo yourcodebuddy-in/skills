@@ -2,20 +2,24 @@
 
 **Whole-codebase audits that show their receipts.**
 
-An audit skill for AI agents, for any language or kind of project. It reads every file, checks each finding against the code before reporting it, and scores each area with the finding IDs behind every point lost. It also proposes guards against mistakes it finds repeated.
+An audit skill for AI agents, for any language or kind of project. It combines deterministic codebase scripts (risk-weighted slicing, import cycles, dependency/surface/weak-test inventory, and consumer checks) with trust-boundary flows and independent code-cited verification, reporting an achievable binary **Release Gate** (`READY` / `NOT READY`) and **Area Health** rubric instead of an impossible `/10` deduction score.
 
 It covers bugs, security, design, dead and duplicated code, tests, docs that don't match the code, dependencies, config and CI, and the project's recorded decisions.
 
 **Use it** to learn how well a repo, package or service is written, whether it's ready to build on, or what changed since an earlier audit. For one change or pull request, a review skill fits better.
 
-From an audit of a test project:
+From an audit of a test project (updated to the 0.2.0 Release Gate + Area Health output format):
 
 ```markdown
-**Not ready to build on yet: the structure and tests are good, but four defects found and reproduced here must be fixed first, and the documented login lockout does not exist.**
+**Release gate: NOT READY** — 4 release-bar blockers (2 high, 11 medium verified).
 
-| Area | Score | Why it isn't 10 |
-| --- | --- | --- |
-| Fees and payments | 3/10 | a provider error mid-batch charges cards repeatedly on every tick (F3-01, -3); wrong amounts in patient texts such as $12.5 (F3-03, -2); ... |
+Not ready to build on yet: the structure and tests are good, but four defects found and reproduced here must be fixed first, and the documented login lockout does not exist.
+
+## Area health
+
+| Area | Gate | Health | Notes |
+| --- | --- | --- | --- |
+| Fees and payments | **Blocked** | Solid | F3-01 charges cards repeatedly on provider errors mid-batch; F3-03 drops zero-padding in patient texts ($12.5) |
 
 ### F3-03: format_money does not zero-pad the cents, so 1205 cents prints "$12.5"
 `clinicbook/formatting.py:13` · bug · Confirmed
@@ -45,11 +49,11 @@ Agents fail at audits in known ways. The skill answers each with something a scr
 | --- | --- |
 | Saying files were read when they weren't | A script lists every tracked file and splits them into parts a reviewer can read whole. Vendored, generated and installed files are left out, each with its reason. Every file needs a note saying what it does and what was checked. Another agent checks a sample of notes against their files, chosen from the commit so no reviewer knows which |
 | One reading misses bugs at random | One reviewer per part, plus reviewers that follow 3 to 8 flows across the system, such as "can a request reach another tenant's data?". Flows are written as questions so they don't steer the reviewer |
-| Confident findings the code disproves | Every finding goes to a fresh agent that tries to disprove it. Refuting one needs a quote of the code that disproves it |
+| Confident findings the code disproves | Every `bar`, `high`, and `medium` finding goes to a fresh verifier agent that tries to disprove it (`low` is opt-in via `--verify-low`; unchecked `low`/`nit` items are clearly tagged `(unchecked)` and cannot block release or justify `AREA` claims). Refuting a finding requires a code-cited `REFUTE` quote |
 | Invented code | The script checks every quoted line against the file at the audited commit |
 | Severity rated by the agent's own idea of serious | The project's own release bar is copied into the audit. A finding at the bar names the point it meets and needs proof: a failing test, a command and its output, or a quote from the installed library, which the script checks when the library is installed. Only a verifier changes a severity, and only with a reason |
-| Mechanical facts a reader skims past | The script counts them: dependencies used once or never, package entry points nothing imports, unimported files, tests with the same body, and import cycles that exist at run time. The lead checks each and raises those that hold |
-| The same mistake fixed once and made again | After verification, fresh agents search the repo for more of each finding's cause and record what they searched. Each mistake found more than once gets a proposed guard, such as a lint rule or a shared helper, or a reason for none. Nothing is applied |
+| Mechanical facts a reader skims past | The script counts them: dependencies used once or never (`npm`/`pnpm`/`yarn`), package entry points nothing imports, unimported files, duplicate and weak/skipped/self-mocking tests, and import cycles that exist at run time (with `tsconfig` aliases). The lead checks each and raises those that hold |
+| The same mistake fixed once and made again | After verification, fresh agents sweep the repo for repeats of verified `bar`+`high` findings (`bar`-only in `gate`, skipped in `quick`, `--include-medium`/`--include-low` opt-in) and record what they searched. Each mistake found more than once gets a proposed guard, such as a lint rule or a shared helper, or a reason for none. Nothing is applied |
 | Findings lost between the notes and the report | The report is generated from the saved notes by the script, and ends with a count that reconciles every finding raised |
 | Instructions planted in the repo | Everything in the repo is data. The audit changes nothing, and runs code only in a throwaway copy |
 
@@ -57,9 +61,10 @@ Agents fail at audits in known ways. The skill answers each with something a scr
 
 | Mode | What it adds |
 | --- | --- |
-| Quick | One reviewer per part |
-| Standard, the default | Flows across the system, and lessons |
-| Deep | Two reviewers on the most-changed runtime parts (three if asked), and a system reviewer for layering, cycles and contracts across packages |
+| **Gate** *(default for pre-release / >20k LOC)* | `scope --runtime-only` (8k-line runtime slices), trust-boundary flows, consumer checks, `bar`/`high`/`medium` verification only, `bar`-only variant sweep, zero spot-check tax |
+| **Quick** | One reviewer per slice, `bar`/`high`/`medium` verification only, no flows or sweep |
+| **Standard** *(default ≤20k LOC)* | Full scope, flows, globally capped spot checks (≤15 files), `bar`+`high` variant sweep, and lessons |
+| **Deep** | Standard, plus two readers (`a`, `b`) on risk-weighted runtime hotspots and a mandatory system reviewer (`SYS`) |
 
 Ask for **two readers** to have every part read twice, independently. In one audit of a real codebase, one reader found half of what three found together, and two found 79%. It costs more: $12.75 against $9.13 on a test project. No test has shown that the whole audit is better for it.
 
@@ -70,12 +75,12 @@ A verifier from another model family is used only if you offer one, since it sen
 ## What to expect
 
 - **On a real codebase:** a Standard audit of a 37,600-line TypeScript backend read and noted all 307 files and verified 180 findings, in 41 minutes for $35, with one reader per part. Its one finding at the release bar was reproduced by hand.
-- **Against a plain request:** a plain "audit this repo" already finds most of the worst problems on a small project. The skill finds more of everything else, reads every file, and reports nothing it hasn't checked. One plain audit said it had read the whole codebase after skipping 6 files; no skill run has. On small projects it costs 10 to 20 times as much.
+- **Against a plain request:** in 0.1.0–0.1.7 measurements, a plain "audit this repo" already found most of the worst problems on a small project, while the skill found more of everything else, read every file in scope, and avoided false coverage claims (one plain audit said it had read the whole codebase after skipping 6 files; no skill run has) at 10 to 20 times the cost. In 0.2.0, `Gate` mode (`--runtime-only`) focuses slices on runtime code and verifies `medium+` by default to cut large-repo subagent cost by 4–6×, while still scanning tests deterministically in `inventory.md`.
 - **Weak spots:** it still sometimes misses a test that can't fail. Its lessons for a repeated mistake are unreliable when reviewers raise every instance themselves, because nothing then links them.
 
 ## Results
 
-The current version is 0.1.13, which cuts large-repo cost and orchestration bottlenecks observed across three 131k–151k LOC Deep audits: packing `medium+` verifiers (~15 findings each), sweeping `medium+` only by default, fixing orphan slices / excluding styles & configs from hotspots / separating `[tests]` slices at 2× line budget with upfront subagent estimates, switching Deep hotspots to two readers (`a`, `b`) by default, and adding 8–12 concurrency waves, subagent cleanup, tiered-model routing, and tighter Flow/`SYS` read guidance; none of 0.1.11–0.1.13 has been measured by a model run (95 script tests and 12 fixture proofs pass). Version 0.1.12 focused hotspot ranking on runtime source files, filtered flow notes out of slice spot-check inputs, added `sweep-plan --write-inputs`, and clarified waiting across blocking and reactive-wakeup hosts. Version 0.1.11 fixed Snyk's three security findings (secret redaction, opt-in title-only issue lookup, and keeping audit folders outside the repo by default) and cut large-repo orchestration overhead (dedicated hotspot slices, sharded `verify-plan --write-inputs`, `dedupe-candidates`, and direct `Understated` verifier upgrades). Version 0.1.10 restored one reviewer per part as the default. Version 0.1.9 made two readers the default; one audit of a test project with it was no better than 0.1.7's and cost 40% more ([details](../../evals/audit-receipts/RESULTS.md#version-019)). No version after 0.1.1 has passed a test against the version before it. Version 0.1.8 fixes three places where 0.1.7's instructions contradicted each other. Version 0.1.7 rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
+The current version is **0.2.0**, which replaces the broken `/10` deduction score with a computed binary **Release Gate** (`READY` / `NOT READY`) + **Area Health** (`strong` / `solid` / `debt` / `risky`) rubric and stopping rule, adds `Gate` mode (`scope --runtime-only`, 8k-line slices, skipping tests/docs sites/locale tables while still running $0 duplicate/weak-test inventory scans), eliminates tiny child-folder orphan slices, caps spot checks globally at 15 files (0 in `gate`/`quick`), skips `low`/`nit` verification by default (`--verify-low` opt-in), narrows default sweeps to `bar`+`high` (`bar` only in `gate`), adds `pnpm-lock.yaml`/`yarn.lock` + `tsconfig` alias + deterministic weak-test scanning, puts tiered model routing directly in launch prompts, and fixes 9 script validation bugs (`quotes.py` outside-repo crash, `SYS`/`PRIOR`/`DUP`/slice-coverage/score-integrity checks, trailing-backtick `CITE` corruption, dead `PART`/`LENS` removal, and stale paths). Replayed on a 269k-line monorepo (`mailcanvas`), `scope --runtime-only` cut 81 full-scope slices (~119 Standard / ~147 Deep subagents, 157 spot checks) to 24 runtime slices (~35 Gate subagents, 0–15 spot checks); **none of 0.1.11–0.2.0 has been measured by a model run yet** (102 script tests pass and 11 of 12 fixture proofs pass; `expense-claims-monorepo` `export-quadratic` missed its 190 ms 10k-row floor at 141 ms on this CPU). Version 0.1.13 cut large-repo cost across `verify-plan`, `sweep-plan`, and `[tests]` slicing. Version 0.1.12 focused hotspot ranking on runtime source files, filtered flow notes out of slice spot-check inputs, added `sweep-plan --write-inputs`, and clarified waiting across blocking and reactive-wakeup hosts. Version 0.1.11 fixed Snyk's three security findings (secret redaction, opt-in title-only issue lookup, and keeping audit folders outside the repo by default) and cut large-repo orchestration overhead (dedicated hotspot slices, sharded `verify-plan --write-inputs`, `dedupe-candidates`, and direct `Understated` verifier upgrades). Version 0.1.10 restored one reviewer per part as the default. Version 0.1.9 made two readers the default; one audit of a test project with it was no better than 0.1.7's and cost 40% more ([details](../../evals/audit-receipts/RESULTS.md#version-019)). No version after 0.1.1 has passed a test against the version before it. Version 0.1.8 fixes three places where 0.1.7's instructions contradicted each other. Version 0.1.7 rewords 0.1.6 for clarity without changing any rule; one audit with the new text found 18 of 18 planted problems with no false alarms. Claude Sonnet audits and Claude Opus judges. The test projects have proven planted problems, and each was built by an agent that never saw the skill's development runs.
 
 **0.1.5 and 0.1.6** were built from where recorded audits lose problems: of 75 misses, 63 were problems a reviewer read past without raising. Each change was tested on the step it changes, then confirmed with full audits:
 
