@@ -83,8 +83,9 @@ if (command === "proofs") {
   console.error(`judge prompt for ${relative(WORKSPACE, chosen.runDir)}; schema fields: ${judgeSchema(chosen.evalCase, Boolean(timing.followup)).required.join(", ")}`);
   console.log(judgePrompt(chosen.evalCase, readFileSync(join(chosen.runDir, "outputs/review.md"), "utf8"), timing));
 } else if (command === "grade") {
-  const judgeModel = options["judge-model"] ?? DEFAULT_JUDGE_MODEL;
-  const tasks = listRuns(iterationDir).filter((r) => chosenCases.includes(r.evalCase)).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel));
+  const judgeHost = options["judge-host"] ?? (options.host === "agy" ? "agy" : "claude");
+  const judgeModel = options["judge-model"] ?? (judgeHost === "agy" ? "gemini-4-neon-medium" : DEFAULT_JUDGE_MODEL);
+  const tasks = listRuns(iterationDir).filter((r) => chosenCases.includes(r.evalCase)).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel, judgeHost));
   await pool(tasks, Number(options.jobs ?? 2));
 } else if (command === "funnel") {
   funnel(iterationDir);

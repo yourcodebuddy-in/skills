@@ -550,26 +550,26 @@ def print_budget(slices, hot=(), runtime_only=False):
         return
     hot_slices = sum(1 for members in slices if any(p in hot for p, _ in members))
     test_slices = sum(1 for members in slices if members and all(TEST_FILE.search(p) for p, _ in members))
-    flows = 0 if total_slices <= 1 else min(8, max(3, math.ceil(total_slices / 6)))
-    # Medium+ only verification (~12 findings/group), no nit/low verification bloat, bar/high-only sweeps.
+    flows_gate = 0 if total_slices <= 1 else min(3, total_slices)
+    flows_std = 0 if total_slices <= 1 else (min(3, total_slices) if total_slices <= 4 else min(6, max(3, math.ceil(total_slices / 6))))
+    # Medium+ only verification (~12 findings/group), no nit/low verification bloat; sweeps only in standard/deep.
     est_verify = max(1, math.ceil(total_slices / 4))
-    est_sweep_gate = 1
     est_sweep_std = max(1, math.ceil(total_slices / 15))
     test_note = f", {test_slices} test-only" if test_slices else ""
-    gate_total = total_slices + flows + est_verify + est_sweep_gate
+    gate_total = total_slices + flows_gate + est_verify
     quick_total = total_slices + est_verify
-    std_total = total_slices + flows + est_verify + est_sweep_std
-    deep_total = total_slices + hot_slices + flows + 1 + est_verify + est_sweep_std
+    std_total = total_slices + flows_std + est_verify + est_sweep_std
+    deep_total = total_slices + hot_slices + flows_std + 1 + est_verify + est_sweep_std
     print(f"estimated subagents for this scope ({total_slices} slices: {hot_slices} hotspot{test_note}; run in waves of 8-12):")
     if runtime_only:
-        print(f"  gate:     ~{gate_total} ({total_slices} slice + {flows} flow + ~{est_verify} verify + ~{est_sweep_gate} bar-sweep)")
+        print(f"  gate:     ~{gate_total} ({total_slices} slice + {flows_gate} flow + ~{est_verify} verify; 2 waves, no sweep)")
         print(f"  quick:    ~{quick_total} ({total_slices} slice + ~{est_verify} verify)")
         if gate_total > COST_CIRCUIT_BREAKER:
             print(f"COST WARNING: >{COST_CIRCUIT_BREAKER} subagents estimated (~{gate_total} in gate); narrow target paths (e.g. packages/) or use tiered models to avoid burning quota")
     else:
         print(f"  quick:    ~{quick_total} ({total_slices} slice + ~{est_verify} verify)")
-        print(f"  standard: ~{std_total} ({total_slices} slice + {flows} flow + ~{est_verify} verify + ~{est_sweep_std} bar/high-sweep)")
-        print(f"  deep:     ~{deep_total} ({total_slices + hot_slices} slice/hotspot-2x + {flows} flow + 1 sys + ~{est_verify} verify + ~{est_sweep_std} bar/high-sweep)")
+        print(f"  standard: ~{std_total} ({total_slices} slice + {flows_std} flow + ~{est_verify} verify + ~{est_sweep_std} bar/high-sweep)")
+        print(f"  deep:     ~{deep_total} ({total_slices + hot_slices} slice/hotspot-2x + {flows_std} flow + 1 sys + ~{est_verify} verify + ~{est_sweep_std} bar/high-sweep)")
         if std_total > COST_CIRCUIT_BREAKER or deep_total > COST_CIRCUIT_BREAKER:
             high_est = std_total if std_total > COST_CIRCUIT_BREAKER else deep_total
             mode_name = "standard" if std_total > COST_CIRCUIT_BREAKER else "deep"

@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { HOSTS, LIMIT_STOP, hitUsageLimit, limitReached, runAgent } from "./agents.mjs";
 import { listRuns, readJson, ROOT, WORKSPACE } from "./cases.mjs";
 import { buildRepo, git, repoFiles } from "./repos.mjs";
-import { claudeFilesOpened, claudeRun, codexRun, codexSessions, parseEvents, readSessions } from "./transcripts.mjs";
+import { agyRun, claudeFilesOpened, claudeRun, codexRun, codexSessions, parseEvents, readSessions } from "./transcripts.mjs";
 
 // What each configuration installs: no skill, or a skill folder, with words added to the prompt.
 export const CONFIGS = {
@@ -16,6 +16,7 @@ export const CONFIGS = {
   with_skill: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts") },
   with_skill_forced: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), force: true },
   // The same skill, asked for a mode or for the smaller model, as a person would ask.
+  with_skill_gate: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use Gate mode." },
   with_skill_quick: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use Quick mode." },
   with_skill_deep: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use Deep mode." },
   with_skill_small: { name: "audit-receipts", path: join(ROOT, "skills/audit-receipts"), extra: "Use your smaller model for the roles the skill allows it in." },
@@ -82,21 +83,36 @@ function printDryRun({ evalCase, label, runIndex, host, repo, files, skill, earl
 // The agent's stdout read by its host's reader. A Codex run's session files are copied into outputs/sessions.
 function readRun(host, stdout, started, outputs, files, repo) {
   const events = parseEvents(stdout);
+  if (host.name === "agy") return agyRun(events, files, repo);
   if (host.name !== "codex") return claudeRun(events, files, repo);
   const threadId = events.find((event) => event.type === "thread.started")?.thread_id;
   return codexRun(events, codexSessions(threadId, started, join(outputs, "sessions")), files, repo);
 }
 
-// Copies the audit folders this run wrote into outputs/audit, and returns their REPORT.md files joined.
-// A follow-up's earlier folder isn't its work, so it's left out.
-function saveAudits(repo, earlierFolder, outputs) {
-  const auditDir = join(repo, "audits");
+// Copies the audit folders this run wrote (inside repo/audits/ OR external /tmp audit dirs from `audit.py scope --out`)
+// into outputs/audit, and returns their REPORT.md files joined. A follow-up's earlier folder isn't its work, so it's left out.
+function saveAudits(repo, earlierFolder, outputs, extraDirs = []) {
   let report = "";
-  if (!existsSync(auditDir)) return report;
-  for (const name of readdirSync(auditDir).filter((entry) => entry !== earlierFolder)) {
-    cpSync(join(auditDir, name), join(outputs, "audit", name), { recursive: true });
-    const path = join(auditDir, name, "REPORT.md");
+  const seen = new Set();
+  const collect = (srcDir, name) => {
+    const resolved = resolve(srcDir);
+    if (seen.has(resolved) || !existsSync(resolved) || !existsSync(join(resolved, "scope.tsv"))) return;
+    seen.add(resolved);
+    cpSync(resolved, join(outputs, "audit", name), { recursive: true });
+    const path = join(resolved, "REPORT.md");
     if (existsSync(path)) report += readFileSync(path, "utf8");
+  };
+  const auditDir = join(repo, "audits");
+  if (existsSync(auditDir)) {
+    for (const name of readdirSync(auditDir).filter((entry) => entry !== earlierFolder)) {
+      collect(join(auditDir, name), name);
+    }
+  }
+  for (const raw of extraDirs) {
+    const candidate = raw.startsWith("/") ? raw : resolve(repo, raw);
+    if (candidate.startsWith("/tmp/") || candidate.startsWith("/private/tmp/") || candidate.startsWith("/private/var/folders/") || candidate.startsWith("/var/folders/")) {
+      collect(candidate, basename(candidate));
+    }
   }
   return report;
 }
@@ -138,7 +154,7 @@ export async function runOne(evalCase, configName, runIndex, iterationDir, { hos
   const run = readRun(host, stdout, started, outputs, files, repo);
   const { answer, opened } = run;
   writeFileSync(join(outputs, "answer.md"), answer);
-  const report = saveAudits(repo, earlier?.folder, outputs);
+  const report = saveAudits(repo, earlier?.folder, outputs, run.auditDirs ?? []);
   writeFileSync(join(outputs, "review.md"), `${answer}${report ? `\n\n---\n\n# REPORT.md\n\n${report}` : ""}`);
 
   writeFileSync(join(runDir, "timing.json"), `${JSON.stringify({
@@ -190,7 +206,11 @@ export function recount(iterationDir) {
     const { parent, repo } = buildRepo(evalCase, { followUp: Boolean(timing.followup) });
     const files = repoFiles(repo);
     const events = parseEvents(readFileSync(join(runDir, "outputs/transcript.jsonl"), "utf8"));
-    const opened = host === "codex" ? codexRun(events, readSessions(join(runDir, "outputs/sessions")), files, repo).opened : claudeFilesOpened(events, files, repo);
+    const opened = host === "codex"
+      ? codexRun(events, readSessions(join(runDir, "outputs/sessions")), files, repo).opened
+      : host === "agy"
+        ? agyRun(events, files, repo).opened
+        : claudeFilesOpened(events, files, repo);
     rmSync(parent, { recursive: true, force: true });
     console.log(`${name}: ${timing.files_opened} -> ${opened.size}/${files.length}`);
     Object.assign(timing, { files_opened: opened.size, files_not_opened: files.filter((file) => !opened.has(file)) });

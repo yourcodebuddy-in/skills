@@ -223,17 +223,15 @@ def write_verifier_inputs(folder, groups, rows=None):
 
 
 def sweep_plan(args):
-    """Groups unswept verified findings (bar+high by default; bar-only in Gate; none in Quick) into parallel sweep batches."""
+    """Groups unswept verified findings (bar+high in standard/deep; none in gate/quick unless opted in) into parallel sweep batches."""
     folder = Path(args.dir)
     batch_size = max(1, getattr(args, "batch_size", DEFAULT_BATCH_SIZE))
     write_inputs = getattr(args, "write_inputs", False)
     include_medium = getattr(args, "include_medium", False)
     include_low = getattr(args, "include_low", False)
     ledger, _, _ = build(folder)
-    if ledger["mode"] == "quick":
+    if ledger["mode"] in ("quick", "gate"):
         base_allowed = set()
-    elif ledger["mode"] == "gate":
-        base_allowed = {"bar"}
     else:
         base_allowed = set(SWEEP_SEVERITIES)
     allowed = set(base_allowed)

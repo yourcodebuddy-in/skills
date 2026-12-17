@@ -629,15 +629,12 @@ class LedgerTests(unittest.TestCase):
         self.assertIn("NOT SWEPT    S1-4", out)
         self.assertNotIn("NOT SWEPT    S1-5", out)
         self.assertNotIn("NOT SWEPT    S1-2", out)
-        # In MODE gate, only bar (S1-1) requires SWEPT — high (S1-4) does not.
+        # In MODE gate, no sweep wave is required by default (fast 2-wave pre-release gate).
         edit(self.repo, "lead.txt", "MODE standard", "MODE gate")
-        code, out = self.repo.check()
-        self.assertEqual(code, 0, out)
         edit(self.repo, "lead.txt", 'SWEPT S1-1: grep "\\.total +" in src -> only orders.py:3\n', "")
         code, out = self.repo.check()
-        self.assertEqual(code, 1, out)
-        self.assertIn("NOT SWEPT    S1-1", out)
-        self.assertNotIn("NOT SWEPT    S1-4", out)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("NOT SWEPT", out)
 
     def test_swept_says_what_it_found(self):
         edit(self.repo, "lead.txt", "-> only orders.py:3", "only orders.py:3")
@@ -1584,16 +1581,15 @@ class VerifierWorkflowTests(unittest.TestCase):
             code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "5", "--include-low"], repo.root)
             self.assertIn("S1-1 S1-2 S1-3 S1-4", out)
             self.assertNotIn("S1-5", out)
-            # Gate mode defaults to bar only; Quick mode sweeps nothing by default.
+            # Gate and Quick modes skip sweeps by default (2-wave fast gate); opt-in flags still work.
             repo.write("lead.txt", "MODE gate\n")
             code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "5"], repo.root)
-            self.assertIn("SWEEP-1: 1 findings: S1-1", out)
-            self.assertNotIn("S1-2", out)
+            self.assertIn("nothing left to sweep", out)
             repo.write("lead.txt", "MODE quick\n")
             code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "5"], repo.root)
             self.assertIn("nothing left to sweep", out)
-            # Existing notes/SWEEP-1.txt causes next sweep-plan to start at SWEEP-2 (no overwrite).
-            repo.write("lead.txt", "MODE gate\n")
+            # Existing notes/SWEEP-1.txt causes next standard sweep-plan to start at SWEEP-2 (no overwrite).
+            repo.write("lead.txt", "MODE standard\n")
             repo.write("notes/SWEEP-1.txt", "SWEPT S1-2: grep -> none\n")
             code, out = run(["sweep-plan", str(repo.audit), "--batch-size", "5"], repo.root)
             self.assertIn("SWEEP-2: 1 findings: S1-1", out)

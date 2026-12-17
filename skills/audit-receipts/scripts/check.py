@@ -75,9 +75,8 @@ def validate(ledger, problems, source):
         problems.append("NO BAR       copy the project's release bar into lead.txt as BAR B-1, B-2 ... lines, or write BAR default to use the skill's own bar")
     problems += bar_point_problems(ledger)
     problems += lesson_problems(ledger)
-    if mode in ("gate", "standard", "deep"):
-        problems += unswept(ledger, mode)
     if mode in ("standard", "deep"):
+        problems += unswept(ledger, mode)
         problems += unlessoned_clusters(ledger)
     return missing_returns(ledger) + problems
 
@@ -389,8 +388,9 @@ def lesson_problems(ledger):
 
 
 def counts_for_sweep(ledger, fid, mode="standard"):
-    required = {"bar"} if mode == "gate" else SWEEP_SEVERITIES
-    return ledger["verdicts"].get(fid, ("",))[0] in VERIFIED and final_severity(ledger, fid) in required
+    if mode in ("quick", "gate"):
+        return False
+    return ledger["verdicts"].get(fid, ("",))[0] in VERIFIED and final_severity(ledger, fid) in SWEEP_SEVERITIES
 
 
 def unswept(ledger, mode="standard"):

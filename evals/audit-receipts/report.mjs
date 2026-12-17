@@ -101,7 +101,7 @@ function notesClaims(runDir, notOpened) {
     for (const file of readdirSync(join(folder, "notes")).filter((entry) => entry.endsWith(".txt"))) {
       for (const line of readFileSync(join(folder, "notes", file), "utf8").split("\n").map((row) => row.trim())) {
         const lens = /^LENS\s+([A-Z][A-Z0-9]*)\s+([a-z-]+):/.exec(line);
-        const named = /^FILE\s+(\S+?):/.exec(line);
+        const named = /^FILE\s+([^:\n]+?)(?:\s+\([^)]*\))?:/.exec(line);
         if (lens) result.lens += 1;
         if (named) result.file += 1;
         const missed = lens ? (slices.get(lens[1]) ?? []).filter((path) => unopened.has(path)) : named && unopened.has(named[1]) ? [named[1]] : [];

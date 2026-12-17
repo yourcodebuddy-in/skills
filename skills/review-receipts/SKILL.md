@@ -126,7 +126,7 @@ Rate surfaced (`Confirmed`/`Likely` ≥80) findings by one question: *if this me
 
 - **Must fix (90–100):** reachable security hole, data loss/corruption, wrong money/calculation, crash in normal use, broken public contract/doc promise, failed deployment/migration, or violated `<base>` release-bar rule.
 - **Should fix (80–89):** real bug with narrower trigger, broken sibling invariant, hollow test hiding risky code, or concrete maintenance/perf cost a senior engineer would ask to fix.
-- **Omitted (<80 / `LowImpact`):** never list in the body — report only the count so the author can ask.
+- **Omitted (<80 / `LowImpact`):** never list or parenthetically summarize omitted items anywhere in the report — report only the count so the author can ask.
 - **Preexisting:** never affects verdict; list under *Already there* only if it would be a `Must fix` were it new.
 
 Propose the smallest **root-cause** fix per finding (prefer existing helpers; check callers; include regression test inside the fix, not as a separate finding).

@@ -71,21 +71,39 @@ export const HOSTS = {
       prompt,
     ],
   },
+  // Antigravity CLI (agy) reads project skills from .agents/skills/ and runs under sandbox-agy.sb.
+  agy: {
+    name: "agy",
+    sandbox: sandboxArgs(join(HERE, "sandbox-agy.sb")),
+    skillDir: ".agents/skills",
+    model: "gemini-4-carbon-medium",
+    args: ({ prompt, model, skill }) => [
+      "-p", prompt,
+      ...(model ? ["--model", model] : []),
+      "--dangerously-skip-permissions",
+      "--output-format", "stream-json",
+      ...(skill ? [] : ["--disable-slash-commands"]),
+    ],
+  },
 };
 
-// Starts an agent under its host's sandbox, kills it at the time limit, and saves its stdout as the transcript.
+// Starts an agent under its host's sandbox, kills its whole process group at the time limit, and saves stdout.
 export function runAgent(host, args, cwd, transcriptPath) {
   return new Promise((done) => {
-    const child = spawn("sandbox-exec", [...host.sandbox, host.name, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("sandbox-exec", [...host.sandbox, host.name, ...args], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
+    let timedOut = false;
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => child.kill("SIGKILL"), RUN_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+    }, RUN_TIMEOUT_MS);
     child.on("close", (code) => {
       clearTimeout(timer);
       if (transcriptPath) writeFileSync(transcriptPath, stdout);
-      done({ code, stdout, stderr, timedOut: code === null });
+      done({ code, stdout, stderr, timedOut: timedOut || code === null });
     });
   });
 }
@@ -96,7 +114,7 @@ export function runInSandbox(command, cwd) {
 }
 
 // Once any agent reports a used-up plan, no further run or grading starts in this command.
-const LIMIT_MESSAGE = /hit your .*limit|usage_limit_reached/i;
+const LIMIT_MESSAGE = /hit your .*limit|usage_limit_reached|quota.*exceeded/i;
 export const LIMIT_STOP = "Usage limit reached. Stopping. Rerun the same command after it resets.";
 let limitHit = false;
 

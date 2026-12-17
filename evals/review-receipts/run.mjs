@@ -70,10 +70,11 @@ const RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MIN ?? 15) * 60_000;
 // Agents and fixture code run under sandbox.sb, which denies writes outside temp folders,
 // Claude's own state and caches. Without it, an agent testing a fixture deleted most of ~/Desktop.
 const SANDBOX = ["-f", join(HERE, "sandbox.sb"), "-D", `HOME=${homedir()}`];
+const SANDBOX_AGY = ["-f", join(HERE, "sandbox-agy.sb"), "-D", `HOME=${homedir()}`];
 
 // These runs draw on the same usage limit as everything else on the account, so stop at the
 // first sign of it rather than recording failures. Finished work is kept, so a rerun resumes.
-const LIMIT_MESSAGE = /hit your .*limit|usage_limit_reached/i;
+const LIMIT_MESSAGE = /hit your .*limit|usage_limit_reached|quota.*exceeded/i;
 const LIMIT_STOP = "Usage limit reached. Stopping. Rerun the same command after it resets.";
 // The limit message comes at the end of the output, so only the end is searched.
 const LIMIT_TAIL_CHARS = 3000;
@@ -82,8 +83,8 @@ let limitHit = false;
 // Golden-comment categories that count, matching the benchmark's default "core" profile.
 const CORE_CATEGORIES = new Set(["bug", "security", "concurrency", "data", "api", "perf", "test_gap", "doc_defect"]);
 
-// A run counts as having run the hunt when it started at least this many hunter agents.
-const MIN_HUNTERS = 3;
+// A run counts as having run the hunt when it started at least this many hunter agents (2 for Normal in 2.0.0; 3 in Deep/1.x).
+const MIN_HUNTERS = 2;
 
 // Suspects within this many lines in one file are treated as the same spot.
 const AGREEMENT_LINE_GAP = 5;
@@ -224,10 +225,11 @@ function buildRepo(evalCase) {
 }
 
 // Installs the skill as a project skill, hidden from git so the review doesn't see it as part of the change.
-function installSkill(repo, skill) {
-  cpSync(skill.path, join(repo, ".claude/skills", skill.name), { recursive: true });
+function installSkill(repo, skill, host = "claude") {
+  const skillRoot = host === "agy" ? ".agents" : ".claude";
+  cpSync(skill.path, join(repo, skillRoot, "skills", skill.name), { recursive: true });
   mkdirSync(join(repo, ".git/info"), { recursive: true });
-  writeFileSync(join(repo, ".git/info/exclude"), ".claude/\n");
+  writeFileSync(join(repo, ".git/info/exclude"), `${skillRoot}/\n`);
 }
 
 // Checks that each fixture's tests pass on both branches and that its proof shows the planted bug.
@@ -250,11 +252,13 @@ function proofs() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Running Claude
+// Running Claude or Antigravity (agy)
 
-function runClaude(args, cwd, transcriptPath) {
+function runHost(host, args, cwd, transcriptPath) {
+  const sandbox = host === "agy" ? SANDBOX_AGY : SANDBOX;
+  const bin = host === "agy" ? "agy" : "claude";
   return new Promise((done) => {
-    const child = spawn("sandbox-exec", [...SANDBOX, "claude", ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("sandbox-exec", [...sandbox, bin, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -268,8 +272,22 @@ function runClaude(args, cwd, transcriptPath) {
   });
 }
 
-function reviewerArgs(evalCase, skill, model) {
+function runClaude(args, cwd, transcriptPath) {
+  return runHost("claude", args, cwd, transcriptPath);
+}
+
+function reviewerArgs(evalCase, skill, model, host = "claude") {
   const prompt = skill?.force ? `${evalCase.prompt}\n\nUse the ${skill.name} skill.` : evalCase.prompt;
+  if (host === "agy") {
+    const args = [
+      "-p", prompt,
+      ...(model ? ["--model", model] : []),
+      "--dangerously-skip-permissions",
+      "--output-format", "stream-json",
+    ];
+    if (!skill) args.push("--disable-slash-commands");
+    return args;
+  }
   const args = [
     "-p", prompt,
     "--model", model,
@@ -287,7 +305,17 @@ function reviewerArgs(evalCase, skill, model) {
 }
 
 // Judges load no settings or slash commands, and answer in JSON that fits the schema.
-function judgeArgs(prompt, model, disallowedTools, schema) {
+function judgeArgs(prompt, model, disallowedTools, schema, host = "claude") {
+  if (host === "agy") {
+    return [
+      "-p", prompt,
+      ...(model ? ["--model", model] : []),
+      "--disable-slash-commands",
+      "--dangerously-skip-permissions",
+      "--json-schema", JSON.stringify(schema),
+      "--output-format", "json",
+    ];
+  }
   return [
     "-p", prompt,
     "--model", model,
@@ -313,7 +341,7 @@ function parseJudgeOutput(what, runDir, { code, stdout, stderr }) {
 // ---------------------------------------------------------------------------------------------
 // Reviewing
 
-async function runOne(evalCase, configName, runIndex, iterationDir, model) {
+async function runOne(evalCase, configName, runIndex, iterationDir, model, host = "claude") {
   const runDir = join(iterationDir, `eval-${evalCase.id}`, configName, `run-${runIndex}`);
   if (limitHit || existsSync(join(runDir, "timing.json"))) return;
   mkdirSync(join(runDir, "outputs"), { recursive: true });
@@ -321,53 +349,88 @@ async function runOne(evalCase, configName, runIndex, iterationDir, model) {
   const { parent, repo } = buildRepo(evalCase);
   const headBefore = git(repo, "rev-parse", "HEAD");
   const skill = CONFIGS[configName];
-  if (skill) installSkill(repo, skill);
+  if (skill) installSkill(repo, skill, host);
 
-  const args = reviewerArgs(evalCase, skill, model);
+  const args = reviewerArgs(evalCase, skill, model, host);
   const started = Date.now();
-  const { code, stdout, stderr } = await runClaude(args, repo, join(runDir, "outputs/transcript.jsonl"));
-  if (checkLimit(stdout.slice(-LIMIT_TAIL_CHARS))) {
+  const { code, stdout, stderr } = await runHost(host, args, repo, join(runDir, "outputs/transcript.jsonl"));
+  if (checkLimit(`${stdout}\n${stderr}`.slice(-LIMIT_TAIL_CHARS))) {
     rmSync(parent, { recursive: true, force: true });
     rmSync(runDir, { recursive: true, force: true });
     console.error(LIMIT_STOP);
     return;
   }
-  writeRunResults(runDir, { evalCase, repo, headBefore, started, code, stdout, stderr });
+  writeRunResults(runDir, { evalCase, repo, headBefore, started, code, stdout, stderr, host });
   rmSync(parent, { recursive: true, force: true });
   console.log(`done ${evalCase.id} ${configName} run-${runIndex} exit=${code}`);
 }
 
 // Writes the review itself to outputs/review.md, and what the run cost and did to timing.json.
-function writeRunResults(runDir, { evalCase, repo, headBefore, started, code, stdout, stderr }) {
+function writeRunResults(runDir, { evalCase, repo, headBefore, started, code, stdout, stderr, host = "claude" }) {
   const events = parseEvents(stdout);
-  const result = events.findLast((event) => event.type === "result") ?? {};
-  const assistantParts = events.filter((event) => event.type === "assistant").flatMap((event) => event.message?.content ?? []);
-  const toolUses = assistantParts.filter((part) => part.type === "tool_use");
-  const skillsFired = toolUses.filter((tool) => tool.name === "Skill").map((tool) => tool.input?.skill);
-  const usage = result.usage ?? {};
-  const inputTokens = usage.input_tokens ?? 0;
-  const cacheCreationTokens = usage.cache_creation_input_tokens ?? 0;
-  const cacheReadTokens = usage.cache_read_input_tokens ?? 0;
-  const outputTokens = usage.output_tokens ?? 0;
-
-  // A host can send a short closing message after the report, so score the report itself.
-  const texts = assistantParts.filter((part) => part.type === "text").map((part) => part.text);
-  const review = texts.findLast((text) => /\*\*Verdict\b/.test(text)) ?? result.result ?? "";
+  let review = "";
+  let timingData;
+  if (host === "agy") {
+    const result = events.findLast((event) => event.event === "result")?.result ?? {};
+    const doneSteps = events.filter((e) => e.event === "step_update" && e.step_update?.state === "DONE").map((e) => e.step_update);
+    const toolSteps = doneSteps.filter((s) => s.step_type === "tool" || s.step_type === "subagent");
+    const skillsFired = [...new Set(
+      toolSteps
+        .map((s) => String(s.tool_info?.parameters?.Path ?? s.tool_info?.parameters?.AbsolutePath ?? ""))
+        .map((p) => p.match(/\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
+        .filter(Boolean),
+    )];
+    const usage = result.usage ?? {};
+    const rawResponse = result.response ?? "";
+    const verdictIdx = rawResponse.lastIndexOf("**Verdict");
+    review = verdictIdx >= 0 ? rawResponse.slice(verdictIdx) : rawResponse;
+    timingData = {
+      host: "agy",
+      is_error: result.status !== "SUCCESS",
+      cost_usd: null,
+      turns: result.num_turns ?? null,
+      input_tokens: usage.input_tokens ?? 0,
+      cache_creation_tokens: 0,
+      cache_read_tokens: usage.cache_read_tokens ?? 0,
+      output_tokens: usage.output_tokens ?? 0,
+      thinking_tokens: usage.thinking_tokens ?? 0,
+      total_tokens: usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0)),
+      tool_calls: toolSteps.length,
+      skills_fired: skillsFired,
+    };
+  } else {
+    const result = events.findLast((event) => event.type === "result") ?? {};
+    const assistantParts = events.filter((event) => event.type === "assistant").flatMap((event) => event.message?.content ?? []);
+    const toolUses = assistantParts.filter((part) => part.type === "tool_use");
+    const skillsFired = toolUses.filter((tool) => tool.name === "Skill").map((tool) => tool.input?.skill);
+    const usage = result.usage ?? {};
+    const inputTokens = usage.input_tokens ?? 0;
+    const cacheCreationTokens = usage.cache_creation_input_tokens ?? 0;
+    const cacheReadTokens = usage.cache_read_input_tokens ?? 0;
+    const outputTokens = usage.output_tokens ?? 0;
+    // A host can send a short closing message after the report, so score the report itself.
+    const texts = assistantParts.filter((part) => part.type === "text").map((part) => part.text);
+    review = texts.findLast((text) => /\*\*Verdict\b/.test(text)) ?? result.result ?? "";
+    timingData = {
+      host: "claude",
+      is_error: result.is_error ?? true,
+      cost_usd: result.total_cost_usd ?? null,
+      turns: result.num_turns ?? null,
+      input_tokens: inputTokens,
+      cache_creation_tokens: cacheCreationTokens,
+      cache_read_tokens: cacheReadTokens,
+      output_tokens: outputTokens,
+      total_tokens: inputTokens + cacheCreationTokens + cacheReadTokens + outputTokens,
+      tool_calls: toolUses.length,
+      skills_fired: skillsFired,
+    };
+  }
   writeFileSync(join(runDir, "outputs/review.md"), review);
   writeJson(join(runDir, "timing.json"), {
+    ...timingData,
     exit_code: code,
-    is_error: result.is_error ?? true,
     stderr: stderr.slice(-500),
     duration_ms: Date.now() - started,
-    cost_usd: result.total_cost_usd ?? null,
-    turns: result.num_turns ?? null,
-    input_tokens: inputTokens,
-    cache_creation_tokens: cacheCreationTokens,
-    cache_read_tokens: cacheReadTokens,
-    output_tokens: outputTokens,
-    total_tokens: inputTokens + cacheCreationTokens + cacheReadTokens + outputTokens,
-    tool_calls: toolUses.length,
-    skills_fired: skillsFired,
     words: review.split(/\s+/).filter(Boolean).length,
     head_moved: git(repo, "rev-parse", "HEAD") !== headBefore,
     dirty_files: git(repo, "status", "--porcelain").split("\n").filter(Boolean),
@@ -500,7 +563,7 @@ ${review}
 </review_under_test>`;
 }
 
-async function gradeOne(evalCase, runDir, judgeModel) {
+async function gradeOne(evalCase, runDir, judgeModel, judgeHost = "claude") {
   const gradingPath = join(runDir, "grading.json");
   if (limitHit || existsSync(gradingPath)) return;
   const review = readFileSync(join(runDir, "outputs/review.md"), "utf8");
@@ -508,18 +571,18 @@ async function gradeOne(evalCase, runDir, judgeModel) {
   const real = evalCase.kind === "real-pr";
   const { parent, repo } = real ? { parent: mkdtempSync(join(tmpdir(), "er-")) } : buildRepo(evalCase);
   const args = real
-    ? judgeArgs(realJudgePrompt(evalCase, review), judgeModel, JUDGE_NO_CODE, REAL_SCHEMA)
-    : judgeArgs(judgePrompt(evalCase, review), judgeModel, JUDGE_NO_WRITES, JUDGE_SCHEMA);
-  const output = await runClaude(args, real ? parent : repo);
+    ? judgeArgs(realJudgePrompt(evalCase, review), judgeModel, JUDGE_NO_CODE, REAL_SCHEMA, judgeHost)
+    : judgeArgs(judgePrompt(evalCase, review), judgeModel, JUDGE_NO_WRITES, JUDGE_SCHEMA, judgeHost);
+  const output = await runHost(judgeHost, args, real ? parent : repo);
   rmSync(parent, { recursive: true, force: true });
-  if (stoppedAtLimit(output.stdout)) return;
+  if (stoppedAtLimit(`${output.stdout}\n${output.stderr}`)) return;
   const parsed = parseJudgeOutput("judge output", runDir, output);
   // One bad reply leaves this run ungraded and lets the rest go on. A rerun tries it again.
   if (!parsed.structured_output) {
     console.error(`not graded ${shortRunPath(runDir)}: ${output.stdout.slice(0, 300)}`);
     return;
   }
-  writeJson(gradingPath, { ...parsed.structured_output, judge_cost_usd: parsed.total_cost_usd });
+  writeJson(gradingPath, { ...parsed.structured_output, judge_host: judgeHost, judge_model: judgeModel, judge_cost_usd: parsed.total_cost_usd ?? null });
   console.log(`graded ${shortRunPath(runDir)}`);
 }
 
@@ -571,7 +634,7 @@ ${review}
 }
 
 // The golden list isn't complete, so an issue it doesn't contain may still be real. This checks each one against the code.
-async function validateOne(evalCase, runDir, judgeModel) {
+async function validateOne(evalCase, runDir, judgeModel, judgeHost = "claude") {
   const out = join(runDir, "validity.json");
   if (limitHit || existsSync(out)) return;
   const grading = readJson(join(runDir, "grading.json"));
@@ -582,16 +645,16 @@ async function validateOne(evalCase, runDir, judgeModel) {
   }
   const review = readFileSync(join(runDir, "outputs/review.md"), "utf8");
   const { parent, repo } = buildRepo(evalCase);
-  const output = await runClaude(judgeArgs(validityPrompt(unmatched, review), judgeModel, JUDGE_NO_WRITES, VALIDITY_SCHEMA), repo);
+  const output = await runHost(judgeHost, judgeArgs(validityPrompt(unmatched, review), judgeModel, JUDGE_NO_WRITES, VALIDITY_SCHEMA, judgeHost), repo);
   rmSync(parent, { recursive: true, force: true });
-  if (stoppedAtLimit(output.stdout)) return;
+  if (stoppedAtLimit(`${output.stdout}\n${output.stderr}`)) return;
   const parsed = parseJudgeOutput("validity output", runDir, output);
   // A judge refusal leaves this run unchecked, and the report counts only the runs that have validity.json.
   if (!parsed.structured_output) {
     console.error(`not validated ${shortRunPath(runDir)}: stop_reason=${parsed.stop_reason} ${String(parsed.result ?? "").slice(0, 200)}`);
     return;
   }
-  writeJson(out, { ...parsed.structured_output, judge_cost_usd: parsed.total_cost_usd });
+  writeJson(out, { ...parsed.structured_output, judge_host: judgeHost, judge_model: judgeModel, judge_cost_usd: parsed.total_cost_usd ?? null });
   console.log(`validated ${shortRunPath(runDir)}`);
 }
 
@@ -783,44 +846,71 @@ function toolResultText(part) {
   return typeof part.content === "string" ? part.content : (part.content ?? []).map((c) => c.text ?? "").join(" ");
 }
 
-// What the main agent did in one run, read from its transcript. Subagents' own events are skipped.
+// What the main agent did in one run, read from its transcript (supports Claude Code and agy stream-json).
 function readWorkflow(runDir) {
   const workflow = { hunters: 0, otherAgents: 0, models: [], notes: null, checks: [], suspects: [], hunterLists: [], candidates: [] };
   const hunterCalls = new Set();
   const checkCalls = new Set();
-  for (const event of parseEvents(readFileSync(join(runDir, "outputs/transcript.jsonl"), "utf8"))) {
-    if (event.parent_tool_use_id) continue;
-    const parts = Array.isArray(event.message?.content) ? event.message.content : [];
-    for (const part of parts) {
-      if (event.type === "assistant" && part.type === "tool_use") {
-        if (part.name === "Agent" || part.name === "Task") {
-          if (part.input?.prompt?.includes("hunting.md")) {
+  const events = parseEvents(readFileSync(join(runDir, "outputs/transcript.jsonl"), "utf8"));
+  const isAgy = events.some((e) => e.event === "init" || e.event === "step_update");
+  if (isAgy) {
+    for (const event of events) {
+      if (event.event !== "step_update" || event.step_update?.state !== "DONE") continue;
+      const su = event.step_update;
+      if (su.step_type === "subagent" && su.tool_name === "invoke_subagent") {
+        for (const sub of su.subagent_info?.subagents ?? []) {
+          if (sub.initial_prompt?.includes("hunting.md")) {
             workflow.hunters += 1;
-            workflow.models.push(part.input?.model ?? "inherit");
-            hunterCalls.add(part.id);
+            workflow.models.push(sub.model ?? "inherit");
           } else {
             workflow.otherAgents += 1;
           }
         }
-        if (part.name === "Bash" && part.input?.command?.includes("check_review")) {
-          checkCalls.add(part.id);
-          if (part.input.command.includes("<<")) workflow.notes = part.input.command;
+      }
+      if (su.step_type === "tool" && su.tool_name === "run_command") {
+        const cmd = su.tool_info?.parameters?.CommandLine ?? "";
+        const out = su.tool_info?.output ?? "";
+        if (cmd.includes("check_review")) {
+          if (cmd.includes("<<")) workflow.notes = cmd;
+          workflow.checks.push(out);
         }
       }
-      if (event.type === "user" && part.type === "tool_result") {
-        const text = toolResultText(part);
-        if (hunterCalls.has(part.tool_use_id)) {
-          const list = (text.match(/SUSPECT .+/g) ?? []).map((row) => row.replace("SUSPECT ", ""));
-          workflow.suspects.push(...list);
-          workflow.hunterLists.push(list);
+    }
+  } else {
+    for (const event of events) {
+      if (event.parent_tool_use_id) continue;
+      const parts = Array.isArray(event.message?.content) ? event.message.content : [];
+      for (const part of parts) {
+        if (event.type === "assistant" && part.type === "tool_use") {
+          if (part.name === "Agent" || part.name === "Task") {
+            if (part.input?.prompt?.includes("hunting.md")) {
+              workflow.hunters += 1;
+              workflow.models.push(part.input?.model ?? "inherit");
+              hunterCalls.add(part.id);
+            } else {
+              workflow.otherAgents += 1;
+            }
+          }
+          if (part.name === "Bash" && part.input?.command?.includes("check_review")) {
+            checkCalls.add(part.id);
+            if (part.input.command.includes("<<")) workflow.notes = part.input.command;
+          }
         }
-        if (checkCalls.has(part.tool_use_id)) workflow.checks.push(text);
+        if (event.type === "user" && part.type === "tool_result") {
+          const text = toolResultText(part);
+          if (hunterCalls.has(part.tool_use_id)) {
+            const list = (text.match(/SUSPECT .+/g) ?? []).map((row) => row.replace("SUSPECT ", ""));
+            workflow.suspects.push(...list);
+            workflow.hunterLists.push(list);
+          }
+          if (checkCalls.has(part.tool_use_id)) workflow.checks.push(text);
+        }
       }
     }
   }
   const noteRows = (workflow.notes ?? "").split("\n");
   workflow.candidates = noteRows.filter((row) => /^C\d+\s+\S+:\d+/.test(row));
-  // Candidates verification kept. Anything here but missing from the report was rated Minor, refuted, or left out.
+  // Candidates verification kept. Anything here but missing from the report was rated LowImpact/Minor, refuted, or left out.
   const keptIds = new Set(noteRows.map((row) => row.match(/^(C\d+)\s+(?:Confirmed|Likely|Fragile|Question)\b/)?.[1]).filter(Boolean));
   workflow.kept = workflow.candidates.filter((row) => keptIds.has(row.split(/\s/)[0]));
   workflow.passed = /PASS:/.test(workflow.checks.at(-1) ?? "");
@@ -1074,7 +1164,9 @@ async function triggers(opts) {
 // ---------------------------------------------------------------------------------------------
 // Commands
 
-const judgeModel = options["judge-model"] ?? DEFAULT_MODEL;
+const host = options.host ?? "claude";
+const judgeHost = options["judge-host"] ?? host;
+const judgeModel = options["judge-model"] ?? (judgeHost === "agy" ? "gemini-4-neon-medium" : DEFAULT_MODEL);
 const jobs = Number(options.jobs ?? 4);
 
 if (command === "proofs") {
@@ -1082,15 +1174,15 @@ if (command === "proofs") {
 } else if (command === "run") {
   const configs = (options.configs ?? "no_skill,old_skill").split(",");
   const repeat = Number(options.repeat ?? 1);
-  const model = options.model ?? DEFAULT_MODEL;
+  const model = options.model ?? (host === "agy" ? "gemini-4-hydrogen-medium" : DEFAULT_MODEL);
   const tasks = pick.flatMap((evalCase) => configs.flatMap((config) => Array.from({ length: repeat }, (_, i) =>
-    () => runOne(evalCase, config, i + 1, iterationDir, model))));
+    () => runOne(evalCase, config, i + 1, iterationDir, model, host))));
   await pool(tasks, jobs);
 } else if (command === "grade") {
-  await pool(pickedRuns(iterationDir).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel)), jobs);
+  await pool(pickedRuns(iterationDir).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel, judgeHost)), jobs);
 } else if (command === "validate") {
   const configs = options.configs ? options.configs.split(",") : null;
-  const tasks = pickedRuns(iterationDir, (r) => !configs || configs.includes(r.config)).map((r) => () => validateOne(r.evalCase, r.runDir, judgeModel));
+  const tasks = pickedRuns(iterationDir, (r) => !configs || configs.includes(r.config)).map((r) => () => validateOne(r.evalCase, r.runDir, judgeModel, judgeHost));
   await pool(tasks, jobs);
 } else if (command === "trigger") {
   await triggers(options);

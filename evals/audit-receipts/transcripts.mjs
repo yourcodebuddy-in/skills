@@ -170,3 +170,48 @@ export function textOf(value) {
   if (value && typeof value === "object") return Object.values(value).map(textOf).join("\n");
   return "";
 }
+
+// Antigravity (agy) stream-json, reduced to what runOne records (plus external --out audit dirs detected in commands).
+export function agyRun(events, files, repo) {
+  const init = events.find((e) => e.event === "init")?.init ?? {};
+  const result = events.findLast((e) => e.event === "result")?.result ?? {};
+  const doneSteps = events.filter((e) => e.event === "step_update" && e.step_update?.state === "DONE").map((e) => e.step_update);
+  const toolSteps = doneSteps.filter((s) => s.step_type === "tool" || s.step_type === "subagent");
+  const inputs = toolSteps.map((s) => JSON.stringify(s.tool_info?.parameters ?? s.subagent_info ?? {}));
+  const results = toolSteps.map((s) => String(s.tool_info?.output ?? "")).join("\n");
+  const subagents = doneSteps
+    .filter((s) => s.step_type === "subagent" && s.tool_name === "invoke_subagent")
+    .reduce((sum, s) => sum + (s.subagent_info?.subagents?.length ?? 1), 0);
+  const skillsFired = [...new Set(
+    toolSteps
+      .map((s) => String(s.tool_info?.parameters?.Path ?? s.tool_info?.parameters?.AbsolutePath ?? ""))
+      .map((p) => p.match(/\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
+      .filter(Boolean),
+  )];
+  const auditDirs = [...new Set(
+    toolSteps
+      .map((s) => String(s.tool_info?.parameters?.CommandLine ?? ""))
+      .flatMap((cmd) => [...cmd.matchAll(/audit\.py\s+scope\b[^\n]*?--out\s+['"]?([^\s'"]+)/g)].map((m) => m[1])),
+  )];
+  const usage = result.usage ?? {};
+  return {
+    answer: result.response ?? "",
+    isError: result.status !== "SUCCESS",
+    costUsd: null,
+    turns: result.num_turns ?? null,
+    model: init.model ?? null,
+    tokens: {
+      input_tokens: usage.input_tokens ?? 0,
+      cache_creation_tokens: 0,
+      cache_read_tokens: usage.cache_read_tokens ?? 0,
+      output_tokens: usage.output_tokens ?? 0,
+      thinking_tokens: usage.thinking_tokens ?? 0,
+      total_tokens: usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0)),
+    },
+    toolCalls: toolSteps.length,
+    subagents,
+    skillsFired,
+    auditDirs,
+    opened: filesNamedOrShown(inputs, results, files, repo),
+  };
+}

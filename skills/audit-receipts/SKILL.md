@@ -27,9 +27,9 @@ Choose the lightest mode that answers the user's question:
 
 | Mode | When to use | Scope & passes | Verification & sweep |
 | --- | --- | --- | --- |
-| **Gate** *(default for pre-release / >20k LOC)* | *"Is this safe to ship? What blocks release?"* | `scope --runtime-only` (8k-line runtime slices, skipping tests/docs sites/locale tables); 1 reader/slice + 3–8 trust-boundary flows | Verify `bar`/`high`/`medium` only (don't raise `low`/`nit`); no spot-check tax; variant sweep on `bar` findings only |
+| **Gate** *(default for pre-release / >20k LOC)* | *"Is this safe to ship? What blocks release?"* | `scope --runtime-only` (8k-line runtime slices, skipping tests/docs sites/locale tables); 1 reader/slice + 0 flows if 1 slice, else 2–3 critical trust-boundary flows | Verify `bar`/`high`/`medium` only (don't raise `low`/`nit`); no spot-check tax; no sweep wave (2 waves total) |
 | **Quick** | Fast single-pass scan | 1 reader/slice; no flows | Verify `bar`/`high`/`medium` only; no spot checks or sweep |
-| **Standard** *(default ≤20k LOC)* | Full codebase health & architecture | Full `scope` (4k-line slices, 8k `[tests]`); 1 reader/slice + 3–8 flows | Verify `bar`/`high`/`medium` (`--verify-low` optional); globally capped spot checks (≤15 files); variant sweep on `bar`/`high` + lessons |
+| **Standard** *(default ≤20k LOC)* | Full codebase health & architecture | Full `scope` (4k-line slices, 8k `[tests]`); 1 reader/slice + 0 flows if 1 slice, `2–3` on 2–4 slices, `3–6` on >4 slices | Verify `bar`/`high`/`medium` (`--verify-low` optional); globally capped spot checks (≤15 files); variant sweep on `bar`/`high` + lessons |
 | **Deep** | High-assurance / compliance | Standard + 2 readers (`a`, `b`) on top risk-weighted hotspots + mandatory `SYS` architecture reviewer | Same as Standard (`SYS` enforced by `check`) |
 
 **Follow-up (`--since <old-dir>`):** audits only files changed since a prior audit, mechanically verifies every prior finding has a `PRIOR` verdict, and explicitly hunts fix-induced regressions. See [references/follow-up.md](references/follow-up.md).
@@ -77,7 +77,7 @@ Write `<audit-dir>/map.md` from the repo's docs, manifests, and entry points:
 - system purpose, entry points, stores, external services, and **trust boundaries**
 - **the bar:** copy the project's release/merge bar into `<audit-dir>/lead.txt` and `map.md` as numbered `BAR B-1: <point> (<path:line>)` lines (or `BAR default` for [references/severity.md](references/severity.md))
 - project rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING`) and recorded decisions (ADRs) with paths
-- **3 to 8 trust-boundary flows** (skipped in `quick`) written as `- F1. <open question?>` — never leading suspicions (e.g. *"Can one tenant read or mutate another tenant's data?"*, *"Can untrusted HTML/URLs bypass sanitization?"*)
+- **Trust-boundary flows** (skipped in `quick`, and **0 flows whenever `scope` has only 1 slice** — the single slice reviewer already reads the entire repo): write **2–3** flows on 2–4 slices (or in `gate` mode), and **3–6** flows on >4 slices in `standard`/`deep`, formatted as `- F1. <open question?>` — never leading suspicions (e.g. *"Can one tenant read or mutate another tenant's data?"*, *"Can untrusted HTML/URLs bypass sanitization?"*)
 
 ### 3. Run deterministic tools and consumer checks
 
@@ -88,8 +88,8 @@ Review `cycles.tsv` and `inventory.md` (unused/single-use deps, unused exports, 
 ### 4. Hunt in capped parallel waves
 
 Run reviewers in parallel waves of **8–12 concurrent subagents** (reap finished subagents after each step on hosts that keep them alive; wait natively, never `sleep`-poll).
-- **Strong model:** Flow reviewers (`F1`–`F8`), Hotspot slices, and `SYS` (Deep mode).
-- **Fast/cheaper worker model** (when host supports per-subagent models): Cold slices and `[tests]` slices.
+- **Strong model:** Hotspot slices, trust-boundary flows, `SYS` (Deep mode), and Step 5 verifiers.
+- **Fast/cheaper worker model** (strongly recommended whenever the host supports per-subagent models — cuts quota ~5–10× and latency ~3–4×): Cold slices, `[tests]` slices, and Step 7 sweepers.
 
 Give each reviewer only this filled brief:
 
@@ -132,11 +132,11 @@ Fix everything reported (`NO RETURN`, `NOT COVERED`, `BAD CITE`, `BAD REFUTE`, `
 
 ### 7. Area health, variant sweeps, lessons, and summary
 
-1. **Variant sweep (high-ROI only):** In `gate` (verified `bar` only) and `standard`/`deep` (verified `bar` + `high`), run:
+1. **Variant sweep (`standard`/`deep` only; skipped in `gate`/`quick`):** For verified `bar` + `high` findings, run:
    ```sh
    python3 <skill-dir>/scripts/audit.py sweep-plan <audit-dir> --write-inputs
    ```
-   Hand each `inputs/SWEEP-<n>.txt` to a fresh agent (fast worker model works well) following [references/lessons.md](references/lessons.md), verify any new `P<n>-` findings, and write `LESSON` (or `NOLESSON`) + `<audit-dir>/lessons.diff` for recurring patterns (in `standard`/`deep`).
+   Hand each `inputs/SWEEP-<n>.txt` to a fresh agent (fast worker model works well) following [references/lessons.md](references/lessons.md), verify any new `P<n>-` findings, and write `LESSON` (or `NOLESSON`) + `<audit-dir>/lessons.diff` for recurring patterns.
 2. **Area Health & Release Gate** (replaces `/10` deductions — see [references/scoring.md](references/scoring.md)): add one `AREA` line per package/subsystem to `lead.txt`:
    ```text
    AREA <name> <ready|blocked> <strong|solid|debt|risky>: <concise reason; blocked MUST cite verified bar ID(s)>
