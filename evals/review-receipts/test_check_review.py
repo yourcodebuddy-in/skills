@@ -370,6 +370,64 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("UNCHECKED", output)
 
+    def test_bun_store_full_path_library_quote_and_line_range(self):
+        bun_dir = os.path.join(self.folder.name, "node_modules", ".bun", "@scope+lib@2.0.0+deadbeef", "node_modules", "@scope", "lib")
+        os.makedirs(os.path.join(bun_dir, "dist"), exist_ok=True)
+        with open(os.path.join(bun_dir, "package.json"), "w", encoding="utf-8") as h:
+            h.write('{"name": "@scope/lib", "version": "2.0.0"}\n')
+        with open(os.path.join(bun_dir, "dist", "a.js"), "w", encoding="utf-8") as h:
+            h.write("export function f() {\n  return 7;\n}\n")
+        with open(os.path.join(self.folder.name, "m.py"), "w", encoding="utf-8") as h:
+            h.write("\n".join(f"x_{i} = {i}" for i in range(1, 25)) + "\n")
+
+        code, output = self.check(
+            ONE_SUSPICION
+            + "C1 m.py:1: check range and bun library resolution\n"
+            + "C1 Confirmed [95]: verified range and installed bun package\n"
+            + "CITE C1 m.py:1-20: x_15 = 15\n"
+            + "CITE C1 @scope/lib@2.0.0 dist/a.js:2: return 7;\n"
+            + "CITE C1 @scope/lib@2.0.0 node_modules/.bun/@scope+lib@2.0.0+deadbeef/node_modules/@scope/lib/dist/a.js:2: return 7;\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("UNCHECKED", output)
+
+        # REFUTE also honors :start-end ranges and workspace/venv prefix normalization.
+        venv_dir = os.path.join(self.folder.name, ".venv", "lib", "python3.12", "site-packages", "pylib")
+        os.makedirs(venv_dir, exist_ok=True)
+        with open(os.path.join(venv_dir, "guard.py"), "w", encoding="utf-8") as h:
+            h.write("def check():\n    return True\n")
+        code, output = self.check(
+            ONE_SUSPICION
+            + "C1 m.py:1: check refute range and venv prefix\n"
+            + "C1 Refuted: disproved by m.py line 15 and installed pylib guard\n"
+            + "REFUTE C1 m.py:1-20: x_15 = 15\n"
+            + "REFUTE C1 pylib@1.0.0 .venv/lib/python3.12/site-packages/pylib/guard.py:2: return True\n"
+        )
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("UNCHECKED", output)
+
+        self.assert_fails(
+            ONE_SUSPICION
+            + "C1 m.py:1: out-of-range citation\n"
+            + "C1 Confirmed [95]: bad range\n"
+            + "CITE C1 m.py:1-5: x_15 = 15\n",
+            "not 1-5",
+        )
+        self.assert_fails(
+            ONE_SUSPICION
+            + "C1 m.py:1: unbounded range bypass\n"
+            + "C1 Confirmed [95]: wide range\n"
+            + "CITE C1 m.py:1-99999: x_15 = 15\n",
+            "wider than 30 lines",
+        )
+        self.assert_fails(
+            ONE_SUSPICION
+            + "C1 m.py:1: wrong bun library quote\n"
+            + "C1 Confirmed [95]: bad quote\n"
+            + "CITE C1 @scope/lib@2.0.0 dist/a.js:2: return 999;\n",
+            "NOT FOUND",
+        )
+
 
 class DiffContextTest(unittest.TestCase):
     def test_diff_context_surfaces_importers_siblings_rules_cycles_and_deps(self):
