@@ -2,6 +2,21 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## review-receipts 2.0.1
+
+- **Fixes installed library quote resolution and `:start-end` range citations in `check_review.py`:** adds Bun's `node_modules/.bun/` store and `services/*`/`libs/*` workspace lookup alongside npm/pnpm/venv, normalizes pasted full `node_modules/` or `site-packages/` paths down to package-relative paths with strict boundary checks, honors `:start-end` line ranges (capped at `MAX_QUOTE_LINES` to prevent unbounded range bypasses), and clarifies verbatim quote and package-relative library syntax in `references/verifying.md`.
+
+**Measured:** not run by a model yet (`--suite fresh3` remains held out). All 44 unit tests and 32 fixture proofs pass.
+
+## audit-receipts 0.2.1
+
+- **Fixes citation & library quote verification (`quotes.py`, `ledger.py`, `check.py`, `report.py`):** resolves Bun `node_modules/.bun/` and broader workspace (`services/*`, `libs/*`) packages, normalizes pasted `node_modules/`/`site-packages/` prefixes, fixes `is_library()` so unversioned scoped packages (`@scope/pkg dist/...`) fail instead of silently passing as `UNCHECKED`, honors bounded `:start-end` ranges, and fixes `FINDING_ID_SHAPE` so hotspot (`S1A-1`) and tool (`T-1`) IDs are validated in `AREA` lines.
+- **Adds CLI ergonomics & pre-verification gating (`audit.py`, `verifiers.py`, `check.py`):** adds `audit.py slices <dir>`, `audit.py summary <dir> [--sev ...|--all]`, and `audit.py check --pre-verify <dir>` (plus `BAD CITE` warnings in `verify-plan`), lowers `sweep-plan` default `--batch-size` from 40 to 10, widens `dedupe-candidates` default `--window` to 40 with line-windowed cross-file `CITE`-overlap grouping, and labels dual-reader hotspot `FILE` notes cleanly in verifier inputs.
+- **Eliminates deterministic `inventory.py` false positives and stratifies monorepo hotspots (`scope.py`):** skips JS/TS regex literals and comments in test-body scanning (guarding JSX closing/self-closing tags and escapes), scans all tracked JS/TS/Python files (including excluded tests and generated manifests) as importers in `unimported()`, counts `export ... from` re-exports, dynamic `import()`, CSS `@import`/`@plugin`/`@use`, and `bun.lock` closures, stratifies the 10% hotspot quota across substantive packages on multi-package repos, and excludes `nit` rows from `prior.tsv`.
+- **Tightens briefs & references:** adds verbatim single/contiguous-line `CITE`/`REFUTE` rules, package-relative library examples, `SPOT wrong` criteria, sharded `prior.tsv` rechecking (~40–50/agent), contract-doc mapping in Step 2, and host-agnostic batch fan-out notes.
+
+**Measured:** not run by a model yet; motivated by four recorded real-codebase audits across two monorepos. All 108 unit tests pass (and 11 of 12 fixture proofs pass; `expense-claims-monorepo` `export-quadratic` missed its 190 ms 10k-row floor on this CPU).
+
 ## review-receipts 2.0.0
 
 - **Upgrades `diff_context.py` to a symbol-level blast-radius engine:** extracts modified/exported symbol names from diff hunks and prints exact `file:line` call sites outside the diff, surfaces recent git commits touching changed files, maps related test files and fast repo check commands (for Step 1 deterministic checks before hunting), strips comments before parsing imports, and fixes `.d.ts` resolution.

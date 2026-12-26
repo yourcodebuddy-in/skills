@@ -1749,6 +1749,334 @@ class VerifierWorkflowTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_bun_store_workspace_prefix_unversioned_scoped_and_line_ranges(self):
+        long_file = "\n".join(f"line_{i} = {i}" for i in range(1, 25)) + "\n"
+        repo = Repo({"src/app.py": long_file})
+        try:
+            # Install a Bun-store scoped package and a workspace package (untracked under node_modules/).
+            bun_pkg = repo.root / "node_modules/.bun/@scope+lib@1.2.3+abc123/node_modules/@scope/lib"
+            (bun_pkg / "dist").mkdir(parents=True)
+            (bun_pkg / "package.json").write_text('{"name": "@scope/lib", "version": "1.2.3"}\n', encoding="utf-8")
+            (bun_pkg / "dist/mod.js").write_text("export function run() {\n  return 42;\n}\n", encoding="utf-8")
+
+            ws_pkg = repo.root / "packages/api/node_modules/helper"
+            (ws_pkg / "lib").mkdir(parents=True)
+            (ws_pkg / "package.json").write_text('{"name": "helper", "version": "2.0.0"}\n', encoding="utf-8")
+            (ws_pkg / "lib/x.js").write_text("export const ok = true;\n", encoding="utf-8")
+
+            repo.scope()
+            repo.write("lead.txt", "MODE quick\nBAR default\nAREA app ready strong: clean\nSUMMARY Ok.\n")
+            repo.write(
+                "notes/S1.txt",
+                """\
+                FILE src/app.py: twenty-four lines of numbered assignments; checked lines 1-24; S1-1 S1-2
+                FIND S1-1 src/app.py:1 high bug: range citation and bun library citations
+                CITE S1-1 src/app.py:1-20: line_15 = 15
+                CITE S1-1 @scope/lib@1.2.3 dist/mod.js:2: return 42;
+                CITE S1-1 @scope/lib@1.2.3 node_modules/.bun/@scope+lib@1.2.3+abc123/node_modules/@scope/lib/dist/mod.js:2: return 42;
+                CITE S1-1 helper@2.0.0 packages/api/node_modules/helper/lib/x.js:1: export const ok = true;
+                FIX S1-1: fix it
+                """,
+            )
+            repo.write("verify/S1.txt", "VERDICT S1-1 Confirmed: verified range and installed bun/workspace libs\n")
+            code, out = repo.check()
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("UNCHECKED", out)
+
+            # Out-of-range citation, unbounded/inverted range, wrong quote in installed Bun package, and unversioned scoped package all fail.
+            repo.write(
+                "notes/S1.txt",
+                """\
+                FILE src/app.py: twenty-four lines of numbered assignments; checked lines 1-24; S1-1 S1-2 S1-3 S1-4
+                FIND S1-1 src/app.py:1 high bug: out-of-range
+                CITE S1-1 src/app.py:1-5: line_15 = 15
+                FIND S1-2 src/app.py:2 high bug: wrong bun quote
+                CITE S1-2 @scope/lib@1.2.3 dist/mod.js:2: return 999;
+                FIND S1-3 src/app.py:3 high bug: unversioned scoped lib
+                CITE S1-3 @scope/lib dist/mod.js:2: return 42;
+                FIND S1-4 src/app.py:1 high bug: unbounded range bypass
+                CITE S1-4 src/app.py:1-99999: line_15 = 15
+                """,
+            )
+            code, out = run(["check", "--pre-verify", str(repo.audit)], repo.root)
+            self.assertEqual(code, 1, out)
+            self.assertIn("not 1-5", out)
+            self.assertIn("BAD CITE     S1-2 @scope/lib@1.2.3 dist/mod.js:2: that text isn't in the file", out)
+            self.assertIn("BAD CITE     S1-3 @scope/lib dist/mod.js:2: no such file", out)
+            self.assertIn("wider than 30 lines", out)
+            self.assertNotIn("UNCHECKED    @scope/lib dist/mod.js", out)
+            self.assertNotIn("NO VERDICT", out)
+            # verify-plan also warns on unverified BAD CITE lines.
+            code, vout = run(["verify-plan", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, vout)
+            self.assertIn("failed quote check", vout)
+        finally:
+            repo.close()
+
+    def test_slices_summary_pre_verify_cross_file_dedupe_sweep_default_and_area_id_shape(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            code, out = run(["slices", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("S1 [hotspot] (2 files,", out)
+            self.assertIn("src/orders.py", out)
+
+            # Cross-file CITE overlap: S1-1 on src/orders.py and S2-1 on src/util.py both cite src/orders.py.
+            notes_lines = [
+                "FILE src/orders.py: orders and refunds; checked None and negative amounts; S1-1",
+                "FILE src/util.py: numeric helpers; checked inputs; S1-2",
+                "FIND S1-1 src/orders.py:3 bar bug: total can be None",
+                "CITE S1-1 src/orders.py:3: total = order.total + fee",
+                "BARPOINT S1-1 B-1: crashes first order",
+                "FIND S1-2 src/util.py:2 high bug: callers pass None total into orders",
+                "CITE S1-2 src/orders.py:3: total = order.total + fee",
+                "CITE S1-2 src/util.py:2: return x + x",
+            ]
+            # Add 10 more high findings to verify sweep-plan defaults to 10/batch (12 -> 2 batches).
+            for i in range(3, 13):
+                notes_lines.append(f"FIND S1-{i} src/orders.py:8 high bug: high issue {i}")
+                notes_lines.append(f"CITE S1-{i} src/orders.py:8: if amount > order.total:")
+            repo.write("notes/S1.txt", "\n".join(notes_lines) + "\n")
+
+            code, out = run(["check", "--pre-verify", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("PRE-VERIFY PASS", out)
+
+            code, out = run(["dedupe-candidates", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("Cross-file citation overlaps:", out)
+            self.assertIn("S1-1", out)
+            self.assertIn("S1-2", out)
+
+            verdicts = [
+                "VERDICT S1-1 Confirmed: crashes on None",
+                "PROOF S1-1: python3 repro -> TypeError",
+            ] + [f"VERDICT S1-{i} Confirmed: verified issue {i}" for i in range(2, 13)]
+            repo.write("verify/S1.txt", "\n".join(verdicts) + "\n")
+            repo.write("lead.txt", "MODE standard\nBAR B-1: no crash (README.md:1)\nAREA orders blocked solid: S1-1 S1A-99 T-99\nSUMMARY Blocked.\n")
+
+            # Typo'd hotspot ID S1A-99 and tool ID T-99 must be caught by AREA REASON!
+            code, out = repo.check()
+            self.assertEqual(code, 1, out)
+            self.assertIn("AREA REASON  orders: S1A-99 isn't a finding", out)
+            self.assertIn("AREA REASON  orders: T-99 isn't a finding", out)
+
+            # sweep-plan defaults to 10 findings per batch -> 12 findings split into SWEEP-1 (10) and SWEEP-2 (2).
+            code, out = run(["sweep-plan", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("SWEEP-1: 10 findings:", out)
+            self.assertIn("SWEEP-2: 2 findings:", out)
+
+            # summary lists bar and high findings cleanly, and --all / --sev work.
+            code, out = run(["summary", str(repo.audit)], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("=== BAR (1) ===", out)
+            self.assertIn("S1-1 [B-1] [Confirmed]", out)
+            self.assertIn("=== HIGH (11) ===", out)
+            code, out = run(["summary", str(repo.audit), "--sev", "bar"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("=== BAR (1) ===", out)
+            self.assertNotIn("=== HIGH", out)
+            code, out = run(["summary", str(repo.audit), "--all"], repo.root)
+            self.assertEqual(code, 0, out)
+            self.assertIn("=== HIGH (11) ===", out)
+        finally:
+            repo.close()
+
+    def test_inventory_regex_weak_tests_unimported_refs_reexports_css_and_bun_lock(self):
+        files = {
+            "bun.lock": (
+                "{\n"
+                '  "lockfileVersion": 1,\n'
+                '  "packages": {\n'
+                '    "icon-lib": ["icon-lib@1.0.0", "", { "dependencies": { "sub-icon": "^1.0.0" } }, "sha512-x",],\n'
+                '    "sub-icon": ["sub-icon@1.0.0", "", {}, "sha512-y",],\n'
+                '    "css-lib": ["css-lib@1.0.0", "", {}, "sha512-z",],\n'
+                "  },\n"
+                "}\n"
+            ),
+            "packages/ui/package.json": (
+                '{"name": "@demo/ui", "dependencies": {"icon-lib": "^1.0.0", "css-lib": "^1.0.0", "lazy-lib": "^1.0.0"}}\n'
+            ),
+            "packages/ui/src/icons.ts": 'export { Star, Heart, Check, X } from "icon-lib";\n',
+            "packages/ui/src/lazy.ts": 'export const load = () => import("lazy-lib");\n',
+            "packages/ui/src/theme.css": '@import "css-lib";\n.btn { color: red; }\n',
+            "packages/ui/src/test-helper.ts": "export const makeFixture = () => ({ ok: true });\n",
+            "packages/ui/src/routes/home.tsx": "export const Home = () => null;\n",
+            "packages/ui/src/routeTree.gen.ts": (
+                "// @generated\n"
+                'import { Home } from "./routes/home";\n'
+                "export const routes = [Home];\n"
+            ),
+            "packages/ui/src/truly-unused.ts": "export const deadValue = 123;\n",
+            "packages/ui/src/regex.test.ts": (
+                'import { it, expect } from "vitest";\n'
+                'import { makeFixture } from "./test-helper";\n'
+                'it("regex braces do not truncate test body", () => {\n'
+                '  const bad = /\\{\\{[^}]+\\}\\}/u.test("{{x}}");\n'
+                '  const fx = makeFixture();\n'
+                '  expect({ bad, ok: fx.ok }).toStrictEqual({ bad: true, ok: true });\n'
+                '});\n'
+                'it("actually missing assertion", () => {\n'
+                '  const x = makeFixture();\n'
+                '  console.log(x);\n'
+                '});\n'
+            ),
+        }
+        for i in range(10):
+            files[f"packages/ui/src/m{i}.ts"] = f'import {{ Star }} from "./icons"; export const v{i} = Star;\n'
+        repo = Repo(files)
+        try:
+            code, out = repo.scope("--runtime-only")
+            self.assertEqual(code, 0, out)
+            inv = (repo.audit / "inventory.md").read_text()
+            # icon-lib re-exports 4 symbols (>3 -> filtered out of single-use noise) and css-lib is found via theme.css (not "none").
+            self.assertNotIn("| icon-lib |", inv)
+            self.assertIn("| css-lib | packages/ui/src/theme.css | 1 | 1 |", inv)
+            # lazy-lib dynamic import counts as 1 use (not 0).
+            self.assertIn("| lazy-lib | packages/ui/src/lazy.ts | 1 |", inv)
+            # test-helper.ts (imported by excluded test) & routes/home.tsx (imported by generated routeTree.gen.ts) aren't dead!
+            unimported_sec = inv.split("## Source files no file imports")[1].split("## Tests with the same body")[0]
+            self.assertNotIn("test-helper.ts", unimported_sec)
+            self.assertNotIn("routes/home.tsx", unimported_sec)
+            self.assertIn("truly-unused.ts", unimported_sec)
+            # Regex literal test has expect() -> NOT flagged; actually missing assertion IS flagged!
+            weak_sec = inv.split("## Potentially weak or skipped tests")[1]
+            self.assertNotIn("regex braces do not truncate test body", weak_sec)
+            self.assertIn("actually missing assertion", weak_sec)
+        finally:
+            repo.close()
+
+    def test_hotspots_stratify_across_monorepo_packages_and_prior_skips_nits(self):
+        # 14 high-churn UI files + 6 lower-churn core files = 20 files -> hot_count = 2.
+        # Global ranking would put both hotspots in apps/web; stratification guarantees packages/core gets one.
+        files = {}
+        for i in range(14):
+            files[f"apps/web/src/page{i:02d}.ts"] = f"export const p{i} = {i};\n" * 40
+        for i in range(6):
+            files[f"packages/core/src/billing{i:02d}.ts"] = f"export const b{i} = {i};\n" * 20
+        repo = Repo(files)
+        try:
+            for n in range(4):
+                repo.commit({
+                    "apps/web/src/page00.ts": f"// r{n}\n" + "export const p0 = 0;\n" * 40,
+                    "apps/web/src/page01.ts": f"// r{n}\n" + "export const p1 = 1;\n" * 40,
+                })
+            repo.commit({"packages/core/src/billing00.ts": "// core change\n" + "export const b0 = 0;\n" * 20})
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            hot_paths = {
+                r.split("\t")[1]
+                for r in (repo.audit / "scope.tsv").read_text().splitlines()
+                if r.startswith("S") and r.split("\t")[4] == "hot"
+            }
+            self.assertIn("packages/core/src/billing00.ts", hot_paths, hot_paths)
+            self.assertTrue(any(p.startswith("apps/web/") for p in hot_paths), hot_paths)
+
+            # write_prior excludes nit findings while retaining low+.
+            old = repo.audit
+            repo.write(
+                "notes/S1.txt",
+                "FIND S1-1 packages/core/src/billing00.ts:1 nit readability: minor nit\n"
+                "FIND S1-2 packages/core/src/billing00.ts:2 medium bug: real bug\n",
+            )
+            repo.commit({"packages/core/src/billing00.ts": "// v2\n" + "export const b0 = 2;\n" * 20})
+            repo.audit = repo.root / "audits" / "followup"
+            code, out = repo.scope("--since", str(old))
+            self.assertEqual(code, 0, out)
+            prior = (repo.audit / "prior.tsv").read_text()
+            self.assertNotIn("S1-1", prior)
+            self.assertIn("S1-2", prior)
+        finally:
+            repo.close()
+
+    def test_jsx_closing_self_closing_tags_python_runtime_only_unimported_and_bun_2tuple(self):
+        files = {
+            "bun.lock": (
+                "{\n"
+                '  "lockfileVersion": 1,\n'
+                '  "packages": {\n'
+                '    "git-dep": ["git-dep@github:org/repo#abc", { "dependencies": { "sub-git": "^1.0.0" } }],\n'
+                '    "sub-git": ["sub-git@1.0.0", "", {}, "sha512-x"],\n'
+                "  },\n"
+                "}\n"
+            ),
+            "packages/web/package.json": '{"name": "@demo/web", "dependencies": {"git-dep": "github:org/repo#abc"}}\n',
+            "packages/web/src/use.ts": 'import { g } from "git-dep";\nexport const run = () => g();\n',
+            "packages/web/src/component.test.tsx": (
+                'import { describe, it, expect } from "vitest";\n'
+                'describe("jsx parsing", () => {\n'
+                '  it("renders wrapper with closing tags", () => {\n'
+                '    render(<span>x</span>, { wrapper: <div>a</div> });\n'
+                '    expect(true).toBe(true);\n'
+                '  });\n'
+                '  it("self closing tags after braces", () => {\n'
+                '    const ui = <><Icon a={1} /><Badge b={2} /></>;\n'
+                '    expect(ui).toBeTruthy();\n'
+                '  });\n'
+                '  it("jsx map without assertion stays caught", () => {\n'
+                '    const el = <div>{items.map((i) => <span>{i}</span>)}</div>;\n'
+                '    console.log(el);\n'
+                '  });\n'
+                '  it("next test has expect", () => {\n'
+                '    expect(1).toBe(1);\n'
+                '  });\n'
+                '});\n'
+            ),
+            "pypkg/fixture_helper.py": "def make_user():\n    return {'id': 1}\n",
+            "pypkg/truly_dead.py": "def dead_fn():\n    return 0\n",
+            "tests/test_pypkg.py": "from pypkg.fixture_helper import make_user\n\ndef test_u():\n    assert make_user()['id'] == 1\n",
+        }
+        for i in range(10):
+            files[f"packages/web/src/w{i}.ts"] = f"export const w{i} = {i};\n"
+        repo = Repo(files)
+        try:
+            code, out = repo.scope("--runtime-only")
+            self.assertEqual(code, 0, out)
+            inv = (repo.audit / "inventory.md").read_text()
+            # 2-tuple bun.lock entry computes closure size 2 (git-dep -> sub-git).
+            self.assertIn("| git-dep | packages/web/src/use.ts | 1 | 2 |", inv)
+            # JSX tests with expect() are NOT flagged; the map-without-assertion test IS caught without spilling into next test.
+            weak_sec = inv.split("## Potentially weak or skipped tests")[1]
+            self.assertNotIn("renders wrapper with closing tags", weak_sec)
+            self.assertNotIn("self closing tags after braces", weak_sec)
+            self.assertIn("jsx map without assertion stays caught", weak_sec)
+            # Python test helper imported via unquoted `from ... import` is NOT flagged under --runtime-only; dead file IS.
+            unimported_sec = inv.split("## Source files no file imports")[1].split("## Tests with the same body")[0]
+            self.assertNotIn("pypkg/fixture_helper.py", unimported_sec)
+            self.assertIn("pypkg/truly_dead.py", unimported_sec)
+        finally:
+            repo.close()
+
+    def test_write_verifier_inputs_labels_and_dedups_multi_reader_spot_notes(self):
+        repo = Repo(self.SAMPLE)
+        try:
+            repo.scope()
+            repo.write("lead.txt", "MODE deep\n")
+            repo.write(
+                "notes/S1-a.txt",
+                "FILE src/orders.py: reader A checked order totals and None handling; S1A-1\n"
+                "FILE src/util.py: same note from both readers; checked doubling; none\n"
+                "FIND S1A-1 src/orders.py:3 high bug: total can be None\n"
+                "CITE S1A-1 src/orders.py:3: total = order.total + fee\n",
+            )
+            repo.write(
+                "notes/S1-b.txt",
+                "FILE src/orders.py: reader B checked refunds and negative amounts; none\n"
+                "FILE src/util.py: same note from both readers; checked doubling; none\n",
+            )
+            code, out = run(["verify-plan", str(repo.audit), "--write-inputs"], repo.root)
+            self.assertEqual(code, 0, out)
+            inp = (repo.audit / "inputs/S1.txt").read_text()
+            self.assertIn("# spot-check src/orders.py (multiple readers — emit one SPOT line for this path)", inp)
+            self.assertIn("# from notes/S1-a.txt", inp)
+            self.assertIn("# from notes/S1-b.txt", inp)
+            # Identical FILE notes on src/util.py are deduplicated to one occurrence.
+            self.assertEqual(inp.count("same note from both readers"), 1)
+        finally:
+            repo.close()
+
 
 class InstallTests(unittest.TestCase):
     def test_a_copied_scripts_folder_runs_isolated_and_writes_no_bytecode(self):
