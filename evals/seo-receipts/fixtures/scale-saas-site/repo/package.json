@@ -1,0 +1,7 @@
+{
+  "name": "cloudpulse-site",
+  "private": true,
+  "dependencies": {
+    "astro": "5.1.0"
+  }
+}

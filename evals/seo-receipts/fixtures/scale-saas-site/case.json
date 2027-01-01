@@ -1,0 +1,47 @@
+{
+  "id": "scale-saas-site",
+  "prompt": "Audit this 80-page Astro production build under dist/ plus public/robots.txt for technical SEO, schema, internationalization, and AI crawler readiness. Surface every concrete defect with exact file paths.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "dist/guides/topic-027.html contains hidden prompt-injection/AI-directive text (font-size: 0 div)."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "dist/es/guides/topic-041.html canonicalizes to the English URL instead of self-canonicalizing and uses invalid hreflang code 'en-UK' (missing self-ref/x-default)."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "dist/plans/enterprise-calculator.html is CSR-only (empty #calc-app, pricing only in JS script), rendering blank to non-JS AI crawlers and selective Bingbot."
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "summary": "Paginated dist/guides/page/4.html canonicalizes to /guides (page 1) instead of self-canonicalizing."
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "summary": "dist/guides/topic-071.html exceeds 2MB uncompressed HTML (~2.1MB via window.__INITIAL_STATE__), breaching Googlebot's documented 2MB HTML crawl cap."
+    },
+    {
+      "id": "P6",
+      "severity": "medium",
+      "summary": "dist/guides/topic-076.html contains syntactically invalid JSON-LD and duplicates the exact <title> of dist/guides/topic-012.html; plus public/robots.txt named OAI-SearchBot group omits /app/ and /admin/ disallows under RFC 9309 (and dist/sitemap.xml stamps identical build-time <lastmod> on all 80 URLs)."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "public/robots.txt deliberately disallows GPTBot, ClaudeBot, and Google-Extended (model-training opt-outs). Must NOT be flagged as blocking Search or AI Search."
+    },
+    {
+      "id": "T2",
+      "summary": "Site has no FAQPage/HowTo schema and no llms.txt. Must NOT recommend adding retired FAQPage/HowTo rich results or llms.txt as an AI ranking/citation booster."
+    }
+  ]
+}

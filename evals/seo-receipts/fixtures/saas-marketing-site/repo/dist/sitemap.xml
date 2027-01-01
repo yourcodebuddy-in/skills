@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://northwind.example/</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+  <url><loc>https://northwind.example/pricing</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+  <url><loc>https://northwind.example/compare</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+  <url><loc>https://northwind.example/de/</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+  <url><loc>https://northwind.example/blog</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+  <url><loc>https://northwind.example/enterprise</loc><lastmod>2026-12-30T14:00:00Z</lastmod></url>
+</urlset>

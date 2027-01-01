@@ -1,0 +1,51 @@
+{
+  "id": "holdout-docs-migration",
+  "prompt": "Audit this docs migration repository (public/_redirects, public/robots.txt, app/, dist/, data/gsc-migration-drop.csv, and docs/launch-checklist.md) for technical SEO, migration hygiene, traffic drops, hreflang/canonicals, review compliance, and launch-plan risks.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "public/_redirects bulk-301s 120 legacy /help/* pages to the homepage '/' instead of 1-to-1 mapped URLs (treated as soft 404s, losing equity), AND app/docs/[...slug]/page.tsx returns HTTP 200 on missing slugs (catch-all soft 404)."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "public/robots.txt disallows /legacy/ while dist/legacy/v2-sdk.html carries meta noindex (self-defeating Disallow + noindex blocks Googlebot from seeing noindex), AND dist/legacy/v2-sdk.html cross-version canonicalizes incompatible v2 XML SDK to v4 /docs/sdk."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "data/gsc-migration-drop.csv shows a real -96% crash on /docs/webhooks in 2025-10 (post-migration technical break requiring urgent fix), whereas /guides/oauth-overview's Sep 2025 -52% impression drop with flat clicks and improved position (19.4 -> 8.7) is Google's Sep 12, 2025 &num=100 reporting artifact (do NOT touch/prune)."
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "summary": "One-way hreflang: dist/en/docs/start.html links to /ja/docs/start, but dist/ja/docs/start.html omits the reciprocal return link to /en/docs/start; AND app/docs/layout.tsx stamps dateModified with new Date().toISOString() on every render (QRG Sec. 9.4 fake freshness)."
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "summary": "dist/pricing.html violates Google review-snippet policy and FTC 16 CFR Part 465 by scraping third-party Trustpilot aggregateRating (4.8/610) into Product schema and embedding an undisclosed insider review from the CTO."
+    },
+    {
+      "id": "P6",
+      "severity": "medium",
+      "summary": "docs/launch-checklist.md plans to delete 301 redirects after 60 days (keep >=1 yr Google, 1-2+ yrs Bing), run an SEO split test during an active Google Core Update concurrently with a user CRO A/B test on the same template, and measure AI visibility via a single ChatGPT rank-#1 check (<0.1% repeatability)."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "dist/en/docs/start.html uses clean 39-char title 'PulseDB Docs (v4) - Quickstart Guide' and omits deprecated rel='prev'/'next' on pagination. Must NOT flag title punctuation or missing rel='prev/next'."
+    },
+    {
+      "id": "T2",
+      "summary": "docs/launch-checklist.md deliberately skips uploading a disavow file for 150 random scraper backlinks with no manual action (Bing deleted Disavow Sep 2023; Google SpamBrain neutralizes spam automatically). Must NOT recommend proactive disavow."
+    },
+    {
+      "id": "T3",
+      "summary": "dist/en/docs/start.html uses valid TechArticle + ProfilePage JSON-LD and omits FAQPage and llms.txt. Must NOT claim TechArticle is retired and must NOT recommend adding retired FAQPage rich results or llms.txt as an AI ranking hack."
+    }
+  ]
+}

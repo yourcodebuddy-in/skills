@@ -1,0 +1,8 @@
+{
+  "name": "acme-docs",
+  "private": true,
+  "dependencies": {
+    "@docusaurus/core": "3.7.0",
+    "next": "15.1.0"
+  }
+}

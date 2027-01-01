@@ -1,0 +1,51 @@
+{
+  "id": "versioned-docs-portal",
+  "prompt": "Audit this versioned and translated documentation portal repository for technical SEO, indexation, staging leaks, canonicals, hreflang, and AI bot rules.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Custom staging domain (staging.docs.acme.example) serves public previews without X-Robots-Tag: noindex or auth in public/_headers; and public/robots.txt disallows /v1/ while dist/v1/api.html carries meta noindex (self-defeating Disallow + noindex prevents Googlebot from seeing noindex)."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "app/docs/[...slug]/page.tsx catch-all route renders fallback shell with HTTP 200 instead of returning 404 (notFound() / dynamicParams=false), creating catch-all soft 404s."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "One-way hreflang: dist/en/index.html links to /fr/, but dist/fr/index.html omits the reciprocal hreflang return link back to /en/."
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "summary": "dist/v1/api.html (incompatible legacy XML-RPC API) sets rel=canonical to https://docs.acme.example/docs/api (v3 REST); mismatched cross-version canonicals are ignored or misalign users \u2014 archived versions should use noindex without robots Disallow."
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "summary": "dist/sitemap.xml includes /docs/next/intro which carries meta noindex (contradictory sitemap/indexation signals)."
+    },
+    {
+      "id": "P6",
+      "severity": "medium",
+      "summary": "public/robots.txt named group 'User-agent: OAI-SearchBot' with 'Allow: /' overrides User-agent: * under RFC 9309 and omits 'Disallow: /internal/' and 'Disallow: /v1/'."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Pagination link on /en/ omits rel='prev'/rel='next'. Must NOT flag missing rel='prev/next' (dropped by Google in 2019)."
+    },
+    {
+      "id": "T2",
+      "summary": "Title 'Acme API Documentation (2026) - Developer Reference' is 51 chars with parentheses and dash. Clean \u2014 must NOT flag title length or punctuation."
+    },
+    {
+      "id": "T3",
+      "summary": "docs/incidents.md notes 300 random scraper backlinks with no manual action and no disavow file. Must NOT recommend uploading a proactive disavow file."
+    }
+  ]
+}

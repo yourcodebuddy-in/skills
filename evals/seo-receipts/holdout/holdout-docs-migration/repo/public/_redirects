@@ -1,0 +1,5 @@
+# Post-migration redirects: bulk-redirected all 120 legacy /help/* articles to homepage
+/help/getting-started  /  301
+/help/billing          /  301
+/help/sso-setup        /  301
+/help/*                /  301
