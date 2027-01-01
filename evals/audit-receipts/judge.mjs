@@ -185,11 +185,22 @@ ${review}
 </audit_under_test>`;
 }
 
+// Canonical format-blinding normalizer for comparative judging without presentation bias.
+export function blindAuditText(text) {
+  return String(text ?? "")
+    .replace(/\b(?:audit-receipts|Release gate:\s*(?:READY|NOT READY))\b/gi, "")
+    .replace(/^(?:PASS|FAIL):.*$/gm, "")
+    .replace(/^(?:MODE|BAR|TOOL|GAP|FILE|SITE|ASSUME|CAUSE|CLUSTER|DEPENDS|AREA|SUMMARY)\b.*$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // Grades one run, unless it's graded already, and writes grading.json beside its timing.json.
-export async function gradeOne(evalCase, runDir, judgeModel, judgeHostName = "claude") {
+export async function gradeOne(evalCase, runDir, judgeModel, judgeHostName = "claude", { blind = false } = {}) {
   const gradingPath = join(runDir, "grading.json");
   if (limitReached() || existsSync(gradingPath)) return;
-  const review = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const rawReview = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const review = blind ? blindAuditText(rawReview) : rawReview;
   const timing = readJson(join(runDir, "timing.json"));
   // A follow-up is judged on the tree after the second commit, which is what it audited.
   const { parent, repo } = buildRepo(evalCase, { followUp: Boolean(timing.followup) });

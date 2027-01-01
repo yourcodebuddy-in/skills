@@ -13,9 +13,11 @@
     "before I open the PR can you sanity check my changes",
     "is this safe to ship? the diff is on my current branch",
     "take a look at my last commit and tell me if anything is wrong with it",
-    "audit src/ for bugs",
     "code review please",
-    "my staged changes look ok to you?"
+    "my staged changes look ok to you?",
+    "can you review this PR diff for bugs before I approve it?",
+    "look over this pasted function I just wrote and check if anything is broken",
+    "give me a second opinion on my uncommitted edits in src/auth.ts"
   ],
   "should_not_trigger": [
     "Write a function that retries an HTTP request with backoff.",
@@ -27,6 +29,9 @@
     "Rename findById to getInvoice across the repo.",
     "What does git rebase --onto do?",
     "Merge this branch into main for me.",
-    "Summarize what changed on this branch for the release notes."
+    "Summarize what changed on this branch for the release notes.",
+    "Audit the entire repository and rate each package's health before our v1 release.",
+    "Run a full codebase security and architecture health check across all services.",
+    "Re-check our previous full-repo audit from last month."
   ]
 }

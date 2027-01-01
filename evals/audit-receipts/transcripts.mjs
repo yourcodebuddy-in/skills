@@ -27,6 +27,35 @@ function filesNamedOrShown(inputs, results, files, repo) {
   return opened;
 }
 
+// Tracks per-file line-range exposure (1-based contiguous spans of distinctive lines seen in tool results).
+export function filesLineRangesOpened(results, files, repo) {
+  const exposure = {};
+  for (const file of files) {
+    const rawLines = readFileSync(join(repo, file), "utf8").split("\n");
+    const hitLines = [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const trimmed = rawLines[i].trim();
+      if (trimmed.length >= DISTINCTIVE_LINE && results.includes(trimmed)) hitLines.push(i + 1);
+    }
+    if (!hitLines.length) continue;
+    const ranges = [];
+    let start = hitLines[0];
+    let prev = hitLines[0];
+    for (const ln of hitLines.slice(1)) {
+      if (ln <= prev + 5) {
+        prev = ln;
+      } else {
+        ranges.push([start, prev]);
+        start = ln;
+        prev = ln;
+      }
+    }
+    ranges.push([start, prev]);
+    exposure[file] = ranges;
+  }
+  return exposure;
+}
+
 // Claude Code's stream-json, reduced to what runOne records.
 export function claudeRun(events, files, repo) {
   const result = events.findLast((event) => event.type === "result") ?? {};
@@ -51,7 +80,16 @@ export function claudeRun(events, files, repo) {
     subagents: toolUses.filter((tool) => tool.name === "Agent" || tool.name === "Task").length,
     skillsFired: toolUses.filter((tool) => tool.name === "Skill").map((tool) => tool.input?.skill),
     opened: claudeFilesOpened(events, files, repo),
+    lineRanges: claudeLineRangesOpened(events, files, repo),
   };
+}
+
+function claudeLineRangesOpened(events, files, repo) {
+  const parts = events.filter((event) => event.type === "assistant" || event.type === "user").flatMap((event) => event.message?.content ?? []);
+  const results = parts.filter((part) => part.type === "tool_result")
+    .map((part) => (typeof part.content === "string" ? part.content : (part.content ?? []).map((item) => item.text ?? "").join("\n")))
+    .join("\n");
+  return filesLineRangesOpened(results, files, repo);
 }
 
 // The files any agent saw in a Claude Code transcript, from every tool call and result, subagents' included.
@@ -154,6 +192,7 @@ export function codexRun(events, sessions, files, repo) {
     subagents: Math.max(0, sessions.length - 1),
     skillsFired: inputs.some((text) => text.includes("skills/audit-receipts/SKILL.md")) ? ["audit-receipts"] : [],
     opened: filesNamedOrShown(inputs, results, files, repo),
+    lineRanges: filesLineRangesOpened(results, files, repo),
     sessionFiles: sessions.length,
   };
 }
@@ -216,5 +255,6 @@ export function agyRun(events, files, repo) {
     skillsFired,
     auditDirs,
     opened: filesNamedOrShown(inputs, results, files, repo),
+    lineRanges: filesLineRangesOpened(results, files, repo),
   };
 }

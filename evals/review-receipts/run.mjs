@@ -563,10 +563,47 @@ ${review}
 </review_under_test>`;
 }
 
+// Format-blinding normalizer: strips receipt headers, skill self-mentions, and ledger ritual markers
+// so comparative judges grade substantive defect claims rather than markdown presentation.
+function blindReviewText(text) {
+  return String(text ?? "")
+    .replace(/\b(?:review-receipts|VERA|JGHP)\b/gi, "")
+    .replace(/^(?:PRE-VERIFY\s+)?(?:PASS|FAIL):.*$/gm, "")
+    .replace(/^#{1,4}\s+(?:Receipt|Checklist|Verification|Scope|Verdict|Summary)\b.*$/gim, "")
+    .replace(/\[(?:Confirmed|Likely|LowImpact|Unverifiable|Dependent|T[0-4]|[01]{5}|\d{1,3}\/100)\]/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// 95% Wilson score interval for small-N proportions (e.g. precision/recall on 15-50 PRs).
+function wilsonCI(k, n, z = 1.96) {
+  if (!n) return [0, 0];
+  const p = k / n;
+  const denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / denom;
+  return [Number((100 * Math.max(0, center - half)).toFixed(1)), Number((100 * Math.min(1, center + half)).toFixed(1))];
+}
+
+// Two-sided exact McNemar p-value for paired discordant outcomes (b = A wins, c = B wins).
+function exactMcNemar(b, c) {
+  const n = b + c;
+  if (!n) return 1;
+  const k = Math.min(b, c);
+  let tail = 0;
+  let coeff = 1;
+  for (let i = 0; i <= k; i += 1) {
+    if (i > 0) coeff = (coeff * (n - i + 1)) / i;
+    tail += coeff;
+  }
+  return Number(Math.min(1, 2 * tail * Math.pow(0.5, n)).toFixed(4));
+}
+
 async function gradeOne(evalCase, runDir, judgeModel, judgeHost = "claude") {
   const gradingPath = join(runDir, "grading.json");
   if (limitHit || existsSync(gradingPath)) return;
-  const review = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const rawReview = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const review = options.blind === "true" || options.blind === "1" ? blindReviewText(rawReview) : rawReview;
   // A real PR is graded against its answer key alone, so its judge gets an empty folder and no code tools.
   const real = evalCase.kind === "real-pr";
   const { parent, repo } = real ? { parent: mkdtempSync(join(tmpdir(), "er-")) } : buildRepo(evalCase);
@@ -771,7 +808,9 @@ function realPrSummary(runs) {
     fp,
     fn: golden - tp,
     precision: Number((100 * precision).toFixed(1)),
+    precision_ci95: wilsonCI(tp, tp + fp),
     recall: Number((100 * recall).toFixed(1)),
+    recall_ci95: wilsonCI(tp, golden),
     f1: Number((100 * f1).toFixed(1)),
     issues_per_pr: Number((issues.length / (graded.length || 1)).toFixed(1)),
     ...validitySummary(runs),

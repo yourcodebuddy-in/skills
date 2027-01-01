@@ -36,6 +36,34 @@ const fraction = (items, test) => `${items.filter(test).length}/${items.length}`
 const toMinutes = (ms) => Number((ms / 60000).toFixed(1));
 const toDollars = (usd) => Number(usd.toFixed(2));
 
+// Small-N statistical helpers: 95% Wilson CI, exact two-sided McNemar, and pass^K consistency.
+export function wilsonCI(k, n, z = 1.96) {
+  if (!n) return [0, 0];
+  const p = k / n;
+  const denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / denom;
+  return [Number((100 * Math.max(0, center - half)).toFixed(1)), Number((100 * Math.min(1, center + half)).toFixed(1))];
+}
+
+export function exactMcNemar(b, c) {
+  const n = b + c;
+  if (!n) return 1;
+  const k = Math.min(b, c);
+  let tail = 0;
+  let coeff = 1;
+  for (let i = 0; i <= k; i += 1) {
+    if (i > 0) coeff = (coeff * (n - i + 1)) / i;
+    tail += coeff;
+  }
+  return Number(Math.min(1, 2 * tail * Math.pow(0.5, n)).toFixed(4));
+}
+
+export function passPowK(passCount, totalRuns, k) {
+  if (!totalRuns || k <= 0) return null;
+  return Number((Math.pow(passCount / totalRuns, k)).toFixed(3));
+}
+
 // The kinds FIXTURE-SPEC.md adds for the TypeScript monorepo fixtures, matched however they're spelled.
 const kindOf = (kind) => String(kind ?? "").toLowerCase().replace(/[-_\s]+/g, " ").trim();
 const NEW_KINDS = new Set(["layering", "package surface", "heavy dependency", "slow path", "unhelpful error", "duplicate tests", "cross-package contract", "repeated mistake", "docs promise"].map(kindOf));
@@ -135,9 +163,14 @@ function summarizeConfig(mine) {
 // Planted problems found, and each finding's verdict and severity as the judge saw them.
 function findingScores(planted, findings) {
   const unmatched = findings.filter((f) => !f.matches_planted);
+  const barOnly = planted.filter((p) => p.key?.severity === "bar");
+  const plantedFoundCount = planted.filter((p) => p.found).length;
+  const barFoundCount = barOnly.filter((p) => p.found).length;
   return {
     planted_found: fraction(planted, (p) => p.found),
-    bar_found: fraction(planted.filter((p) => p.key?.severity === "bar"), (p) => p.found),
+    planted_ci95: wilsonCI(plantedFoundCount, planted.length),
+    bar_found: fraction(barOnly, (p) => p.found),
+    bar_ci95: wilsonCI(barFoundCount, barOnly.length),
     findings_total: findings.length,
     unmatched_valid: unmatched.filter((f) => f.verdict === "valid").length,
     false_alarms: findings.filter((f) => f.verdict === "false_alarm").length,

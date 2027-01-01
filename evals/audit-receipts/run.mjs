@@ -85,7 +85,8 @@ if (command === "proofs") {
 } else if (command === "grade") {
   const judgeHost = options["judge-host"] ?? (options.host === "agy" ? "agy" : "claude");
   const judgeModel = options["judge-model"] ?? (judgeHost === "agy" ? "gemini-4-neon-medium" : DEFAULT_JUDGE_MODEL);
-  const tasks = listRuns(iterationDir).filter((r) => chosenCases.includes(r.evalCase)).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel, judgeHost));
+  const blind = options.blind === "true" || options.blind === "1" || options.blind === true;
+  const tasks = listRuns(iterationDir).filter((r) => chosenCases.includes(r.evalCase)).map((r) => () => gradeOne(r.evalCase, r.runDir, judgeModel, judgeHost, { blind }));
   await pool(tasks, Number(options.jobs ?? 2));
 } else if (command === "funnel") {
   funnel(iterationDir);
