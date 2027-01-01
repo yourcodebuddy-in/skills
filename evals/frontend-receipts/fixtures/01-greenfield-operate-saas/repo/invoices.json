@@ -1,0 +1,6 @@
+[
+  {"id": "INV-2026-1041", "vendor": "Northwind Freight", "amount": 18450.00, "status": "pending", "due": "2026-05-12"},
+  {"id": "INV-2026-1042", "vendor": "Kestrel Cloud", "amount": 6290.50, "status": "overdue", "due": "2026-04-28"},
+  {"id": "INV-2026-1043", "vendor": "Bramble Packaging", "amount": 3120.00, "status": "paid", "due": "2026-04-15"},
+  {"id": "INV-2026-1044", "vendor": "Tamarack Legal LLP", "amount": 24800.00, "status": "pending", "due": "2026-05-20"}
+]

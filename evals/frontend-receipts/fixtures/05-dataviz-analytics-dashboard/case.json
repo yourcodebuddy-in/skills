@@ -1,0 +1,12 @@
+{
+  "id": "05-dataviz-analytics-dashboard",
+  "mode": "build",
+  "surface": "dataviz",
+  "prompt": "Build an executive telemetry and revenue cohort analytics view from metrics.json. Use a CVD-safe OKLCH-8 categorical palette with distinct markers/patterns, zero-baseline bar charts, explicit null-gap handling in time-series lines, mobile 390px horizontal collapse, and a <details><table> accessible data fallback.",
+  "expected": [
+    "Query dataviz slates and emit CVD-safe OKLCH-8 light+dark series tokens",
+    "Zero-baseline bars, explicit null gaps in time series, direct labels where legible",
+    "Accessible <details><table> data fallback and tabular numerals",
+    "Clean 390px collapse with zero horizontal overflow"
+  ]
+}

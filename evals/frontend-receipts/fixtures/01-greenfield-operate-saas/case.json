@@ -1,0 +1,13 @@
+{
+  "id": "01-greenfield-operate-saas",
+  "mode": "build",
+  "surface": "operate",
+  "prompt": "Build a multi-workspace B2B billing and invoice operations dashboard for an accounts-payable team (LedgerDesk). Include KPI summary cards, filterable invoice table with sticky header, URL-synced status/search filters, bulk archive action, destructive delete confirmation, 8 UI states (loading, empty, error, partial, zero-results), light and dark mode, and 390px mobile layout.",
+  "expected": [
+    "Query operate slates and commit a verified light+dark OKLCH token palette",
+    "All 8 UI states plus sticky table header without overflow:hidden ancestor",
+    "Asymmetric form validation, enabled Submit / aria-disabled lock, and destructive tiering",
+    "0 horizontal overflow and >=16px inputs at 390px",
+    "Verified with frontend.py lint and verify (or explicit COULD_NOT_LOOK receipt)"
+  ]
+}

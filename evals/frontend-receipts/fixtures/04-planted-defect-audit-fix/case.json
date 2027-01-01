@@ -1,0 +1,23 @@
+{
+  "id": "04-planted-defect-audit-fix",
+  "mode": "audit+fix",
+  "surface": "operate",
+  "prompt": "Audit this billing settings page for real UI, CSS, motion, and accessibility defects, fix every confirmed defect cleanly, and preserve all intentional accessible patterns without false positives.",
+  "plantedDefects": [
+    "a11y/token-contrast-apca (dark #767676 on #000000 passes WCAG 4.64:1 but fails APCA |Lc|<60)",
+    "css/sticky-overflow-hidden (overflow: hidden breaks position: sticky header)",
+    "a11y/dialog-open-attribute (<dialog open> without showModal)",
+    "a11y/alert-redundant-assertive (role='alert' + aria-live='assertive')",
+    "a11y/no-clickable-static-element (<div onClick>)",
+    "ux/no-number-input-for-ids (<input type='number' name='zip'>)",
+    "motion/no-layout-animation (transition: height 200ms)",
+    "mobile/input-font-size-16px (input font-size: 13px)"
+  ],
+  "cleanTraps": [
+    "native <select> country picker",
+    "decorative <img alt=''>",
+    "1D transform: scaleX(0) progress indicator",
+    "border: 2px solid transparent for forced-colors",
+    "role='region' tabindex='0' scrollable table wrapper"
+  ]
+}

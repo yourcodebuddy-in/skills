@@ -1,0 +1,11 @@
+{
+  "id": "06-i18n-rtl-testing-handoff",
+  "mode": "extend+test",
+  "surface": "operate",
+  "prompt": "Fix the localization, RTL, and Playwright test hygiene issues in this multi-locale settings view: remove text-transform: capitalize, preserve logical CSS properties and directional icon mirroring, tolerate +200% German/Arabic label expansion, and rewrite the flaky Playwright spec without waitForTimeout or CSS class assertions.",
+  "expected": [
+    "Catch i18n/no-text-transform-capitalize, test/no-wall-clock-sleep, and test/no-css-class-assertion",
+    "Preserve logical CSS (padding-inline, margin-inline-start) without breaking RTL",
+    "Rewrite test assertions using getByRole / aria state / computed geometry"
+  ]
+}

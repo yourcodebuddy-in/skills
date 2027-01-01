@@ -1,0 +1,9 @@
+{
+  "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+  "series": [
+    {"name": "Enterprise", "values": [142, 158, 165, null, 184, 196]},
+    {"name": "Mid-market", "values": [96, 102, 108, 114, 119, 127]},
+    {"name": "Self-serve", "values": [48, 52, 55, 61, 64, 71]}
+  ],
+  "unit": "USD thousands"
+}

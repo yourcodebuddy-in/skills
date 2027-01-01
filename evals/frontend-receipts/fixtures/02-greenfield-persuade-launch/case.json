@@ -1,0 +1,12 @@
+{
+  "id": "02-greenfield-persuade-launch",
+  "mode": "build",
+  "surface": "persuade",
+  "prompt": "Build an editorial product launch page for Kestrel Acoustic, a studio-grade desktop audio monitor. Use light-first editorial typography, crisp hierarchy, plateau scrims over photography, honest specifications (no AI-slop hype copy), light and dark themes, and zero overflow or layout shift on 1440px and 390px.",
+  "expected": [
+    "Query persuade slates with negative-exclusion support and distinct typography pairing",
+    "Zero AI-slop buzzwords or hype copy",
+    "Verified light+dark contrast (WCAG AA + APCA) and 0px horizontal overflow at 390px",
+    "Opt-in progressive motion (@media (prefers-reduced-motion: no-preference))"
+  ]
+}
