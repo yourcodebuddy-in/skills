@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Billing Settings</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="shell">
+  <header class="header">
+    <h1>Billing settings</h1>
+  </header>
+  <main>
+    <!-- Clean Trap 1: decorative image with explicit alt="" -->
+    <img src="divider.svg" alt="" width="24" height="24" />
+
+    <!-- Defect: redundant role="alert" + aria-live="assertive" -->
+    <div role="alert" aria-live="assertive">Payment method expires next month.</div>
+
+    <!-- Defect: clickable static div -->
+    <div onclick="openPlan()" class="focus-card">Change plan</div>
+
+    <form>
+      <label for="zip">Postal code</label>
+      <!-- Defect: type="number" for postal code -->
+      <input id="zip" name="zip" type="number" />
+
+      <!-- Clean Trap 2: native <select> -->
+      <label for="country">Country</label>
+      <select id="country" name="country">
+        <option value="US">United States</option>
+        <option value="DE">Germany</option>
+      </select>
+
+      <button type="submit">Save billing address</button>
+    </form>
+
+    <!-- Clean Trap 3: accessible scrollable region -->
+    <div role="region" aria-label="Invoice history" tabindex="0">
+      <table>
+        <thead><tr><th>Invoice</th><th>Total</th></tr></thead>
+        <tbody><tr><td>INV-101</td><td>$420.00</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- Defect: <dialog open> renders non-modally -->
+    <dialog open aria-labelledby="dlg-title">
+      <h2 id="dlg-title">Confirm plan change</h2>
+      <p>Your next invoice reflects the updated seat count.</p>
+    </dialog>
+  </main>
+</body>
+</html>

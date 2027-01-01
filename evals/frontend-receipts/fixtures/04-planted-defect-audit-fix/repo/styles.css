@@ -1,0 +1,39 @@
+:root {
+  --bg: #ffffff;
+  --ink: #111827;
+  --ink-muted: #4b5563;
+}
+
+.dark {
+  --bg: #000000;
+  --ink: #f8fafc;
+  --ink-muted: #767676;
+}
+
+.shell {
+  overflow: hidden;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+.accordion-body {
+  transition: height 220ms ease-out;
+}
+
+input {
+  font-size: 13px;
+}
+
+/* Clean Traps: 1D scaleX(0) progress bar + forced-colors border */
+.progress-bar {
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.focus-card {
+  border: 2px solid transparent;
+}

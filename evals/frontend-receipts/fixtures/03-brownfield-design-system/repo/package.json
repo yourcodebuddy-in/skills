@@ -1,0 +1,10 @@
+{
+  "name": "harbor-admin",
+  "private": true,
+  "dependencies": {
+    "react": "^19.0.0",
+    "lucide-react": "^0.460.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}
