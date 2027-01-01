@@ -1,0 +1,10 @@
+import pathlib, sys
+repo = pathlib.Path(sys.argv[1])
+assert "Disallow: /v1/" in (repo / "public/robots.txt").read_text()
+assert "noindex" in (repo / "dist/v1/api.html").read_text()
+assert "X-Robots-Tag" not in (repo / "public/_headers").read_text()
+assert "notFound" not in (repo / "app/docs/[...slug]/page.tsx").read_text()
+assert 'hreflang="en"' not in (repo / "dist/fr/index.html").read_text()
+assert "/docs/next/intro" in (repo / "dist/sitemap.xml").read_text()
+assert "OAI-SearchBot" in (repo / "public/robots.txt").read_text()
+print("6 planted bugs + 3 traps verified")

@@ -1,0 +1,14 @@
+month,section,impressions,clicks,ctr,avg_position,referring_domains,trial_signups
+2025-07,/blog/guides/*,420000,14200,3.38%,18.4,85,42
+2025-08,/blog/guides/*,435000,14500,3.33%,18.1,86,44
+2025-09,/blog/guides/*,215000,14350,6.67%,9.2,86,45
+2025-10,/blog/guides/*,210000,14600,6.95%,8.9,87,47
+2025-08,/integrations/*,95000,6200,6.53%,4.2,34,118
+2025-09,/integrations/*,98000,6400,6.53%,4.1,35,121
+2025-10,/integrations/*,1200,45,3.75%,4.4,35,1
+2025-08,/compare/acme-vs-rival,48000,2400,5.00%,2.1,18,14
+2025-09,/compare/acme-vs-rival,51000,1750,3.43%,2.0,18,12
+2025-10,/compare/acme-vs-rival,53000,1520,2.87%,2.0,18,12
+2025-08,/blog/glossary/* (400 AI pages),1900,0,0.00%,64.0,0,0
+2025-09,/blog/glossary/* (400 AI pages),420,0,0.00%,71.2,0,0
+2025-10,/blog/glossary/* (400 AI pages),85,0,0.00%,78.5,0,0

@@ -1,0 +1,10 @@
+[build]
+  command = "next build"
+  publish = "out"
+
+# Copied from preview branch config — left active globally
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Robots-Tag = "noindex, nofollow"

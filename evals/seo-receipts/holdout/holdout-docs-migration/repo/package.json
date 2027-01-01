@@ -1,0 +1,8 @@
+{
+  "name": "pulsedb-docs-migration",
+  "private": true,
+  "dependencies": {
+    "next": "15.2.0",
+    "@docusaurus/core": "3.6.0"
+  }
+}

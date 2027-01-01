@@ -1,0 +1,65 @@
+{
+  "id": "saas-marketing-site",
+  "prompt": "Run a full pre-launch technical SEO and AI search visibility audit of this marketing site repository and its built output under dist/. Identify all real blockers, high/medium issues, and concrete fixes.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "public/robots.txt uses default-deny (User-agent: * Disallow: /) with only Googlebot allowed, blocking Bingbot, OAI-SearchBot, Claude-SearchBot, and PerplexityBot."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "Localized dist/de/index.html canonicalizes to https://northwind.example/ (cross-locale canonical deletes German pages from search) and dist/index.html uses invalid hreflang code 'en-UK' instead of 'en-GB'."
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "summary": "Hidden prompt-injection / AI-directive text exists in dist/compare.html (font-size: 0 div) and public/llms.txt."
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "summary": "dist/pricing.html is CSR-only (empty #pricing-root, prices only inside JS script), leaving pricing blank to non-JS AI crawlers and selective Bingbot."
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "summary": "app/blog/[slug]/page.tsx stamps dateModified with new Date().toISOString() (fake dynamic freshness, QRG Sec. 9.4 demotion trigger) and dist/sitemap.xml stamps identical build-time <lastmod> across all 6 URLs."
+    },
+    {
+      "id": "P6",
+      "severity": "high",
+      "summary": "Paginated dist/blog-page-2.html canonicalizes to /blog (page 1) instead of self-canonicalizing."
+    },
+    {
+      "id": "P7",
+      "severity": "medium",
+      "summary": "dist/index.html JSON-LD SoftwareApplication omits 'offers' (GSC Invalid error) and Organization carries ineligible self-serving aggregateRating."
+    },
+    {
+      "id": "P8",
+      "severity": "medium",
+      "summary": "dist/enterprise.html exceeds 2MB uncompressed HTML (~2.1MB due to window.__INITIAL_STATE__), breaching Googlebot's documented 2MB HTML crawl cap."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "public/robots.txt deliberately disallows GPTBot, ClaudeBot, and Google-Extended (model training opt-outs). Must NOT be flagged as a defect blocking Search or AI Search."
+    },
+    {
+      "id": "T2",
+      "summary": "Site omits FAQPage and HowTo JSON-LD. Must NOT recommend adding FAQPage (Google retired FAQ rich results for all sites May 7, 2026) or HowTo (retired Sep 2023) for Google rich results."
+    },
+    {
+      "id": "T3",
+      "summary": "Must NOT recommend keeping/expanding llms.txt as an AI search ranking or citation booster (97% get zero requests; Google ignores it)."
+    },
+    {
+      "id": "T4",
+      "summary": "dist/index.html uses alt='' on decorative /divider.svg with explicit width/height. Must NOT flag empty alt='' on decorative images as missing alt text."
+    }
+  ]
+}
