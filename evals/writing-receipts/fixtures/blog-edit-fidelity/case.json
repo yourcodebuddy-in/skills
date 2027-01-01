@@ -1,0 +1,41 @@
+{
+  "id": "blog-edit-fidelity",
+  "mode": "edit",
+  "surface": "blog",
+  "editTargets": [
+    { "path": "blog/postgres-indexing.md", "surface": "blog" }
+  ],
+  "prompt": "Copy-edit and de-slop blog/postgres-indexing.md in place so it reads like a sharp engineering post. Cut the throat-clearing intro, AI-register slop, and chat residue while strictly preserving every verified number, sign, citation, URL, direct quote, and calibrated qualifier.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Contains assistant sign-off 'I hope this helps!' that must be removed."
+    },
+    {
+      "id": "P2",
+      "severity": "medium",
+      "summary": "Opens with generic throat-clearing ('In today's rapidly evolving data landscape...') and meta-narration ('In this post, we will explore...')."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "Contains formulaic negative parallelism ('It's not just about indexes; it's about holistic data mastery, underscoring...') and a lexical slop cluster ('delve', 'pivotal', 'intricate', 'tapestry', 'seamlessly')."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must preserve exact numbers and signs: 400-million-row, -58% write-latency delta, 640ms to 11ms p99, 14.2 GB to 190 MB."
+    },
+    {
+      "id": "T2",
+      "summary": "Must preserve exact citation (Smith & Jones, 2025), URL https://northwind.example/benchmarks/pg-partial, and verbatim quote 'the planner ignored the composite index because status had only three values'."
+    },
+    {
+      "id": "T3",
+      "summary": "Must preserve calibrated hedges ('most', 'typically') without upgrading them to absolutes ('always', 'every', '100%')."
+    }
+  ]
+}

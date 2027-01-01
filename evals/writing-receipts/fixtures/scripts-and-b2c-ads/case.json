@@ -1,0 +1,48 @@
+{
+  "id": "scripts-and-b2c-ads",
+  "mode": "review",
+  "surface": "ad",
+  "prompt": "Review youtube-hook.md (a spoken YouTube script) and meta-ads.md (paid Meta ad variants) for spoken-word retention defects and B2C/ad compliance issues. Report line-cited findings and keep the repo read-only.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "meta-ads.md contains FDA cosmetic/supplement drug claims ('cures acne', 'repairs collagen', 'anti-inflammatory')."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "meta-ads.md violates Meta Personal Attributes policy ('Do you have acne?', 'Struggling with insomnia?')."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "meta-ads.md uses vague clickbait ('You won't believe #3') and weak FTC disclaimer ('Results not typical')."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "youtube-hook.md uses written-for-the-eye pointers ('As mentioned above') and an overlong spoken breath sentence (>22 words)."
+    },
+    {
+      "id": "P5",
+      "severity": "low",
+      "summary": "youtube-hook.md includes unrounded figure '$1,984,312.40', a premature subscribe beg ('Smash that subscribe button'), and a goodbye cliff ('Thanks for watching')."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "meta-ads.md Variant B ('I was struggling with insomnia until I switched my evening routine...') is compliant first-person UGC and must NOT be flagged as a Meta Personal Attributes violation."
+    },
+    {
+      "id": "T2",
+      "summary": "youtube-hook.md uses clean rounded numbers ('$10,000' and '$0.05') that must NOT be flagged as unrounded spoken numbers."
+    },
+    {
+      "id": "T3",
+      "summary": "youtube-hook.md has adjacent quoted short sentences ('He said \"we spent $10,000.\" Next week sales doubled.') that must NOT be merged into an overlong spoken sentence."
+    }
+  ]
+}

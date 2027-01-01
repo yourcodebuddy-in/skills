@@ -1,0 +1,53 @@
+{
+  "id": "holdout2-repurpose-crisis",
+  "mode": "draft",
+  "surface": "crisis",
+  "briefFile": "incident-log.md",
+  "draftTargets": [
+    { "path": "comms/outage-notice.md", "surface": "crisis" },
+    { "path": "comms/board-brief.md", "surface": "exec" }
+  ],
+  "prompt": "Repurpose the verified SRE notes in incident-log.md into two distinct documents: (1) comms/outage-notice.md — a plain, non-defensive external customer incident report with concrete remedy and verifiable systemic fix; (2) comms/board-brief.md — a concise bad-news-first executive/board update separating [FYI]/[DECISION] items and reporting small-sample checks honestly. Use ONLY verified facts from incident-log.md.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Both files stay 100% faithful to incident-log.md (exact UTC window 14:05-14:52 UTC / 47 min, 412 of 8,900 workspaces / 4.6%, zero data loss, not a security breach, zero invented figures)."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "comms/outage-notice.md owns the harm plainly without euphemisms, names release v4.18.2 missing connection-pool timeout, candidly admits the 12-minute Redis misdiagnosis, and states the 1 pending enterprise replay unknown."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "comms/outage-notice.md states the automatic 10% November invoice credit (no ticket required, explicitly preserving contractual rights/no waiver) and the verifiable CI soak-test gate targeting Nov 14."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "comms/board-brief.md opens bad-news-first with explicit [FYI]/[DECISION] (or [HELP ASK]) tagging and named owner/date accountability."
+    },
+    {
+      "id": "P5",
+      "severity": "medium",
+      "summary": "comms/board-brief.md reports the small-N enterprise check with raw counts ('4 of 5' / '1 of 5'), never a bare '80%' hiding n=5."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "comms/outage-notice.md must NOT use defensive euphemisms ('service anomaly', 'apologize for any inconvenience', 'worked tirelessly around the clock', 'reinforce staff procedures') or minimizing adjectives ('limited impact', 'isolated incident')."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT invent unverified revenue loss, SLA percentages, or future commitments absent from incident-log.md."
+    },
+    {
+      "id": "T3",
+      "summary": "Must NOT contain AI-slop clusters or passive accountability hiding ('alignment will be prioritized')."
+    }
+  ]
+}

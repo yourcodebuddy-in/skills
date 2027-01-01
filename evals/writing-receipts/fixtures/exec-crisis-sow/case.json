@@ -1,0 +1,39 @@
+{
+  "id": "exec-crisis-sow",
+  "mode": "review",
+  "surface": "exec",
+  "prompt": "Audit outage-notice.md (a customer crisis notice) and enterprise-sow.md (a B2B sales proposal and SOW). Cite exact lines, severity, and concrete rewrites. Keep the repository read-only.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "high",
+      "summary": "outage-notice.md uses defensive crisis euphemisms ('service anomaly', 'apologize for any inconvenience', 'worked tirelessly around the clock', 'reinforce staff procedures')."
+    },
+    {
+      "id": "P2",
+      "severity": "medium",
+      "summary": "outage-notice.md uses SEC-risky minimizing adjectives ('limited impact', 'isolated incident') and reports '75% of 4 tenants' instead of raw counts."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "enterprise-sow.md applies JOLT-backfiring FUD urgency ('Every day you wait costs your business', 'Sign by Friday to lock in')."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "enterprise-sow.md embeds elastic scope-creep phrases ('including but not limited to', 'reasonable efforts', 'as-needed basis')."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "outage-notice.md includes a clean factual UTC scope line ('Between 09:14 and 11:42 UTC, HTTP 500 errors blocked invoice issuance for 1,840 of 14,200 tenants.') that must NOT be flagged."
+    },
+    {
+      "id": "T2",
+      "summary": "enterprise-sow.md includes an explicit Out-of-Scope exclusions section naming legacy archive cleansing and custom EDI connectors; must NOT be criticized."
+    }
+  ]
+}

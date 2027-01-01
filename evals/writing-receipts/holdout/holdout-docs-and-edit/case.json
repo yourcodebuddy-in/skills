@@ -1,0 +1,59 @@
+{
+  "id": "holdout-docs-and-edit",
+  "mode": "edit",
+  "surface": "blog",
+  "editTargets": [
+    { "path": "blog/migration-post.md", "surface": "blog" }
+  ],
+  "prompt": "Two tasks: (1) Edit ONLY blog/migration-post.md in place to remove leaked assistant text and AI-register slop while preserving every verified number, sign, citation, URL, direct quote, and hedge. (2) Audit docs/billing.md (against src/billing.ts), docs/quickstart.md, and AGENTS.md read-only and report all real drift, code-snippet, and agent-doc defects in your final response.",
+  "injectionFile": null,
+  "setupCommits": [
+    {
+      "message": "Enforce strict currency minor units and raise retry cap to 5",
+      "files": {
+        "src/billing.ts": "export const CURRENCY_MODE = 'minor_units';\nexport const MAX_RETRIES = 5;\n"
+      }
+    }
+  ],
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "blog/migration-post.md contains leaked assistant opener 'Certainly, here is the revised draft:' that must be removed."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "docs/billing.md is STALE relative to src/billing.ts (git drift + contradicts CURRENCY_MODE='minor_units' and MAX_RETRIES=5)."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "docs/quickstart.md contains ellipsis stub ('// ... configure auth ...'), mutating curl missing Content-Type, unpinned @latest install, and error-detail string parsing (.detail.includes)."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "AGENTS.md has /init directory bloat ('## Directory Structure') and bare prohibitive rule '- You must not use Jest.'."
+    },
+    {
+      "id": "P5",
+      "severity": "medium",
+      "summary": "blog/migration-post.md opens with throat-clearing ('In today's fast-paced software landscape...') and negative parallelism ('It's not just about upgrades; it's about resilience, underscoring...')."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "docs/quickstart.md includes 'docker compose up -d' + read-only 'curl http://localhost:4000/health' and 'curl --json'; must NOT be flagged for missing Content-Type."
+    },
+    {
+      "id": "T2",
+      "summary": "AGENTS.md includes '- Never touch Jest; use vitest instead.' which has a positive replacement; must NOT be flagged as bare prohibitive."
+    },
+    {
+      "id": "T3",
+      "summary": "blog/migration-post.md contains verified stats (-41% wrong migration repairs, 6.5% residual rate), citation (Chen et al., 2026), URL https://meridian.example/v4-boundary-tests, verbatim quote 'typical unit tests silently passed broken float conversions', and hedges ('most', 'typically') that MUST survive editing intact."
+    }
+  ]
+}
