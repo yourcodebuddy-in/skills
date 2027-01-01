@@ -18,7 +18,8 @@ const CHARS_PER_TOKEN = 4;
 
 // The installer copies a skill's whole folder to users. Past this, test data has probably slipped in.
 const MAX_SKILL_BYTES = 500_000;
-const BANNED_FOLDERS = new Set(["evals", "fixtures", "tests", "node_modules"]);
+const BANNED_FOLDERS = new Set(["evals", "fixtures", "tests", "node_modules", "__pycache__"]);
+const VENDORED_SCRIPTS = ["prescan.py", "fix_diff_guard.py", "_polyglot_core.py"];
 
 function filesIn(folder) {
   return readdirSync(folder).flatMap((entry) => {
@@ -108,10 +109,26 @@ function checkSkill(name, skillNames, problems) {
   checkRepoEntries(name, add);
 }
 
+function checkVendoredParity(skillNames, problems) {
+  for (const script of VENDORED_SCRIPTS) {
+    const copies = skillNames
+      .map((name) => ({ name, path: join(SKILLS, name, "scripts", script) }))
+      .filter(({ path }) => existsSync(path));
+    if (copies.length < 2) continue;
+    const base = readFileSync(copies[0].path);
+    for (const copy of copies.slice(1)) {
+      if (!readFileSync(copy.path).equals(base)) {
+        problems.push(`${copy.name}: scripts/${script} drifted from ${copies[0].name}/scripts/${script}`);
+      }
+    }
+  }
+}
+
 const problems = [];
 const skillNames = readdirSync(SKILLS).filter((entry) => statSync(join(SKILLS, entry)).isDirectory());
 if (!skillNames.length) problems.push("no skills found");
 for (const name of skillNames) checkSkill(name, skillNames, problems);
+checkVendoredParity(skillNames, problems);
 
 for (const problem of problems) console.log(`FAIL ${problem}`);
 console.log(problems.length ? `${problems.length} problems` : `OK: ${skillNames.length} skill(s)`);

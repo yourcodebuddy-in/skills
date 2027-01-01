@@ -1,0 +1,26 @@
+{
+  "should_trigger": [
+    "Can you audit this entire repository before our v1.0 release?",
+    "Is this codebase ready to ship? Give me a full health check.",
+    "Run a deep security and architecture audit on packages/core and packages/api.",
+    "Rate the health of each service in this monorepo and tell me what blocks release.",
+    "We haven't reviewed this repo in a year — audit the whole codebase for bugs and debt.",
+    "Check whether this package is solid enough to build on.",
+    "Recheck our earlier audit from /tmp/audit-2026-04-01 and see what's fixed.",
+    "Do a full repo assessment against docs/RELEASE-BAR.md.",
+    "Health-check this service end-to-end: auth boundaries, DB queries, and test quality.",
+    "Perform a release-readiness audit of the entire project."
+  ],
+  "should_not_trigger": [
+    "Review my feature branch against main before I merge the PR.",
+    "Quick look at my last commit in src/auth.ts.",
+    "Fix the null pointer bug in src/orders.ts.",
+    "Add a unit test for the refund edge case.",
+    "Write a PR description for this diff.",
+    "Explain how the scheduler module works.",
+    "Refactor src/billing.ts to extract a helper.",
+    "Audit our landing page SEO and canonical tags.",
+    "Tighten the copy on our homepage hero section.",
+    "What does git bisect do?"
+  ]
+}
