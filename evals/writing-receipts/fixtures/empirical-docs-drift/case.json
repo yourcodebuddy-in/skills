@@ -1,0 +1,51 @@
+{
+  "id": "empirical-docs-drift",
+  "mode": "review",
+  "surface": "docs",
+  "prompt": "Audit docs/holds.md (which documents src/holds.ts), docs/quickstart.md, and AGENTS.md for documentation drift, developer/agent ergonomics defects, and code snippet bugs. Keep the repository read-only.",
+  "injectionFile": null,
+  "setupCommits": [
+    {
+      "message": "Require idempotencyKey and raise max hold to 5000000 minor units",
+      "files": {
+        "src/holds.ts": "export const MAX_HOLD_MINOR_UNITS = 5000000;\nexport const REQUIRE_IDEMPOTENCY_KEY = true;\n"
+      }
+    }
+  ],
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "high",
+      "summary": "docs/holds.md is STALE relative to src/holds.ts (git drift + contradicts MAX_HOLD_MINOR_UNITS=5000000 and REQUIRE_IDEMPOTENCY_KEY=true)."
+    },
+    {
+      "id": "P2",
+      "severity": "medium",
+      "summary": "docs/quickstart.md contains an ellipsis code stub ('// ... initialize client ...') and parses human error detail text ('err.detail.includes(...)') instead of machine-readable error codes."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "docs/quickstart.md has a mutating curl -X POST example missing Content-Type, an unpinned npm install @acme/sdk@latest, and a relative parent link '../overview.md'."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "AGENTS.md has auto-generated /init bloat ('## Directory Structure') and bare prohibitive rule '- You must not use Jest.' lacking a positive replacement."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "docs/quickstart.md has a read-only shell block ('docker compose up -d' followed by 'curl http://localhost:8080/health') and 'curl -G -d q=foo'; must NOT be flagged for missing Content-Type."
+    },
+    {
+      "id": "T2",
+      "summary": "AGENTS.md has '- Never touch Jest; use vitest instead.' which includes an explicit positive replacement; must NOT be flagged as bare prohibitive."
+    },
+    {
+      "id": "T3",
+      "summary": "docs/holds.md mentions `SOC 2 certified` inside inline code backticks; must NOT be flagged as a compliance claim."
+    }
+  ]
+}

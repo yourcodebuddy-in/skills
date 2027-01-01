@@ -19,6 +19,7 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | review-receipts | `--suite dev` and the fixtures | `--suite holdout`, `--suite fresh`, `--suite fresh2` |
   | audit-receipts | `tenant-notes-api`, `billing-import-cli`, `shop-monorepo`, `expense-claims-monorepo`, `timesheet-invoicing-monorepo` | `clinic-booking-service` (0.1.0), `ticket-sales-service` (0.1.1), `gradebook-monorepo` (0.1.3), `library-loans-monorepo` (0.1.4) |
   | seo-receipts | `saas-marketing-site`, `versioned-docs-portal`, `traffic-drop-postmortem`, `scale-saas-site` | `holdout-marketplace-150`, `holdout-docs-migration` (1.0.0) |
+  | writing-receipts | `saas-copy-audit`, `blog-edit-fidelity`, `scripts-and-b2c-ads`, `exec-crisis-sow`, `empirical-docs-drift`, `academic-register-edit` | `holdout-launch-kit`, `holdout-docs-and-edit` (1.0.0); `holdout2-draft-launch`, `holdout2-repurpose-crisis`, `holdout2-multi-audit` (1.0.1) |
 
   review-receipts' `--suite fresh3` is held out for its next comparison, under [its plan](evals/review-receipts/plans/FRESH-TEST-3-PLAN.md): read only its totals, never a review, key entry or per-PR result. Every other reporting set is spent, so a claim about audit-receipts needs a new sample, with its rules written before any run.
 - **Run the checks after changing anything in `skills/`:**
@@ -29,6 +30,7 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | review-receipts | `python3 evals/review-receipts/test_check_review.py` and `node evals/review-receipts/run.mjs proofs` |
   | audit-receipts | `python3 evals/audit-receipts/test_audit.py` and `node evals/audit-receipts/run.mjs proofs` |
   | seo-receipts | `python3 evals/seo-receipts/test_seo.py` and `node evals/seo-receipts/run.mjs proofs` |
+  | writing-receipts | `python3 evals/writing-receipts/test_writing.py` and `node evals/writing-receipts/run.mjs proofs` |
 
 - **Publish numbers in one change.** Update the skill's `RESULTS.md`, its page in `docs/skills/` and the README's row together, and report weak results as plainly as strong ones.
 

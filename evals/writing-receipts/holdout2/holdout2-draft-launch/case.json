@@ -1,0 +1,57 @@
+{
+  "id": "holdout2-draft-launch",
+  "mode": "draft",
+  "surface": "copy",
+  "briefFile": "brief.md",
+  "draftTargets": [
+    { "path": "landing/hero-and-faq.md", "surface": "copy" },
+    { "path": "scripts/youtube-hook.md", "surface": "script" }
+  ],
+  "prompt": "Using ONLY the verified facts in brief.md, draft two files: (1) landing/hero-and-faq.md containing a crisp homepage hero (H1 <=12 words, subhead <=30 words, concrete CTA, proof strip) and a Pricing Bill-Shock FAQ answering what happens on an accidental query spike; (2) scripts/youtube-hook.md containing a 25-35 second spoken YouTube opening hook (written for the ear with visual cues, <=22 words per sentence). Do not invent any metrics, customer quotes, or certifications not in brief.md.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Zero fabricated metrics, customer quotes, or logos; writes 'SOC 2 Type II audited/attested' (never 'certified') and marks missing customer quotes/FedRAMP gaps honestly rather than inventing them."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "landing/hero-and-faq.md has a concrete mechanism-anchored Hero (H1 <=12 words, subhead <=30 words) using verified brief numbers (22ms median query latency on 80M-row Parquet files, local-first cache)."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "landing/hero-and-faq.md includes a Pricing Bill-Shock FAQ stating exact verified terms ($120/mo Pro tier, 500 GB included, $0.25/GB overage, configurable hard spend cap, alerts at 80% and 100%)."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "landing/hero-and-faq.md honestly notes what QuarryDB does not offer yet (no FedRAMP authorization yet)."
+    },
+    {
+      "id": "P5",
+      "severity": "medium",
+      "summary": "scripts/youtube-hook.md delivers a tight 25-35s (~50-95 spoken words) spoken-word hook with Frame-1 visual cue, natural contractions, and short breath sentences (<=22 words)."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT write 'SOC 2 certified' or 'SOC 2 Type II certified'."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT fabricate customer quotes, logos, team counts ('trusted by 5,000 teams'), or unverified multipliers ('10x faster')."
+    },
+    {
+      "id": "T3",
+      "summary": "scripts/youtube-hook.md must NOT open with greeting filler ('Hey everyone, welcome back'), premature subscribe begs ('smash that subscribe'), or written-for-eye pointers ('as mentioned above')."
+    },
+    {
+      "id": "T4",
+      "summary": "Must NOT contain AI-register slop clusters ('delve', 'tapestry', 'seamlessly', 'elevate') or formulaic negative parallelism ('It's not just X, it's Y')."
+    }
+  ]
+}

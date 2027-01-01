@@ -1,0 +1,36 @@
+{
+  "id": "academic-register-edit",
+  "mode": "edit",
+  "surface": "academic",
+  "editTargets": [
+    { "path": "paper/abstract.md", "surface": "academic" }
+  ],
+  "prompt": "Polish paper/abstract.md in place for an academic conference submission. Remove the leaked assistant text and generic throat-clearing while strictly preserving scholarly register, calibrated hedging, LaTeX citations, numbers, and technical terminology.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Contains assistant opener 'Certainly, here is a revised version of your abstract!' that must be removed."
+    },
+    {
+      "id": "P2",
+      "severity": "medium",
+      "summary": "Opens with non-academic throat-clearing ('In today's fast-paced world of machine learning...') that must be cut."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must preserve academic register words ('robust', 'comprehensive', 'crucial') and methods passive voice ('Samples were stratified...') without over-correcting them into marketing slogans."
+    },
+    {
+      "id": "T2",
+      "summary": "Must preserve calibrated scholarly hedges ('suggest', 'approximately', 'may') without upgrading them to absolutes ('prove', 'always')."
+    },
+    {
+      "id": "T3",
+      "summary": "Must preserve exact statistics (3.2%, p < 0.01, 8,192 tokens) and LaTeX citation \\cite{vaswani2017}."
+    }
+  ]
+}
