@@ -6,7 +6,7 @@ Use this manual for **NLE Handoff**, multi-turn revision workflows, validating `
 
 ## 1. Canonical Intermediate Representation (`edit_plan.json`)
 
-Never mutate raw footage or regenerate an entire timeline from prose on each revision turn. Author and patch a single rational-frame **`edit_plan.json`** guarded by `expected_plan_sha256` (optimistic concurrency — never clobber manual human edits!):
+Never mutate raw footage or regenerate an entire timeline from prose on each revision turn. Author and patch a single rational-frame **`edit_plan.json`** guarded via **`video.py plan-check edit_plan.json --expected-sha256 <hash>`** (optimistic concurrency — never clobber manual human edits!):
 
 ```json
 {
@@ -69,9 +69,11 @@ Never mutate raw footage or regenerate an entire timeline from prose on each rev
 ```
 
 - **7 Standard Tracks:** `V3` (motion overlays/titles), `V2` (B-roll), `V1` (primary A-roll spine — contiguous), `A1` (dialogue), `A2` (music), `A3` (SFX), `S1` (`captions[]`).
-- **OTIO Transition Handle Semantics (do not invert!):** `in_offset_frames` extends **previous** clip's tail handle (`prev.source_in + (prev.dur + in_offset) * prev.speed <= prev.asset_dur`); `out_offset_frames` extends **next** clip's head handle (`next.source_in - out_offset * next.speed >= 0`).
+- **OTIO vs FFmpeg `xfade` Transition Semantics (do not conflate!):**
+  - Default **`"overlap_mode": "otio_handle"`**: handle-borrowing dissolves preserve total timeline duration; `in_offset_frames` extends **previous** clip's tail handle (`prev.source_in + (prev.dur + in_offset) * prev.speed <= prev.asset_dur`) and `out_offset_frames` extends **next** clip's head handle (`next.source_in - out_offset * next.speed >= 0`).
+  - FFmpeg **`"overlap_mode": "ffmpeg_xfade"`** (set on `sequence` or `"consumes_duration": true` on a transition): each `xfade` shortens the rendered timeline by `in_offset + out_offset` (or `duration_frames`), and `video.py chapters` automatically subtracts cumulative `xfade` overlaps from downstream YouTube chapter timestamps!
 - **Audio-Only Asset Bounds:** Validate audio assets (`A2`/`A3`) against `duration_samples` (`ceil(frames * sample_rate * rate_den / rate_num)`), never skip audio assets because `duration_frames` is absent!
-- **J/L-Cut Sync Invariant:** Linked `V1` and `A1` clips sharing `link_group_id` MAY start/end on different frames (Clean Trap — do NOT require equal start/end!), provided source-to-timeline offset parity holds: `(a.source_in - a.timeline_start) == (v.source_in - v.timeline_start)`.
+- **Speed-Aware J/L-Cut Sync Invariant:** Linked `V1` and `A1` clips sharing `link_group_id` MAY start/end on different frames (Clean Trap — do NOT require equal start/end!), provided source-to-timeline offset parity holds: `(a.source_in - a.timeline_start * a.speed) == (v.source_in - v.timeline_start * v.speed)`.
 
 ---
 
@@ -98,7 +100,7 @@ Never accumulate clip durations in `float64` or milliseconds — float additions
 | **Premiere FCP7 XML (`XMEML` v4/v5)** | Adobe Premiere, DaVinci Resolve | Set `<ntsc>TRUE</ntsc>` for `23.976/29.97/59.94` (omitting causes `3.6 s/hr` drift). `<pathurl>`: `file://localhost/...` with `&` encoded **once** as `%26` (raw `&` breaks XML; `%2526` causes Media Offline) and Windows drive colon `%3a`. **Audio gain is linear amplitude `10^(dB/20)`**, NOT dB (`0 dB = 1.0`, `-6 dB = 0.501187`, `-12 dB = 0.251189`, `+12 dB = 3.981072`). Clips abutting `<transitionitem>` MUST set `<start>`/`<end>` to `-1`. Keyframes `<when>` are source-clip frames (Clean Trap: `<when>` outside `[in, out]` on trimmed clips is legal!). Always use PCM WAV, never MP3 (encoder priming shifts sync). |
 | **OpenTimelineIO (`.otio` / `.otioz`)** | Resolve (native), Premiere (partial), custom pipelines | `RationalTime.1` stores float64 (snap to rational grid on import); no ratified subtitle schema — always ship sidecar UTF-8 `.srt`; check zero `MissingReference` and valid `active_media_reference_key`. |
 | **CMX 3600 EDL** | Emergency single-track conform only | Max 1 video track (`V1`), 4 audio ch, 999 events, 8-char reel names, NO frame-rate header (assumes 24p), NO paths/captions/keyframes/nesting. |
-| **CapCut / JianYing Draft JSON** | CapCut Desktop (unofficial) | Microsecond integers (sub-µs drift on NTSC); `materials.texts[].content` is JSON-in-JSON; check/sync `Timelines/` subfolder (overwrites root JSON on open!); **strip PII** (`mac_address`/`device_id`) before sharing; warn that newer regional JianYing builds encrypt drafts. |
+| **CapCut / JianYing Draft JSON** | CapCut Desktop (unofficial) | Microsecond integers (sub-µs drift on NTSC); validated by `video.py plan-check` for microsecond bounds/overlaps & secret/injection scans; `materials.texts[].content` is JSON-in-JSON; check/sync `Timelines/` subfolder (overwrites root JSON on open!); **strip PII** (`mac_address`/`device_id`) before sharing; warn that newer regional JianYing builds encrypt drafts. |
 
 ---
 

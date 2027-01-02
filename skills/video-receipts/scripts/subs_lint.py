@@ -35,8 +35,8 @@ LANG_PROFILES: dict[str, tuple[int, int, float, float, float, float, bool]] = {
     "ja": (13, 2, 4.0, 4.0, 0.5, 7.0, True),
 }
 
-KINSOKU_NO_START = set("。、，！？）」』】》ぁぃぅぇぉゃゅょっー")
-KINSOKU_NO_END = set("（「『【《")
+KINSOKU_NO_START = set("。、，！？）」』】》ぁぃぅぇぉゃゅょっーァィゥェォャュョッ・：；々〕〉｝］")
+KINSOKU_NO_END = set("（「『【《〔〈｛［")
 
 # Safe zones normalized to reference dimensions: (x1, y1, x2, y2, ref_w, ref_h)
 SAFE_ZONES: dict[str, tuple[int, int, int, int, int, int]] = {
@@ -49,7 +49,8 @@ _SRT_TIME_RE = re.compile(r"(\d{2}):(\d{2}):(\d{2})([,.])(\d{3})")
 _VTT_TIME_RE = re.compile(r"(?:(\d{2,}):)?(\d{2}):(\d{2})\.(\d{3})")
 _ASS_TIME_RE = re.compile(r"(\d+):(\d{2}):(\d{2})\.(\d{2})")
 _ASS_TAG_RE = re.compile(r"\{[^}]*\}")
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
+# Strip only known SRT/WebVTT formatting and WebVTT intra-cue timestamp tags so math (`x < 10 and y > 2`) stays intact.
+_KNOWN_SUB_TAG_RE = re.compile(r"</?(?:i|b|u|s|font|c|v|ruby|rt|lang)(?:\b[^>]*)?>|<(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}>", re.I)
 
 
 def _parse_fps(fps_str: str) -> Fraction | None:
@@ -191,6 +192,9 @@ def _parse_srt(text: str, findings: list[dict[str, Any]]) -> list[dict[str, Any]
             continue
         if m1.group(4) != "," or m2.group(4) != ",":
             findings.append({"code": "SRT_DOT_SEPARATOR", "severity": "medium", "cue": prev_idx, "detail": f"SRT must use comma millisecond separator: {tline}"})
+        if int(m1.group(2)) >= 60 or int(m1.group(3)) >= 60 or int(m2.group(2)) >= 60 or int(m2.group(3)) >= 60:
+            findings.append({"code": "SRT_BAD_TIMESTAMP", "severity": "blocker", "cue": prev_idx, "detail": f"SRT minutes/seconds must be < 60: {tline}"})
+            continue
         t_in = int(m1.group(1)) * 3600 + int(m1.group(2)) * 60 + int(m1.group(3)) + int(m1.group(5)) / 1000.0
         t_out = int(m2.group(1)) * 3600 + int(m2.group(2)) * 60 + int(m2.group(3)) + int(m2.group(5)) / 1000.0
         raw_text = "\n".join(lines[time_idx + 1:])
@@ -221,10 +225,18 @@ def _parse_vtt(text: str, findings: list[dict[str, Any]]) -> list[dict[str, Any]
         if not m1 or not m2:
             findings.append({"code": "VTT_BAD_TIMESTAMP", "severity": "blocker", "detail": f"Malformed WebVTT timecode: {lines[t_idx]}"})
             continue
+        if int(m1.group(2)) >= 60 or int(m1.group(3)) >= 60 or int(m2.group(2)) >= 60 or int(m2.group(3)) >= 60:
+            findings.append({"code": "VTT_BAD_TIMESTAMP", "severity": "blocker", "detail": f"WebVTT minutes/seconds must be < 60: {lines[t_idx]}"})
+            continue
         t_in = int(m1.group(1) or 0) * 3600 + int(m1.group(2)) * 60 + int(m1.group(3)) + int(m1.group(4)) / 1000.0
         t_out = int(m2.group(1) or 0) * 3600 + int(m2.group(2)) * 60 + int(m2.group(3)) + int(m2.group(4)) / 1000.0
+        vtt_settings: dict[str, str] = {}
+        for tok in r_toks[1:]:
+            if ":" in tok:
+                sk, sv = tok.split(":", 1)
+                vtt_settings[sk.lower()] = sv
         raw_text = "\n".join(lines[t_idx + 1:])
-        cues.append({"index": len(cues) + 1, "start": t_in, "end": t_out, "raw": raw_text, "layer": 0, "style": "Default"})
+        cues.append({"index": len(cues) + 1, "start": t_in, "end": t_out, "raw": raw_text, "layer": 0, "style": "Default", "vtt_settings": vtt_settings})
     return cues
 
 
@@ -265,6 +277,9 @@ def _parse_ass(text: str, findings: list[dict[str, Any]]) -> tuple[list[dict[str
                 m2 = _ASS_TIME_RE.match(row.get("End", ""))
                 if not m1 or not m2:
                     findings.append({"code": "ASS_BAD_TIMESTAMP", "severity": "blocker", "detail": f"Malformed ASS time: {row.get('Start')} -> {row.get('End')}"})
+                    continue
+                if int(m1.group(2)) >= 60 or int(m1.group(3)) >= 60 or int(m2.group(2)) >= 60 or int(m2.group(3)) >= 60:
+                    findings.append({"code": "ASS_BAD_TIMESTAMP", "severity": "blocker", "detail": f"ASS minutes/seconds must be < 60: {row.get('Start')} -> {row.get('End')}"})
                     continue
                 t_in = int(m1.group(1)) * 3600 + int(m1.group(2)) * 60 + int(m1.group(3)) + int(m1.group(4)) / 100.0
                 t_out = int(m2.group(1)) * 3600 + int(m2.group(2)) * 60 + int(m2.group(3)) + int(m2.group(4)) / 100.0
@@ -437,8 +452,11 @@ def run_lint_subs(
     half_s_f = _half_second_frames(fps_frac)
     max_cpl, max_lines, adult_cps, kids_cps, min_dur, max_dur, weighted = LANG_PROFILES.get(lang.lower(), LANG_PROFILES["en"])
     is_vertical = profile in ("vertical-short", "paid-ad-ugc")
-    if is_vertical and lang.lower() not in ("zh", "ja", "ko"):
-        max_cpl = min(max_cpl, 25)
+    if is_vertical:
+        min_dur = min(min_dur, 0.7)
+        max_dur = min(max_dur, 4.0)
+        if lang.lower() not in ("zh", "ja", "ko"):
+            max_cpl = min(max_cpl, 18 if profile == "paid-ad-ugc" else 22)
     cps_cap = kids_cps if strict_cps else adult_cps
 
     # ASS header, WCAG contrast, RTL/Indic & safe-zone checks
@@ -454,8 +472,25 @@ def run_lint_subs(
             findings.append({"code": "ASS_MISSING_PLAYRES", "severity": "blocker", "detail": "ASS missing PlayResX/PlayResY (libass defaults to 384x288!)"})
         if str(script_info.get("WrapStyle", "")).strip() == "3":
             findings.append({"code": "ASS_WRAPSTYLE_3_UNSUPPORTED", "severity": "medium", "detail": "libass does not implement WrapStyle: 3 (falls back to 0); emit explicit \\N breaks"})
+        sbs_raw = str(script_info.get("ScaledBorderAndShadow", "")).strip().lower()
+        if sbs_raw not in ("yes", "1", "true"):
+            findings.append({"code": "ASS_MISSING_SCALED_BORDER", "severity": "medium", "detail": "ASS [Script Info] should set `ScaledBorderAndShadow: yes` so outlines/boxes scale to PlayRes"})
+        ymat_raw = str(script_info.get("YCbCr Matrix", "")).strip()
+        if ymat_raw.lower() != "tv.709":
+            findings.append({"code": "ASS_MISSING_YCBCR_MATRIX", "severity": "medium", "detail": f"ASS [Script Info] should set `YCbCr Matrix: TV.709` for HD Rec.709 color parity (got {ymat_raw or 'unset'!r})"})
 
+        used_styles = {c.get("style", "Default") for c in cues} if cues else set(styles.keys())
         for sname, st in styles.items():
+            if used_styles and sname not in used_styles:
+                continue
+            # Check BBC Fontsize readability floor (~3.5% of PlayResY => >= 67px at 1920h, >= 38px at 1080h; 16:9 BBC floor 67.5px@1080h only as advisory)
+            fsize, ok_fs = _safe_float(st.get("Fontsize"), 0.0)
+            if ok_fs and play_res_y > 0 and fsize > 0.0 and (fsize / play_res_y) < 0.034:
+                findings.append({
+                    "code": "ASS_FONTSIZE_BELOW_FLOOR",
+                    "severity": "medium",
+                    "detail": f"Style '{sname}' Fontsize {fsize:g} at PlayResY={play_res_y} is below readability floor ({0.035 * play_res_y:.0f}px)",
+                })
             # Check WCAG 2.2 AA contrast over worst-case #FFFFFF and #000000 video backgrounds (including PrimaryColour alpha!)
             pri = _ass_color_to_rgba(st.get("PrimaryColour", "&H00FFFFFF"))
             out = _ass_color_to_rgba(st.get("OutlineColour", "&H00000000"))
@@ -515,7 +550,7 @@ def run_lint_subs(
                                 "detail": f"Style '{sname}' composited outline contrast is {worst_cr:.2f}:1 (< 4.5:1 WCAG AA)",
                             })
 
-            # Safe-zone check for bottom/top-aligned styles when PlayRes is declared
+            # Safe-zone check for bottom/middle/top-aligned styles when PlayRes is declared
             if play_res_x > 0 and play_res_y > 0:
                 align, _ = _safe_int(st.get("Alignment"), 2)
                 mv, _ = _safe_int(st.get("MarginV"), 0)
@@ -539,7 +574,15 @@ def run_lint_subs(
                             "severity": "high",
                             "detail": f"Style '{sname}' top edge y={y_top:.0f}px intrudes above {zone_key} ceiling y={zy1}px",
                         })
-                if is_vertical and (ml * sx < zx1 or (zrw - mr * sx) > zx2):
+                elif align in (4, 5, 6) and is_vertical:
+                    # Middle alignment ignores MarginV but still must respect left/right UI rails
+                    if ml * sx < zx1 or (zrw - mr * sx) > zx2:
+                        findings.append({
+                            "code": "SAFE_ZONE_SIDE_COLLISION",
+                            "severity": "high",
+                            "detail": f"Style '{sname}' (middle Alignment={align}) side margins (L={ml}, R={mr}) intrude into {zone_key} x:[{zx1},{zx2}] rail",
+                        })
+                if is_vertical and align not in (4, 5, 6) and (ml * sx < zx1 or (zrw - mr * sx) > zx2):
                     findings.append({
                         "code": "SAFE_ZONE_SIDE_COLLISION",
                         "severity": "high",
@@ -566,42 +609,107 @@ def run_lint_subs(
             continue
 
         raw = cue["raw"]
+        if ext == ".vtt" and cue.get("vtt_settings"):
+            vset = cue["vtt_settings"]
+            line_v = vset.get("line", "").split(",", 1)[0]
+            pos_v = vset.get("position", "").split(",", 1)[0]
+            if line_v.endswith("%"):
+                l_pct, ok_lp = _safe_float(line_v[:-1], -1.0)
+                if ok_lp and 0.0 <= l_pct <= 100.0:
+                    py = (l_pct / 100.0) * zrh
+                    if py > zy2:
+                        findings.append({"code": "SAFE_ZONE_BOTTOM_COLLISION", "severity": "blocker" if is_vertical else "high", "cue": idx, "detail": f"WebVTT cue {idx} line:{vset.get('line')} (y={py:.0f}px) exceeds {zone_key} floor y={zy2}px"})
+                    elif py < zy1:
+                        findings.append({"code": "SAFE_ZONE_TOP_COLLISION", "severity": "high", "cue": idx, "detail": f"WebVTT cue {idx} line:{vset.get('line')} (y={py:.0f}px) intrudes above {zone_key} ceiling y={zy1}px"})
+            if pos_v.endswith("%"):
+                p_pct, ok_pp = _safe_float(pos_v[:-1], -1.0)
+                if ok_pp and 0.0 <= p_pct <= 100.0:
+                    px = (p_pct / 100.0) * zrw
+                    if px < zx1 or px > zx2:
+                        findings.append({"code": "SAFE_ZONE_SIDE_COLLISION", "severity": "high", "cue": idx, "detail": f"WebVTT cue {idx} position:{vset.get('position')} (x={px:.0f}px) lies outside {zone_key} x:[{zx1},{zx2}]"})
+
         if ext in (".ass", ".ssa"):
-            # Check per-cue Dialogue MarginV/L/R overrides against safe zone
-            if play_res_x > 0 and play_res_y > 0 and (cue.get("margin_v") or cue.get("margin_l") or cue.get("margin_r")):
-                st = styles.get(cue.get("style", "Default"), {})
-                align, _ = _safe_int(st.get("Alignment"), 2)
+            sname = cue.get("style", "Default")
+            if styles and sname not in styles:
+                findings.append({"code": "ASS_UNDEFINED_STYLE", "severity": "high", "cue": idx, "detail": f"Cue {idx} references undefined ASS style {sname!r}"})
+            st = styles.get(sname, {})
+            st_bstyle, _ = _safe_int(st.get("BorderStyle"), 1)
+            an_m = re.search(r"\\an([1-9])\b", raw)
+            has_explicit_pos = bool(re.search(r"\\(?:pos|move)\(", raw))
+            eff_align = int(an_m.group(1)) if an_m else _safe_int(st.get("Alignment"), 2)[0]
+            # Check per-cue Dialogue MarginV/L/R overrides, or inline \an (skipping style MarginV when \pos/\move sets explicit coords)
+            if play_res_x > 0 and play_res_y > 0 and (cue.get("margin_v") or cue.get("margin_l") or cue.get("margin_r") or (an_m and not has_explicit_pos)):
                 sy = zrh / play_res_y
                 sx = zrw / play_res_x
                 cmv = cue.get("margin_v") or _safe_int(st.get("MarginV"), 0)[0]
                 cml = cue.get("margin_l") or _safe_int(st.get("MarginL"), 0)[0]
                 cmr = cue.get("margin_r") or _safe_int(st.get("MarginR"), 0)[0]
-                if cue.get("margin_v"):
-                    if align in (1, 2, 3) and (zrh - cmv * sy) > zy2:
-                        findings.append({"code": "SAFE_ZONE_BOTTOM_COLLISION", "severity": "blocker" if is_vertical else "high", "cue": idx, "detail": f"Cue {idx} MarginV={cmv} places text at y={zrh - cmv * sy:.0f}px (> {zone_key} floor y={zy2}px)"})
-                    elif align in (7, 8, 9) and (cmv * sy) < zy1:
-                        findings.append({"code": "SAFE_ZONE_TOP_COLLISION", "severity": "high", "cue": idx, "detail": f"Cue {idx} MarginV={cmv} intrudes above {zone_key} ceiling y={zy1}px"})
+                if eff_align in (1, 2, 3) and (zrh - cmv * sy) > zy2:
+                    findings.append({"code": "SAFE_ZONE_BOTTOM_COLLISION", "severity": "blocker" if is_vertical else "high", "cue": idx, "detail": f"Cue {idx} (align={eff_align}, MarginV={cmv}) places text at y={zrh - cmv * sy:.0f}px (> {zone_key} floor y={zy2}px)"})
+                elif eff_align in (7, 8, 9) and (cmv * sy) < zy1:
+                    findings.append({"code": "SAFE_ZONE_TOP_COLLISION", "severity": "high", "cue": idx, "detail": f"Cue {idx} (align={eff_align}, MarginV={cmv}) intrudes above {zone_key} ceiling y={zy1}px"})
                 if is_vertical and (cue.get("margin_l") or cue.get("margin_r")) and (cml * sx < zx1 or (zrw - cmr * sx) > zx2):
                     findings.append({"code": "SAFE_ZONE_SIDE_COLLISION", "severity": "high", "cue": idx, "detail": f"Cue {idx} side margins (L={cml}, R={cmr}) intrude into {zone_key} x:[{zx1},{zx2}] rail"})
 
-            # Check explicit \pos(x,y) (including signed/negative coordinates!) against safe zone
-            pm = re.search(r"\\pos\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*\)", raw)
-            if pm and play_res_x > 0 and play_res_y > 0:
-                px = float(pm.group(1)) * (zrw / play_res_x)
-                py = float(pm.group(2)) * (zrh / play_res_y)
-                if not (zx1 <= px <= zx2 and zy1 <= py <= zy2):
-                    findings.append({
-                        "code": "CUE_POS_OUTSIDE_SAFE_ZONE",
-                        "severity": "blocker" if is_vertical else "high",
-                        "cue": idx,
-                        "detail": f"Cue {idx} \\pos({px:.0f},{py:.0f}) lies outside {zone_key} x:[{zx1},{zx2}] y:[{zy1},{zy2}]",
-                    })
+            # Check explicit \pos(x,y) and \move(x1,y1,x2,y2[,t1,t2]) against safe zone
+            if play_res_x > 0 and play_res_y > 0:
+                pm = re.search(r"\\pos\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*\)", raw)
+                if pm:
+                    px = float(pm.group(1)) * (zrw / play_res_x)
+                    py = float(pm.group(2)) * (zrh / play_res_y)
+                    if not (zx1 <= px <= zx2 and zy1 <= py <= zy2):
+                        findings.append({
+                            "code": "CUE_POS_OUTSIDE_SAFE_ZONE",
+                            "severity": "blocker" if is_vertical else "high",
+                            "cue": idx,
+                            "detail": f"Cue {idx} \\pos({px:.0f},{py:.0f}) lies outside {zone_key} x:[{zx1},{zx2}] y:[{zy1},{zy2}]",
+                        })
+                mm = re.search(r"\\move\(\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s*,\s*(-?(?:\d+(?:\.\d+)?|\.\d+))", raw)
+                if mm:
+                    pts = [
+                        (float(mm.group(1)) * (zrw / play_res_x), float(mm.group(2)) * (zrh / play_res_y)),
+                        (float(mm.group(3)) * (zrw / play_res_x), float(mm.group(4)) * (zrh / play_res_y)),
+                    ]
+                    for mpx, mpy in pts:
+                        if not (zx1 <= mpx <= zx2 and zy1 <= mpy <= zy2):
+                            findings.append({
+                                "code": "CUE_POS_OUTSIDE_SAFE_ZONE",
+                                "severity": "blocker" if is_vertical else "high",
+                                "cue": idx,
+                                "detail": f"Cue {idx} \\move endpoint ({mpx:.0f},{mpy:.0f}) lies outside {zone_key} x:[{zx1},{zx2}] y:[{zy1},{zy2}]",
+                            })
+                            break
+
+            # Check inline contrast-destroying override tags (respect BorderStyle=4 BackColour box; scan all tags via finditer)
+            inline_contrast_hit = False
+            for blk in _ASS_TAG_RE.findall(raw):
+                if inline_contrast_hit:
+                    break
+                if st_bstyle != 4 and re.search(r"\\(?:x|y)?bord\s*0+(?:\.0+)?(?![0-9])", blk):
+                    findings.append({"code": "WCAG_INLINE_CONTRAST_OVERRIDE", "severity": "blocker", "cue": idx, "detail": f"Cue {idx} uses inline zero-border override, stripping subtitle box/outline contrast"})
+                    inline_contrast_hit = True
+                    break
+                for a1 in re.finditer(r"\\(?:1a|alpha)&H([0-9A-Fa-f]{2})&?", blk):
+                    if int(a1.group(1), 16) >= 0x80:
+                        findings.append({"code": "WCAG_INLINE_CONTRAST_OVERRIDE", "severity": "blocker", "cue": idx, "detail": f"Cue {idx} sets primary text transparency {a1.group(0)} (fails WCAG contrast)"})
+                        inline_contrast_hit = True
+                        break
+                if inline_contrast_hit:
+                    break
+                box_alpha_pat = r"\\4a&H([0-9A-Fa-f]{2})&?" if st_bstyle == 4 else r"\\3a&H([0-9A-Fa-f]{2})&?"
+                for abox in re.finditer(box_alpha_pat, blk):
+                    if int(abox.group(1), 16) >= 0x80:
+                        findings.append({"code": "WCAG_INLINE_CONTRAST_OVERRIDE", "severity": "blocker", "cue": idx, "detail": f"Cue {idx} dilutes box/outline opacity with {abox.group(0)} (<50% opacity fails WCAG 4.5:1)"})
+                        inline_contrast_hit = True
+                        break
+
             # Check inline tag mid-Arabic/Devanagari word
             if re.search(r"[\u0600-\u06FF\u0900-\u097F]\{[^}]+\}[\u0600-\u06FF\u0900-\u097F]", raw):
                 findings.append({"code": "ASS_TAG_MID_SHAPED_WORD", "severity": "high", "cue": idx, "detail": f"Cue {idx} places ASS override tag mid-Arabic/Indic word (breaks HarfBuzz shaping)"})
 
         cleaned = _ASS_TAG_RE.sub("", raw)
-        cleaned = _HTML_TAG_RE.sub("", cleaned)
+        cleaned = _KNOWN_SUB_TAG_RE.sub("", cleaned)
+        cleaned = cleaned.replace("\\h", " ")
         # Re-scan tag-stripped cue text to catch tag-split prompt injections or leaked secrets
         for sf in lint_untrusted_text(cleaned, source=f"subtitle:{os.path.basename(path)}:cue{idx}") + scan_secrets_pii(cleaned, source=f"subtitle:{os.path.basename(path)}:cue{idx}"):
             if sf["code"] not in existing_sec_codes:
@@ -625,6 +733,8 @@ def run_lint_subs(
                     findings.append({"code": "TXT_KINSOKU_LINE_END", "severity": "high", "cue": idx, "detail": f"Cue {idx} line {li+1} ends with forbidden CJK char {ln[-1]!r}"})
                 if "\u22ef" in ln:
                     findings.append({"code": "TXT_ZH_BAD_ELLIPSIS", "severity": "low", "cue": idx, "detail": f"Cue {idx} uses U+22EF instead of U+2026"})
+            if lang.lower() == "zh" and ln.endswith("。"):
+                findings.append({"code": "TXT_ZH_TRAILING_PERIOD", "severity": "low", "cue": idx, "detail": f"Cue {idx} line {li+1} ends with full-width period '。' (omit sentence-final period per Netflix zh style)"})
             for ch in ln:
                 cp = ord(ch)
                 if cp > 32:

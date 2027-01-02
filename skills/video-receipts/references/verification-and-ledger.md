@@ -12,11 +12,11 @@ Every formal audit, pre-publish QC gate, or rescue verification writes structure
    - Parse FCPXML safely (reject DTD internal subsets, `SYSTEM`/`PUBLIC` external entities, and XML entity expansion; allow only bare `<!DOCTYPE fcpxml>` stripped in memory).
 2. **FFmpeg & Shell Hardening:**
    - `shell=False` argument arrays only; block leading `-` filename arg injection (`--`) and untrusted `textfile=`.
-   - Always pass **`-protocol_whitelist file`** (or `file,pipe`, zero spaces) and **`-format_whitelist mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,wav,mp3,aac,flac,ogg`** **before EVERY `-i`** on both `ffprobe` and `ffmpeg`.
+   - Always pass **`-protocol_whitelist file`** (or **`file,pipe,fd`** when reading from stdin `-i -` — FFmpeg 8 opens `-` via `fd`, not `pipe`!; zero spaces) and **`-format_whitelist mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mxf,mpegts,wav,mp3,aac,flac,ogg,srt,webvtt,ass,ssa,image2,png_pipe,jpeg_pipe,mjpeg,pipe`** (add `concat` only when intentionally reading a staged local concat list with `-safe 1`) **before EVERY `-i`** on both `ffprobe` and `ffmpeg`.
    - Reject JPEG XL magic bytes (`FF 0A` or `00 00 00 0C 4A 58 4C 20 0D 0A 87 0A`) before invoking `ffprobe`/`ffmpeg` on untrusted media.
-   - Keep `-safe 1` on `concat` demuxers; stage untrusted inputs under `[a-z0-9_]+\.[a-z0-9]+` aliases in `work_dir` and load complex graphs via `-/filter_complex graph.txt`. Use `expansion=none` on `drawtext` for untrusted text.
+   - Keep `-safe 1` on `concat` demuxers; stage untrusted inputs under `[a-z0-9_]+\.[a-z0-9]+` aliases in `work_dir` and load complex graphs via `-/filter_complex graph.txt` (FFmpeg 7.0+; `-filter_complex_script graph.txt` on FFmpeg 6.x). Use `expansion=none` on `drawtext` for untrusted text.
 3. **Disk Budget, Source Immutability & Embedded-HTML Leak Guard:**
-   - Estimate render size `B_est = (bitrate_bps / 8) * dur_s * 1.25`; require `B_free >= max(2.5 * B_est, B_est + 10 GB)` before rendering (accounts for `+faststart` rewrite). Block uncompressed/`v210`/ProRes 4444 unless explicitly approved (`4K30 10 min ProRes 422 HQ ≈ 66 GB`).
+   - Estimate render size `B_est = (bitrate_bps / 8) * dur_s * 1.25`; require `B_free >= max(2.5 * B_est, B_est + 512 MB)` (and `>= B_est + 10 GB` for `>1 GB` 4K/mezzanine renders) before rendering (accounts for `+faststart` rewrite without blocking small clips on lean CI runners). Block uncompressed/`v210`/ProRes 4444 unless explicitly approved (`4K30 10 min ProRes 422 HQ ≈ 66 GB`).
    - Hash raw sources (`sha256`) at ingest; never write inside raw source directories.
    - **Privacy warning on review HTML:** Never share offline HTML review pages that embed unedited source clips containing cut/private scenes.
 
@@ -26,7 +26,7 @@ Every formal audit, pre-publish QC gate, or rescue verification writes structure
 
 - **Two-Tier Screen-Recording Redaction Policy:**
   - **Tier 1 (Secrets — API keys, JWTs, `.env`, passwords, tokens, customer PII, auth URLs, Slack/macOS notifications):** **100% opaque solid blackout** (`drawbox=x=X:y=Y:w=W:h=H:color=black@1.0:t=fill:enable='between(t,START,END)'`) + spoken PII audio mute (`volume=enable='between(t,START,END)':volume=0`) + emit `ROTATE_CREDENTIAL_IMMEDIATELY` alert. **NEVER blur, pixelate, or `delogo` secrets** (recoverable via HMM/Depix!). Remember `between(t, START, END)` takes **end time**, not duration.
-  - **Tier 2 (Ambient UI chrome, avatars, background faces):** Chroma-safe dynamic `boxblur=lr='min(w,h)/4':lp=2:cr='min(cw,ch)/4':cp=2` (avoids `yuv420p` narrow-crop crash) or `delogo` strictly on small static flat-bg corner bugs respecting the 1-px border invariant (`1 <= x, 1 <= y, x+w <= W-1, y+h <= H-1`; omit removed `band=`).
+  - **Tier 2 (Ambient UI chrome, avatars, background faces):** Isolate the ROI with **`split → crop → boxblur → overlay`** (bare `boxblur` blurs the entire frame!): `[0:V:0]split=2[base][roi];[roi]crop=W:H:X:Y,boxblur=lr='min(w,h)/4':lp=2:cr='min(cw,ch)/4':cp=2[blur];[base][blur]overlay=x=X:y=Y:eof_action=pass:repeatlast=0:enable='between(t,START,END)'` (chroma-safe on narrow `yuv420p` crops), or `delogo` strictly on small static flat-bg corner bugs respecting the 1-px border invariant (`1 <= x, 1 <= y, x+w <= W-1, y+h <= H-1`; omit removed `band=`).
 - **Rights, Music & Likeness Gates:**
   - Block single-platform audio silos (TikTok Commercial Music Library, Meta Sound Collection, trending sounds) on cross-platform exports.
   - Creative Commons sync-to-video = adaptation: **hard-block `CC-*-ND`** everywhere, block `CC-*-NC` on commercial jobs, require visible **TASL credits** (not metadata-only) for `CC BY`.
@@ -40,9 +40,9 @@ Every formal audit, pre-publish QC gate, or rescue verification writes structure
 ## 3. Automated QC Detectors, Contact Sheets & Packaging
 
 - **Deterministic Post-Render Checks (`video.py verify`):**
-  - Null-decode bitstream check (`-err_detect +crccheck+bitstream+buffer`), `blackdetect=d=0.08:pix_th=0.12:pic_th=0.96`, `freezedetect=n=-50dB:d=0.5`, `idet` (`Multi frame detection`: fail `interlaced_ratio >= 0.10` with single-field dominance), `ebur128=peak=true` (`dualmono=true` on mono), `astats` (`float` NaN/Inf, Flat factor, DC), `aphasemeter` (`angle=170`, matching `out_phase_start:`), `silencedetect=mono=1` (0-indexed channels), A/V duration delta (`<= 100 ms` pass, `> 250 ms` block) + AAC `[-50 ms, 0 ms]` priming exemption, `yuv420p`/BT.709/`+faststart`/platform limits, optional `--reference` `ssim`/`psnr` (`[dist][ref]` order), and raw-RGB WCAG 2.2 SC 2.3.1 general + red-flash triage (`--check-flash`). *(Optional manual FFmpeg checks when needed: `cropdetect` sampled at `10%` duration and `libvmaf` `p05`/`min` when compiled with `--enable-libvmaf`.)*
+  - Emits 3-state gate (**`READY` / `NEEDS_WORK` / `BLOCKED`**): null-decode bitstream check (`-err_detect +crccheck+bitstream+buffer`), filter-anchored `blackdetect` (with `YMAX >= 180` title-card exemption) / `freezedetect` (with per-span audio RMS + solid-white `BLANK_WHITE_FRAME_RENDER` check) / `idet` (`Multi frame detection`, `disp_h >= 240`), `ebur128=peak=true` (`dualmono=true` on mono; optional `--target-lufs`/`--max-tp`), `astats` (`float` NaN/Inf, Flat factor/TP clipping, DC), `aphasemeter` (`angle=170`, `out_phase_start:`) across all audio streams, asymmetric ITU-R BT.1359 A/V offset (`[-90, +125] ms`, exempting AAC priming `[-50, 0] ms`), `yuv420p`/BT.709/range/rotation/orientation/sample-rate/`+faststart`/`gama`/platform limits (optional `--allow-hdr`, `--allow-alpha`, `--allow-no-audio`), filter-anchored `--reference` `ssim`/`psnr`, and native-FPS (clamped 12–60 fps) raw-RGB WCAG 2.2 SC 2.3.1 flash triage (`--check-flash`). *(Optional manual FFmpeg checks when needed: `cropdetect` sampled at `10%` duration and `libvmaf` `p05`/`min` when compiled with `--enable-libvmaf`.)*
 - **Targeted Contact Sheets (`video.py contact-sheet`):**
-  - Sample 2–5 composite grids (`4×4` for 16:9, `5×3` for 9:16) covering: first/last frames, detected anomalies, edit boundaries (`±0.2 s` / `±1.5 s`), high-density captions, and uniform anchors — with **safe-zone boxes** and **orchestrator-computed source timestamps** (never `drawtext %{eif:n}` after `select`, which prints tile indices `0..15`!).
+  - Pass **`--from-verify <work-dir>/verify.json`** to auto-seed detected black/freeze anomaly timestamps alongside first/last frames, edit boundaries (`±0.2 s` / `±1.5 s`), high-density captions, and uniform anchors — with SAR normalization, **safe-zone boxes**, and **orchestrator-computed source timestamps** (skip for audio-only `podcast-audio` masters).
   - **VLM Boundary:** Use contact sheets for framing, cropped heads, caption-over-UI bleed, washed-out HDR/Log, visual glitches, and leaked PII. **Never** trust VLM eyeballs for micro lip-sync, LUFS/clipping, frame stutter, or subtitle CPS.
 - **Publishing Packaging (`video.py chapters`):**
   - Compute YouTube chapters from **post-`xfade` timeline offsets**: starts at `00:00`, `>= 3` ascending entries, every chapter `>= 10 s` (including final chapter to EOF; warn instead of silently dropping), description `<= 5,000` UTF-8 bytes, no `<` or `>`.
@@ -78,6 +78,8 @@ AREA: Sync & Timing | READY | A/V duration delta 12ms (within 100ms ceiling)
 AREA: Audio Mastering | BLOCKED | True peak +0.4 dBTP exceeds -1.0 dBTP ceiling (F-01)
 AREA: Captions & Accessibility | BLOCKED | 6 cues intrude below y=1248 social_ads_strict safe zone (F-02)
 AREA: Visual Framing & Color | READY | Contact sheet confirms centered eyes at Y=31% and balanced Rec.709
+AREA: Editorial Craft & Pacing | NOT_ASSESSED | Read-only technical QC scope; creative pacing not evaluated
+AREA: Timeline & NLE Handoff | NOT_ASSESSED | Rendered MP4 audit only; no NLE project supplied
 AREA: Security, Privacy & Rights | READY | Zero metadata/subtitle prompt injections or screen PII detected
 
 FINDING: F-01 | blocker | Audio Mastering | Rendered master clips at +0.4 dBTP with Flat factor 4.0

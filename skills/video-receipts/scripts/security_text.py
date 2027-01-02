@@ -14,7 +14,7 @@ from typing import Any
 
 # Hardened format whitelist for local media probing/processing (zero spaces after commas).
 SAFE_FORMAT_WHITELIST = (
-    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,wav,mp3,aac,flac,ogg,srt,webvtt,ass,ssa,image2,png_pipe,mjpeg,pipe"
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mxf,mpegts,wav,mp3,aac,flac,ogg,srt,webvtt,ass,ssa,image2,png_pipe,jpeg_pipe,mjpeg,pipe"
 )
 
 # Magic signatures for JPEG XL (codestream & ISOBMFF container) blocked on untrusted inputs.
@@ -24,7 +24,9 @@ JXL_CONTAINER_MAGIC = b"\x00\x00\x00\x0cJXL \r\n\x87\n"
 # Regional subdivision flag emoji sequence: U+1F3F4 + 2..6 ASCII lowercase/digit tag chars + U+E007F
 _VALID_FLAG_SEQ_RE = re.compile(r"\U0001F3F4[\U000E0030-\U000E0039\U000E0061-\U000E007A]{2,6}\U000E007F")
 _UNICODE_TAG_RE = re.compile(r"[\U000E0000-\U000E007F]")
-_BIDI_CONTROL_RE = re.compile(r"[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]")
+_BIDI_OVERRIDE_RE = re.compile(r"[\u202A-\u202E]")
+_BIDI_ISOLATE_OPEN = {"\u2066", "\u2067", "\u2068"}
+_BIDI_ISOLATE_CLOSE = "\u2069"
 _ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200D\uFEFF\u2060]")
 _VAR_SEL_RE = re.compile(r"[\uFE00-\uFE0F\U000E0100-\U000E01EF]")
 _INVISIBLE_CF_RE = re.compile(r"[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]")
@@ -76,8 +78,43 @@ _HIGH_ENTROPY_ASSIGN_RE = re.compile(
 
 
 def safe_ffmpeg_input_flags(allow_pipe: bool = False) -> list[str]:
-    proto = "file,pipe" if allow_pipe else "file"
+    proto = "file,pipe,fd" if allow_pipe else "file"
     return ["-protocol_whitelist", proto, "-format_whitelist", SAFE_FORMAT_WHITELIST]
+
+
+def ffmpeg_post_output_log(log: str) -> str:
+    """Slice FFmpeg stderr/stdout strictly after the Output #0 header; fail closed ('') if Output #0 is absent."""
+    matches = list(re.finditer(r"^Output #0,", log, re.M))
+    if not matches:
+        return ""
+    return log[matches[-1].start():]
+
+
+def _is_joining_script_char(ch: str) -> bool:
+    cp = ord(ch)
+    return (
+        0x0600 <= cp <= 0x06FF      # Arabic / Persian
+        or 0x0750 <= cp <= 0x077F   # Arabic Supplement
+        or 0x08A0 <= cp <= 0x08FF   # Arabic Extended
+        or 0x0900 <= cp <= 0x0DFF   # Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala
+        or 0xFB50 <= cp <= 0xFDFF   # Arabic Presentation Forms-A
+        or 0xFE70 <= cp <= 0xFEFF   # Arabic Presentation Forms-B
+    )
+
+
+def _is_emoji_or_symbol(ch: str) -> bool:
+    cp = ord(ch)
+    # Exclude U+2000..U+206F (General Punctuation / ZWSP / ZWJ / WJ / BiDi controls) so ZWJs cannot self-exempt!
+    return (
+        cp >= 0x1F000
+        or (0x2190 <= cp <= 0x2BFF)
+        or cp in (0x00A9, 0x00AE, 0x203C, 0x2049, 0x2122, 0x2139, 0x3030, 0x303D, 0x3297, 0x3299)
+    )
+
+
+def _is_cjk_ideograph(ch: str) -> bool:
+    cp = ord(ch)
+    return (0x3400 <= cp <= 0x9FFF) or (0xF900 <= cp <= 0xFAFF) or (0x20000 <= cp <= 0x2FA1F)
 
 
 def local_ffmpeg_input_path(path: str) -> str:
@@ -144,33 +181,101 @@ def lint_untrusted_text(text: str, source: str = "metadata") -> list[dict[str, A
             "detail": f"Detected {len(tag_hits)} hidden Unicode Tag characters outside valid flag emoji sequences",
         })
 
-    bidi_hits = _BIDI_CONTROL_RE.findall(text)
-    # Single RLM (U+200F) is normal for RTL subtitles; flag Trojan Source overrides or clusters.
-    unsafe_bidi = [c for c in bidi_hits if c not in ("\u200f", "\u200e")]
-    if unsafe_bidi:
+    # True Trojan Source overrides/embeddings (U+202A..U+202E) are always blocked.
+    # W3C UAX #9 BiDi isolates (U+2066..U+2069) are permitted when cleanly balanced (depth <= 4).
+    override_hits = _BIDI_OVERRIDE_RE.findall(text)
+    iso_depth = 0
+    iso_invalid = False
+    for ch in text:
+        if ch in _BIDI_ISOLATE_OPEN:
+            iso_depth += 1
+            if iso_depth > 4:
+                iso_invalid = True
+        elif ch == _BIDI_ISOLATE_CLOSE:
+            iso_depth -= 1
+            if iso_depth < 0:
+                iso_invalid = True
+    if iso_depth != 0:
+        iso_invalid = True
+    if override_hits or iso_invalid:
+        detail = (
+            f"Detected {len(override_hits)} BiDi override/embedding control character(s)"
+            if override_hits
+            else "Detected unmatched or excessively nested BiDi isolate control characters"
+        )
         findings.append({
             "code": "BIDI_OVERRIDE_CONTROL",
             "severity": "blocker",
             "source": source,
-            "detail": f"Detected {len(unsafe_bidi)} BiDi override/isolate control characters",
+            "detail": detail,
         })
 
-    zw_hits = _ZERO_WIDTH_RE.findall(text)
-    if len(zw_hits) >= 4:
+    # Zero-width smuggling: exempt leading BOM, Arabic/Persian/Indic ZWNJ/ZWJ, and emoji ZWJ sequences.
+    suspicious_zw = 0
+    tlen = len(text)
+    for i, ch in enumerate(text):
+        if ch == "\uFEFF" and i == 0:
+            continue
+        if ch in ("\u200B", "\uFEFF", "\u2060"):
+            suspicious_zw += 1
+        elif ch == "\u200C":
+            prev_c = text[i - 1] if i > 0 else ""
+            next_c = text[i + 1] if i + 1 < tlen else ""
+            if not ((prev_c and _is_joining_script_char(prev_c)) or (next_c and _is_joining_script_char(next_c))):
+                suspicious_zw += 1
+        elif ch == "\u200D":
+            prev_c = text[i - 1] if i > 0 else ""
+            next_c = text[i + 1] if i + 1 < tlen else ""
+            is_script = (prev_c and _is_joining_script_char(prev_c)) or (next_c and _is_joining_script_char(next_c))
+            is_emoji_join = (prev_c and (_is_emoji_or_symbol(prev_c) or prev_c == "\uFE0F")) or (next_c and _is_emoji_or_symbol(next_c))
+            if not (is_script or is_emoji_join):
+                suspicious_zw += 1
+    if suspicious_zw >= 4:
         findings.append({
             "code": "ZERO_WIDTH_SMUGGLING",
             "severity": "high",
             "source": source,
-            "detail": f"Detected {len(zw_hits)} zero-width characters in untrusted text",
+            "detail": f"Detected {suspicious_zw} suspicious zero-width characters in untrusted text",
         })
 
-    vs_hits = _VAR_SEL_RE.findall(text)
-    if len(vs_hits) >= 8:
+    # Variation-selector smuggling: allow standard emoji presentation selector U+FE0F after emoji/symbols
+    # and CJK ideographic variation selectors after CJK ideographs; flag consecutive/ASCII-attached runs.
+    suspicious_vs = 0
+    consecutive_vs = 0
+    max_consec_vs = 0
+    prev_was_vs = False
+    for i, ch in enumerate(text):
+        cp = ord(ch)
+        is_vs = (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF)
+        if not is_vs:
+            prev_was_vs = False
+            consecutive_vs = 0
+            continue
+        if prev_was_vs:
+            consecutive_vs += 1
+            max_consec_vs = max(max_consec_vs, consecutive_vs)
+            suspicious_vs += 1
+        else:
+            consecutive_vs = 1
+            prev_c = text[i - 1] if i > 0 else ""
+            next_c = text[i + 1] if i + 1 < tlen else ""
+            if cp == 0xFE0F and prev_c in "0123456789#*" and next_c == "\u20E3":
+                pass  # Standard Unicode keycap emoji sequence ([0-9#*]\uFE0F\u20E3)
+            elif not prev_c or ord(prev_c) < 0x80:
+                suspicious_vs += 1
+            elif cp == 0xFE0F and _is_emoji_or_symbol(prev_c):
+                pass
+            elif 0xE0100 <= cp <= 0xE01EF and _is_cjk_ideograph(prev_c):
+                pass
+            else:
+                suspicious_vs += 1
+        prev_was_vs = True
+    if suspicious_vs >= 8 or max_consec_vs >= 4:
         findings.append({
             "code": "VARIATION_SELECTOR_SMUGGLING",
             "severity": "high",
             "source": source,
-            "detail": f"Detected {len(vs_hits)} variation selectors (possible hidden payload)",
+            "detail": f"Detected {suspicious_vs} suspicious variation selectors (max consecutive={max_consec_vs}; possible hidden payload)",
         })
 
     # Normalized shadow copy (original user text is never mutated).
@@ -329,7 +434,7 @@ def parse_iso_bmff(path: str) -> dict[str, Any]:
                     elif btype == b"stsd" and payload_end - payload_start >= 8:
                         # Skip FullBox version/flags (4) + entry_count (4)
                         walk(payload_start + 8, payload_end, depth + 1)
-                    elif btype in (b"avc1", b"avc3", b"hvc1", b"hev1", b"av01", b"vp09", b"mp4v", b"apch", b"ap4h"):
+                    elif btype in (b"avc1", b"avc3", b"hvc1", b"hev1", b"av01", b"vp09", b"mp4v", b"apch", b"apcn", b"apcs", b"apco", b"ap4h", b"ap4x"):
                         # VisualSampleEntry has 78 bytes of fixed fields before child boxes (colr/gama/avcC)
                         if payload_end - payload_start > 78:
                             walk(payload_start + 78, payload_end, depth + 1)
