@@ -188,9 +188,12 @@ ${review}
 // Canonical format-blinding normalizer for comparative judging without presentation bias.
 export function blindAuditText(text) {
   return String(text ?? "")
-    .replace(/\b(?:audit-receipts|Release gate:\s*(?:READY|NOT READY))\b/gi, "")
+    .replace(/\b(?:audit-receipts|Release gate:\s*(?:READY|NOT READY|INCOMPLETE))\b/gi, "")
+    .replace(/^##\s+(?:Area health|Remediation plan|At the release bar|Appendix)\b.*$/gm, "## Section")
+    .replace(/^\*\*Reconciled:\*\*.*$/gm, "")
     .replace(/^(?:PASS|FAIL):.*$/gm, "")
     .replace(/^(?:MODE|BAR|TOOL|GAP|FILE|SITE|ASSUME|CAUSE|CLUSTER|DEPENDS|AREA|SUMMARY)\b.*$/gm, "")
+    .replace(/\b(?:S\d+[A-Z]?|F\d+|PEER\d*|P\d+|SYS|T)-\d+\b/g, "FINDING")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

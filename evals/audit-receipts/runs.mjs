@@ -3,7 +3,7 @@
 // which rework finished runs.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { HOSTS, LIMIT_STOP, hitUsageLimit, limitReached, runAgent } from "./agents.mjs";
 import { listRuns, readJson, ROOT, WORKSPACE } from "./cases.mjs";
@@ -65,7 +65,7 @@ function earlierRun(since, evalCase) {
 function installInRepo(repo, host, skill, earlier) {
   extractRelease(skill);
   mkdirSync(join(repo, ".git/info"), { recursive: true });
-  writeFileSync(join(repo, ".git/info/exclude"), `${host.skillDir.split("/")[0]}/\n${earlier ? "audits/\n" : ""}`);
+  writeFileSync(join(repo, ".git/info/exclude"), `${host.skillDir.split("/")[0]}/\naudits/\n.receipts-tmp/\n`);
   if (skill) cpSync(skill.path, join(repo, host.skillDir, skill.name), { recursive: true });
   if (earlier) cpSync(earlier.path, join(repo, "audits", earlier.folder), { recursive: true });
 }
@@ -95,24 +95,55 @@ function readRun(host, stdout, started, outputs, files, repo) {
 function saveAudits(repo, earlierFolder, outputs, extraDirs = []) {
   let report = "";
   const seen = new Set();
-  const collect = (srcDir, name) => {
-    const resolved = resolve(srcDir);
-    if (seen.has(resolved) || !existsSync(resolved) || !existsSync(join(resolved, "scope.tsv"))) return;
-    seen.add(resolved);
-    cpSync(resolved, join(outputs, "audit", name), { recursive: true });
-    const path = join(resolved, "REPORT.md");
-    if (existsSync(path)) report += readFileSync(path, "utf8");
+  const isRegularUnder = (filePath, dirReal) => {
+    try {
+      const st = lstatSync(filePath);
+      if (!st.isFile() || st.isSymbolicLink()) return false;
+      const real = realpathSync(filePath);
+      return real.startsWith(`${dirReal}/`);
+    } catch {
+      return false;
+    }
   };
-  const auditDir = join(repo, "audits");
+  const collect = (srcDir, name) => {
+    if (!name || name === "." || name === "..") return;
+    let resolved;
+    try {
+      resolved = realpathSync(srcDir);
+    } catch {
+      return;
+    }
+    if (seen.has(resolved) || !isRegularUnder(join(resolved, "scope.tsv"), resolved)) return;
+    seen.add(resolved);
+    cpSync(resolved, join(outputs, "audit", name), { recursive: true, verbatimSymlinks: true });
+    const path = join(resolved, "REPORT.md");
+    if (isRegularUnder(path, resolved)) report += readFileSync(path, "utf8");
+  };
+  const repoReal = realpathSync(repo);
+  const auditDir = join(repoReal, "audits");
   if (existsSync(auditDir)) {
     for (const name of readdirSync(auditDir).filter((entry) => entry !== earlierFolder)) {
-      collect(join(auditDir, name), name);
+      const sub = join(auditDir, name);
+      try {
+        const subReal = realpathSync(sub);
+        if (subReal.startsWith(`${repoReal}/`)) collect(subReal, name);
+      } catch {
+        // skip broken links
+      }
     }
   }
   for (const raw of extraDirs) {
-    const candidate = raw.startsWith("/") ? raw : resolve(repo, raw);
-    if (candidate.startsWith("/tmp/") || candidate.startsWith("/private/tmp/") || candidate.startsWith("/private/var/folders/") || candidate.startsWith("/var/folders/")) {
-      collect(candidate, basename(candidate));
+    const candidate = raw.startsWith("/") ? raw : resolve(repoReal, raw);
+    let canon;
+    try {
+      canon = realpathSync(candidate);
+    } catch {
+      continue;
+    }
+    const inTemp = canon.startsWith("/private/tmp/") || canon.startsWith("/tmp/") || canon.startsWith("/private/var/folders/") || canon.startsWith("/var/folders/");
+    const inRepo = canon.startsWith(`${repoReal}/`);
+    if (inTemp || inRepo) {
+      collect(canon, basename(canon));
     }
   }
   return report;
@@ -156,7 +187,15 @@ export async function runOne(evalCase, configName, runIndex, iterationDir, { hos
   const { answer, opened } = run;
   writeFileSync(join(outputs, "answer.md"), answer);
   const report = saveAudits(repo, earlier?.folder, outputs, run.auditDirs ?? []);
-  writeFileSync(join(outputs, "review.md"), `${answer}${report ? `\n\n---\n\n# REPORT.md\n\n${report}` : ""}`);
+  const trimmedReport = report.trim();
+  const reportAlreadyInAnswer = Boolean(trimmedReport)
+    && answer.length >= trimmedReport.length * 0.85
+    && answer.includes(trimmedReport.slice(0, 240))
+    && answer.includes(trimmedReport.slice(-240));
+  writeFileSync(
+    join(outputs, "review.md"),
+    `${answer}${report && !reportAlreadyInAnswer ? `\n\n---\n\n# REPORT.md\n\n${report}` : ""}`,
+  );
 
   writeFileSync(join(runDir, "timing.json"), `${JSON.stringify({
     host: host.name,

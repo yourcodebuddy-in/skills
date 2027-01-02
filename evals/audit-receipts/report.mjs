@@ -81,17 +81,30 @@ const soundLesson = (lesson) => lesson.cited_all_verified && lesson.one_pattern;
 // Minutes in which the run was working: wall time less every gap of more than 5 minutes in which no
 // message arrived, such as a model request that hung until it timed out. Null without a transcript.
 const STALL_MS = 5 * 60 * 1000;
-function activeMs(runDir) {
-  const path = join(runDir, "outputs/transcript.jsonl");
-  if (!existsSync(path)) return null;
-  const times = readFileSync(path, "utf8").split("\n").flatMap((line) => {
+function extractTimestamps(path) {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8").split("\n").flatMap((line) => {
     try {
-      const stamp = JSON.parse(line).timestamp;
-      return stamp ? [Date.parse(stamp)] : [];
+      const obj = JSON.parse(line);
+      const raw = [obj.timestamp, obj.created_at, obj.step_update?.created_at, obj.step_update?.completed_at];
+      return raw.filter(Boolean).map((s) => Date.parse(s)).filter(Number.isFinite);
     } catch {
       return [];
     }
-  }).filter(Number.isFinite).sort((a, b) => a - b);
+  });
+}
+
+function activeMs(runDir) {
+  const path = join(runDir, "outputs/transcript.jsonl");
+  if (!existsSync(path)) return null;
+  const times = extractTimestamps(path);
+  const sessDir = join(runDir, "outputs/sessions");
+  if (existsSync(sessDir)) {
+    for (const name of readdirSync(sessDir).filter((f) => f.endsWith(".jsonl"))) {
+      times.push(...extractTimestamps(join(sessDir, name)));
+    }
+  }
+  times.sort((a, b) => a - b);
   if (times.length < 2) return null;
   return times.slice(1).reduce((sum, time, i) => sum + (time - times[i] > STALL_MS ? 0 : time - times[i]), 0);
 }
@@ -278,6 +291,12 @@ function runScores(real, graded) {
     ...(active.length ? { mean_active_minutes: toMinutes(mean(active)), median_active_minutes: toMinutes(median(active)) } : {}),
     median_cost_usd: toDollars(median(real.map((row) => row.timing.cost_usd ?? 0))),
     mean_total_tokens: Math.round(mean(real.map((row) => row.timing.total_tokens))),
+    ...(() => {
+      const withUncached = real.filter((row) => typeof row.timing.uncached_tokens === "number");
+      return withUncached.length
+        ? { mean_uncached_tokens: Math.round(mean(withUncached.map((row) => row.timing.uncached_tokens))) }
+        : {};
+    })(),
     mean_cost_usd: toDollars(mean(real.map((row) => row.timing.cost_usd ?? 0))),
     total_cost_usd: toDollars(real.reduce((sum, row) => sum + (row.timing.cost_usd ?? 0), 0)),
     judge_cost_usd: toDollars(graded.reduce((sum, row) => sum + (row.grading.judge_cost_usd ?? 0), 0)),

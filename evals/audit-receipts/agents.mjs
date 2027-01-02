@@ -2,7 +2,7 @@
 // stop when an account's usage limit is reached.
 
 import { spawn, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { HERE, ROOT } from "./cases.mjs";
@@ -22,8 +22,11 @@ const MAX_BUDGET_USD = process.env.MAX_BUDGET_USD ?? "40";
 
 // Agents and fixture code run under a sandbox profile that denies writes outside temp folders and the
 // host's own state and caches: Claude Code under the review-receipts profile, Codex under its own.
-const sandboxArgs = (profile) => ["-f", profile, "-D", `HOME=${homedir()}`];
+const REAL_HOME = realpathSync(homedir());
+const REAL_ROOT = realpathSync(ROOT);
+const sandboxArgs = (profile, extra = []) => ["-f", profile, "-D", `HOME=${REAL_HOME}`, ...extra];
 const SANDBOX = sandboxArgs(join(ROOT, "evals/review-receipts/sandbox.sb"));
+const AUDIT_SANDBOX_EXTRA = ["-D", `REPO_ROOT=${REAL_ROOT}`];
 
 // Hosted features an audit in Codex must not reach, the counterpart of BLOCKED_TOOLS. Plugins also bring
 // their own skills, which would change what both configurations see.
@@ -33,7 +36,7 @@ const CODEX_DISABLED = ["plugins", "apps", "browser_use", "in_app_browser", "com
 export const HOSTS = {
   claude: {
     name: "claude",
-    sandbox: SANDBOX,
+    sandbox: sandboxArgs(join(HERE, "sandbox-claude.sb"), AUDIT_SANDBOX_EXTRA),
     skillDir: ".claude/skills",
     model: "claude-sonnet-5-5",
     args: ({ prompt, model, skill }) => [
@@ -56,7 +59,7 @@ export const HOSTS = {
   // With no --model, Codex uses its own default model, which timing.json records.
   codex: {
     name: "codex",
-    sandbox: sandboxArgs(join(HERE, "sandbox-codex.sb")),
+    sandbox: sandboxArgs(join(HERE, "sandbox-codex.sb"), AUDIT_SANDBOX_EXTRA),
     skillDir: ".agents/skills",
     model: null,
     args: ({ prompt, model, repo }) => [
@@ -74,7 +77,7 @@ export const HOSTS = {
   // Antigravity CLI (agy) reads project skills from .agents/skills/ and runs under sandbox-agy.sb.
   agy: {
     name: "agy",
-    sandbox: sandboxArgs(join(HERE, "sandbox-agy.sb")),
+    sandbox: sandboxArgs(join(HERE, "sandbox-agy.sb"), AUDIT_SANDBOX_EXTRA),
     skillDir: ".agents/skills",
     model: "gemini-4-carbon-medium",
     args: ({ prompt, model, skill }) => [
