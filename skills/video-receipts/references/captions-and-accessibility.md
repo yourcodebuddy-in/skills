@@ -17,7 +17,7 @@ Always evaluate **per cue** (average CPS masks `30+ CPS` spikes!). Visible chara
 | **Korean (`ko`, weighted)** | `16` | `2` | `12 CPS` | `9 CPS` | `833 ms` | `7.0 s` |
 | **Chinese (`zh`)** | `16` (`18` SDH) | `2` | `9 CPS` | `7 CPS` | `833 ms` | `7.0 s` |
 | **Japanese (`ja`)** | `13` horiz (`11` vert) | `2` | `4 CPS` (`7` SDH) | N/A | `500 ms` | `7.0 s` |
-| **9:16 Social Phrase Burn-In** | `16–25` | `1–2` (`3–6` words) | `17–22 CPS` | N/A | `700 ms` | `4.0 s` |
+| **9:16 Social Phrase Burn-In** | `16–18` (`paid-ad-ugc`) / `18–22` (`vertical-short`) @ `≥67 px` | `1–2` (`3–5` words) | `17–22 CPS` | N/A | `700 ms` | `4.0 s` |
 | **9:16 Social Kinetic Word** | `<16` (`1–3` words) | `1` | Speech onset | N/A | `300 ms` *(avoid `<150 ms` flash)* | `1.2 s` |
 
 ---
@@ -32,14 +32,15 @@ Compute frame indices with exact `fractions.Fraction` (`24000/1001`, `30000/1001
 - **Shot-change (`T_cut`) rules:**
   - Speech starting in `[T_cut, T_cut + H)` → snap `in` to `T_cut`.
   - Speech ending in `(T_cut - H, T_cut)` → snap `out` to `T_cut - 2f`.
-  - Crossing an intra-scene cut is legal ONLY if `in <= T_cut - H` AND (`out == T_cut - 2f` OR `out >= T_cut + H`). Never straddle a cut by `1..(H-1)` frames.
+  - Crossing an intra-scene cut is legal ONLY if `in <= T_cut - H` AND `out >= T_cut + H` (otherwise end cleanly before the cut at `out == T_cut - 2f`). Never straddle a cut by `1..(H-1)` frames.
+- **Format delimiters & WCAG SC 1.2.2 SDH:** SRT uses comma milliseconds (`00:00:01,500`); WebVTT uses dot milliseconds (`00:00:01.500`) and starts with `WEBVTT`. For accessible SDH/CC (WCAG SC 1.2.2), include meaningful non-speech cues (`[music]`, `[laughter]`, `[applause]`) and speaker tags when off-screen.
 - **Line breaking & dual speaker:** Break after punctuation → before conjunctions → before prepositions. Never split article+noun, first+last name, aux/negation+verb, or prep+object. Prefer bottom-heavy pyramid; emit explicit `\N` in ASS because `libass` does **not** implement `WrapStyle: 3` (`\q3` silently falls back to `\q0`). Dual speakers go on separate lines (`-Text` with no space after hyphen in Netflix EN/HI/ZH).
 
 ---
 
 ## 3. Multi-Script Localization (CJK, RTL, Indic) & Text Expansion
 
-- **CJK *kinsoku shori*:** Never start a line with `。、，！？）」』】》ぁぃぅぇぉゃゅょっー`; never end a line with `（「『【《`. Never use `U+22EF` (`⋯`) in Chinese (use `U+2026` `…`). In Netflix `zh`, `、` is allowed mid-list only; forbid sentence-ending `。`.
+- **CJK *kinsoku shori*:** Never start a line with `。、，！？）」』】》ぁぃぅぇぉゃゅょっーァィゥェォャュョッ・：；々〕〉｝］`; never end a line with `（「『【《〔〈｛［`. Never use `U+22EF` (`⋯`) in Chinese (use `U+2026` `…`). In Netflix `zh`, `、` is allowed mid-list only; forbid sentence-ending `。`.
 - **RTL & Indic shaping (`libass`):**
   - Always set `Encoding: -1` in ASS `[V4+ Styles]`.
   - Guard RTL punctuation with `U+200F` (RLM); **never place `{...}` override tags mid-Arabic word or mid-Devanagari cluster** (breaks HarfBuzz shaping); emit explicit `\N` (avoids `libass` BiDi-before-soft-wrap bugs).
@@ -54,7 +55,7 @@ Compute frame indices with exact `fractions.Fraction` (`24000/1001`, `30000/1001
 ### 4.1 Open (Burned-In) vs. Sidecar (Closed) Routing & Profile-Scoped Safe Zones
 - **Web, YouTube long-form, courses, OTT, broadcast:** Deliver user-toggleable **sidecar closed captions** (`.srt` + `.vtt`, or CEA-708/IMSC1 where required). Do **not** burn full dialogue onto 16:9 tutorials/long-form (redundancy + blocks viewer accessibility styling).
 - **Muted-autoplay vertical social (`vertical-short`, `paid-ad-ugc`):** Burned-in open captions inside the profile's safe zone are standard (Clean Trap — do not fail burned-in captions on vertical social profiles!).
-- **Strict profile-scoped safe zones:** `vertical-short` enforces `social_organic` (`x:[90,900], y:[250,1410]` @ `1080×1920`); only `paid-ad-ugc` enforces `social_ads_strict` (`x:[120,780], y:[288,1248]`). If captions pass the declared `vertical-short` (`social_organic`) safe zone, do **not** run `paid-ad-ugc` and escalate its tighter boundary into a finding or `BLOCKED` gate.
+- **Strict profile-scoped safe zones:** `vertical-short` enforces `social_organic` (`x:[90,900], y:[250,1410]` @ `1080×1920`; note TikTok organic in-feed chrome climbs to `y=1260` / `x=780` at `y≥840`); only `paid-ad-ugc` enforces `social_ads_strict` (`x:[120,780], y:[288,1248]`). If captions pass the declared `vertical-short` (`social_organic`) safe zone, do **not** run `paid-ad-ugc` and escalate its tighter boundary into a finding or `BLOCKED` gate.
 
 ### 4.2 WCAG 2.2 Contrast Over Moving Video (SC 1.4.3)
 - Targets: **`4.5:1`** normal text (`3.0:1` large text `>= 18 pt / 24 CSS px` or `>= 14 pt bold / 18.67 CSS px`). On a 390 pt portrait phone, 16:9 subtitles shrink to ~10.3 pt → strictly **4.5:1**.
@@ -66,7 +67,7 @@ Compute frame indices with exact `fractions.Fraction` (`24000/1001`, `30000/1001
 ### 4.3 Verified `libass` & FFmpeg Filter Rules (Verified on FFmpeg 8.0.1)
 - Always declare `PlayResX`, `PlayResY`, `ScaledBorderAndShadow: yes`, `YCbCr Matrix: TV.709` in ASS headers (omitting `PlayRes` defaults to `384×288`!).
 - ASS colors use **`&HAABBGGRR`** (`00` = opaque, `FF` = transparent; BGR byte order!). Karaoke `\k`/`\kf` uses **centiseconds**; `\t` uses **milliseconds**.
-- `BorderStyle=3` fills per-line box from **`OutlineColour`** (`Outline=0` drops the box!).
+- `BorderStyle=3` fills per-line box from **`OutlineColour`** (`Outline=0` drops the box!; keep `Outline <= 6` or use `BorderStyle=4` in `libass` to avoid double-alpha dark seams where adjacent semi-transparent line boxes overlap).
 - **Verified FFmpeg 8.0.1 filter rules:**
   - `subtitles=` has **NO `shaping` option** — passing `subtitles=...:shaping=complex` **crashes FFmpeg**! Convert SRT→ASS and use **`ass=filename='subs.ass':fontsdir='fonts':shaping=complex`** for RTL/Indic/complex scripts.
   - Both `ass` and `subtitles` support native **`alpha=1`** (render onto `color=c=black@0,format=rgba` for clean transparent subtitle plates without 2-pass mask hacks).

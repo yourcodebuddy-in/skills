@@ -16,7 +16,8 @@ Static center-cropping loses **68.4%** of a 16:9 horizontal frame and routinely 
 | `1920×1080` → `1:1` (`1080×1080`) | `1080 × 1080` | **`1080 × 1080`** | `1.00×` | Exact native crop |
 | `1920×1080` → **2-Speaker Stacked 9:16** | Two `1080×960` halves | Two **`960 × 854`** crops | **`1.125×`** up | Way sharper than `1.776×` single-speaker punch-in |
 
-- **Framing coordinates on `1080×1920`:** Keep speaker eyes at `Y = 25–35%` (`y=480–672`), chin/mouth above `y=1248` (`>= 15%` margin), and captions inside `social_ads_strict` (`x:120–780, y:288–1248`) or `social_organic` (`x:90–900, y:250–1410`).
+- **Framing coordinates on `1080×1920`:** Keep speaker eyes at `Y = 25–35%` (`y=480–672`), chin/mouth above `y=1248` (`>= 15%` margin), and captions inside `social_ads_strict` (`x:120–780, y:288–1248`) or `social_organic` (`x:90–900, y:250–1410`; TikTok organic `y<=1260`).
+- **2-Speaker Stacked 9:16 Safe Placement:** Frame the lower speaker's eyes/chin in the **upper portion of the bottom half** (`y ≈ 1000–1248`) so TikTok/Reels bottom UI chrome (`y > 1260..1410`) does not cover their face, and place burned-in captions on the **center horizontal seam (`y ≈ 920–980`)**!
 
 ---
 
@@ -39,7 +40,7 @@ Raw per-frame face centering creates unwatchable shake and `75+ px` teleports on
 
 ### 2.3 Executing Dynamic Crops Safely in FFmpeg
 - Always prepend **`setpts=PTS-STARTPTS,format=yuv444p`** before `sendcmd=f=trajectory.cmd,crop@cam=...:exact=1` (prevents `2 px` `yuv420p` chroma snap and trimmed-PTS offset bugs), then convert back to `format=yuv420p` *after* `scale`!
-- Never inline huge piecewise `if(between(t,...))` expressions on the CLI (hits OS `ARG_MAX`) → write to a host-controlled script via `-/filter_complex <file>`.
+- Never inline huge piecewise `if(between(t,...))` expressions on the CLI (hits OS `ARG_MAX`) → write to a host-controlled script via `-/filter_complex <file>` (FFmpeg 7.0+; `-filter_complex_script <file>` on FFmpeg 6.x).
 - **Never decode VFR files with `cv2.VideoCapture`** (multi-second timestamp drift) → conform CFR first or decode via PyAV / FFmpeg pipe.
 
 ---
@@ -65,18 +66,20 @@ Raw per-frame face centering creates unwatchable shake and `75+ px` teleports on
   - Opening `2–3 s` hook (establish speaker/context first).
   - High on-screen text density (slides, code, charts, UI demos) or active screen transitions.
   - Speaker holding/pointing at a physical prop or deictic cues (*"look right here"*, *"this button"*) ± `2 s`.
-- **B-Roll Pacing Guardrails:** Min insert `1.5–2.0 s`, typical `2.5–5.0 s` (short-form) / `3–8 s` (long-form); never reuse the same B-roll clip in short-form (`>= 180 s` cooldown in long-form); reject `<1080 px` landscape B-roll scaled into 9:16; use exact rational speed ramps `setpts=PTS/S` (never `0.333*PTS`, which drifts `1.2 s/hr`), chaining `atempo` within `[0.5, 2.0]` (or `-an` for silent B-roll).
-- **Fixing FFmpeg `zoompan` Wobble & Stretch Bugs (Trac #4298):**
+- **B-Roll Pacing Guardrails:** Typical insert `1.5–5.0 s` (short-form; `1.0 s` minimum quick product-proof flash) / `3–8 s` (long-form); never reuse the same B-roll clip in short-form (`>= 180 s` cooldown in long-form); reject `<1080 px` landscape B-roll scaled into 9:16; use exact rational speed ramps `setpts=PTS/S` (never `0.333*PTS`, which drifts `1.2 s/hr`), chaining `atempo` within `[0.5, 2.0]` (or `-an` for silent B-roll).
+- **Fixing FFmpeg `zoompan` Wobble, Stretch & JPEG Color-Range Bugs (Trac #4298):**
   - `vf_zoompan.c` truncates `x, y, w, h` to integers AND masks even offsets on `yuv420p` (causing choppy backward jitter), AND silently stretches any still whose aspect ratio differs from `s=`!
+  - **CRITICAL format-negotiation trap:** Placing `format=yuv444p` *before* `scale=...` lets FFmpeg's filter-format negotiator collapse `scale`'s output straight back to `yuv420p` before `zoompan`! Additionally, still JPEGs decode as full-range BT.601 (`yuvj420p`) and MUST be matrix/range converted before tagging Rec.709 `range=tv`.
   - **Required Fix (always verify via `video.py lint-cmd`):**
-    1. Pre-crop & upscale `4×` in `yuv444p` (or `rgb24`) to exact target aspect ratio BEFORE `zoompan`.
+    1. Convert JPEG full-range BT.601 → BT.709 limited (or process in `rgb24`), scale & pre-crop `4×` to exact target aspect ratio, and place **`format=yuv444p` (or `rgb24`) AFTER `crop` and IMMEDIATELY BEFORE `zoompan`**.
     2. Never combine `-loop 1` with `zoompan d > 1` (multiplies duration infinitely!).
-    3. Convert back to `yuv420p` after `zoompan`:
+    3. Convert back to limited Rec.709 `yuv420p` after `zoompan`:
     ```sh
-    # Smooth 5 s Ken Burns zoom on any still -> 1080x1920 30 fps (zero stretch, zero jitter)
-    ffmpeg -nostdin -y -i photo.jpg -vf \
-      "format=yuv444p,scale=4320:7680:force_original_aspect_ratio=increase,crop=4320:7680,\
+    # Smooth 5 s Ken Burns zoom on any still JPEG/PNG -> 1080x1920 30 fps (zero stretch, zero jitter, accurate Rec.709)
+    ffmpeg -nostdin -y -protocol_whitelist file -i photo.jpg -vf \
+      "zscale=min=smpte170m:rin=full:m=709:r=limited,\
+       scale=4320:7680:force_original_aspect_ratio=increase,crop=4320:7680,format=yuv444p,\
        zoompan=z='1+0.12*(1-cos(PI*min(on,149)/149))/2':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=1080x1920:fps=30,\
        setsar=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p" \
-      -c:v libx264 -crf 18 -pix_fmt yuv420p kb_out.mp4
+      -c:v libx264 -crf 18 -g 60 -pix_fmt yuv420p -movflags +faststart kb_out.mp4
     ```

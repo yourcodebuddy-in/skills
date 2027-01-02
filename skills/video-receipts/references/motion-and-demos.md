@@ -35,17 +35,22 @@ Choose the simplest deterministic engine for the job — do not spin up Chromium
 3. **Default `eof_action=repeat`:** Freezes the overlay's last frame forever when shorter than the base video! Always pass **`eof_action=pass:repeatlast=0`** (or `shortest=1` for infinite loops).
 4. **Spatial blur/scale/rotate halos on straight alpha:** Wrap spatial filters on transparent plates with `premultiply=inplace=1` → filter → `unpremultiply=inplace=1`; use `pad=...:color=black@0` and `rotate=...:fillcolor=none`.
 
-**Verified Straight-Alpha Composite onto Live Footage → BT.709 Master:**
+**Verified Straight-Alpha Composite onto Live Footage → BT.709 Master (avoids untagged BT.601 color shift & A/V PTS desync):**
 ```sh
-ffmpeg -nostdin -y -i live.mp4 -i overlay.mov -filter_complex \
-  "[0:V:0]setpts=PTS-STARTPTS[bg];[1:V:0]format=rgba,setpts=PTS-STARTPTS+3.5/TB[fg];\
+# Explicit zscale=min=709:rin=limited -> planar gbrp on [bg] prevents libswscale BT.601 shift on untagged HD sources!
+# Omit asymmetric [0:V:0]setpts=PTS-STARTPTS when stream-copying audio (-c:a copy); rely on -avoid_negative_ts make_zero.
+ffmpeg -nostdin -y -protocol_whitelist file -i live.mp4 -protocol_whitelist file -i overlay.mov -filter_complex \
+  "[0:V:0]zscale=min=709:rin=limited,format=gbrp[bg];[1:V:0]format=rgba,setpts=PTS-STARTPTS+3.5/TB[fg];\
    [bg][fg]overlay=x=0:y=0:format=rgb:alpha=straight:eof_action=pass:repeatlast=0,\
-   zscale=m=709:r=limited:f=lanczos:d=error_diffusion,setsar=1,\
+   zscale=min=gbr:rin=full:m=709:r=limited:f=lanczos:d=error_diffusion,setsar=1,\
    setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,format=yuv420p[outv]" \
-  -map "[outv]" -map 0:a:0? -c:v libx264 -crf 18 -preset slow -profile:v high -c:a copy -movflags +faststart out.mp4
+  -map "[outv]" -map 0:a:0? -c:v libx264 -crf 18 -preset slow -g 60 -profile:v high -c:a copy \
+  -avoid_negative_ts make_zero -movflags +faststart out.mp4
 ```
 
-*(For ProRes 4444 export from PNG sequence: `-framerate 30 -start_number 0 -i frame_%05d.png -c:v prores_ks -profile:v 4 -vendor apl0 -pix_fmt yuva444p10le -alpha_bits 16 out.mov`. For VP9 alpha decode: `-c:v libvpx-vp9 -i bug.webm`.)*
+*(For ProRes 4444 export from PNG sequence: `-framerate 30 -start_number 0 -i frame_%05d.png -c:v prores_ks -profile:v 4 -vendor apl0 -pix_fmt yuva444p10le -alpha_bits 16 out.mov`. For VP9 alpha decode: `-c:v libvpx-vp9 -i bug.webm`. Verify transparent intermediates with `video.py verify --allow-alpha --allow-no-audio`.)*
+
+- **Integer-FPS Overlay → NTSC Fractional Live Footage (`29.97` / `23.976`):** Remotion/HyperFrames/Manim default to integer `30` or `24` fps. Compositing an integer `30 fps` plate directly onto `29.97 fps` (`30000/1001`) live footage drifts **`3.6 s/hr`**! Render the plate at the exact fractional frame rate (`30000/1001` or `24000/1001`) or conform its timestamps (`setpts=PTS*1001/1000`) before `overlay`.
 
 ---
 
@@ -75,10 +80,11 @@ ffmpeg -nostdin -y -i live.mp4 -i overlay.mov -filter_complex \
 
 - **Real-Capture-First Rule:** Never hand-fake mock UI grids when a real app exists. Capture at native Retina/HiDPI (`libx264rgb -qp 0` or `yuv444p` intermediate) and anonymize/redact PII before capture.
 - **Avoiding 4:2:0 Chroma Bleed & Ringing:** Keep RGB/4:4:4 through editing/compositing and downconvert to BT.709 `yuv420p` **once** at final delivery.
-  - Fractional Retina downscale (e.g., `2880×1800 → 1080p`): **Mitchell-Netravali** `scale=1920:1080:flags=bicubic+accurate_rnd+full_chroma_int:param0=0.3333:param1=0.3333` (`1.8%` ringing vs Lanczos's `9.4%` on thin UI text).
-  - Exact `2× → 1×` downscale (`4K → 1080p`): **`flags=area`** (`0%` ringing).
+  - Fractional Retina downscale (e.g., `2880×1800 → 1080p`): **Mitchell-Netravali** `scale=1920:1080:flags=bicubic+accurate_rnd+full_chroma_int:param0=0.3333:param1=0.3333:out_color_matrix=bt709:out_range=tv` (`1.8%` ringing vs Lanczos's `9.4%` on thin UI text).
+  - Exact `2× → 1×` downscale (`4K → 1080p`): **`flags=area`** (`0%` ringing), followed by explicit BT.709 `zscale`/`setparams`.
 - **Headless Chromium Sandbox Traps:**
+  - **macOS Display-P3 color shift:** Always pass **`--force-color-profile=srgb`** to Chromium on macOS/wide-gamut displays so rendered hex brand colors match Rec.709/sRGB instead of shifting saturated reds/greens.
   - **Webfont FOUT/FOIT (blank frames):** Bundle `.woff2`/`.ttf` locally and explicitly `await document.fonts.load(...)` + verify `document.fonts.check(...)` before capturing frame 0. Never rely on online Google Fonts inside offline sandboxes.
   - **Transparent PNG capture:** Set BOTH `html, body { background: transparent !important; }` AND CDP `Emulation.setDefaultBackgroundColorOverride` (`omitBackground: true`).
   - **Docker `/dev/shm` & WebGL:** Mount `--shm-size=2g`, cap concurrent tabs, and use `--use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader` on CPU containers when WebGL is needed (bare `--disable-gpu` kills WebGL completely).
-  - **Determinism proof:** Render twice and compare `ffmpeg -i out.mp4 -f framemd5 -` when debugging flicker/nondeterminism; scan with `signalstats` (`YMAX - YMIN < 5`) to catch blank unloaded white/black frames.
+  - **Determinism proof:** Render twice and compare `ffmpeg -i out.mp4 -f framemd5 -` when debugging flicker/nondeterminism; `video.py verify` automatically flags unloaded solid-white spans (`BLANK_WHITE_FRAME_RENDER`) and you can also scan with `signalstats` (`YMAX - YMIN < 5`).

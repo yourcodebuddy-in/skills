@@ -73,7 +73,7 @@ Across 50 jump cuts at 30 fps / 48 kHz:
 1. Conform source to CFR first (`video_track_timescale 90000` or `30000`/`24000`).
 2. Snap all cut boundaries to **exact integer frames** (and 5-frame Bresenham audio cadence `8,008` samples / 5 frames at `29.97` / 48 kHz).
 3. Always reset timestamps (`setpts=PTS-STARTPTS`, `asetpts=PTS-STARTPTS`) on every `trim`/`atrim` segment.
-4. Keep intermediates in **uncompressed PCM (`pcm_s24le`)**; batch `> 30` cuts into intermediate lossless segments (`ffv1`/`prores_ks`) via `-/filter_complex <file>` (avoids `ARG_MAX` and filtergraph deadlocks); encode AAC **once** at final mux.
+4. Keep intermediates in **uncompressed PCM (`pcm_s24le`)**; batch `> 30` cuts into intermediate lossless segments (`ffv1`/`prores_ks`) via `-/filter_complex <file>` (FFmpeg 7.0+; `-filter_complex_script` on 6.x — avoids `ARG_MAX` and filtergraph deadlocks); encode AAC **once** at final mux.
 5. Apply click-free **`5 ms` `hsin` non-overlapping edge fades** on every hard cut (`afade=t=in:st=0:d=0.005:curve=hsin,afade=t=out:st=<dur-0.005>:d=0.005:curve=hsin`) to keep 1:1 video/audio duration parity (`-74` to `-98 dB` click suppression at 5–15 ms). Never use `select` filter for cutting (desyncs audio).
 6. **Input seek trap:** `-ss` before `-i` is fast and frame-accurate when re-encoding, and resets PTS to `0` — therefore use `-t <duration>` (or put `-to` before `-i` as well), never mix `-t` + `-to`.
 
@@ -81,10 +81,11 @@ Across 50 jump cuts at 30 fps / 48 kHz:
 - **Dialogue J-cut:** `83–333 ms` (verify outgoing speaker's mouth is closed).
 - **Scene bridge J-cut:** `500–1,500 ms` (skip in `<15 s` sound-off paid ads).
 - **Reaction / B-roll L-cut:** `500–1,500 ms` (dialogue reaction) or `1,500–4,500 ms` (B-roll cutaway; never double room tone).
-- **FFmpeg J-cut audio mix (always `normalize=0`!):**
+- **FFmpeg J-cut audio mix (always `normalize=0`, equal-power `qsin` on overlapping joins, sample-exact `<samples>S:all=1` delay for any channel count & NTSC exactness):**
   ```sh
-  [0:a]atrim=start=0:end=4.85,asetpts=PTS-STARTPTS,afade=t=out:st=4.84:d=0.01:curve=hsin[a0];
-  [1:a]atrim=start=1.84:end=10.0,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.01:curve=hsin,adelay=4840|4840[a1];
+  # Example: 4.84 s at 48 kHz = 232,320 samples (use 10 ms qsin on overlapping audio crossfades; reserve hsin for non-overlapping hard cuts)
+  [0:a]atrim=start=0:end=4.85,asetpts=PTS-STARTPTS,afade=t=out:st=4.84:d=0.01:curve=qsin[a0];
+  [1:a]atrim=start=1.84:end=10.0,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.01:curve=qsin,adelay=232320S:all=1[a1];
   [a0][a1]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]
   ```
 

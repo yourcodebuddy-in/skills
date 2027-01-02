@@ -13,6 +13,7 @@ from typing import Any
 
 from security_text import (
     check_jxl_magic,
+    ffmpeg_post_output_log,
     lint_untrusted_text,
     local_ffmpeg_input_path,
     parse_iso_bmff,
@@ -90,11 +91,12 @@ def _probe_packets_vfr(ffprobe: str, path: str, r_fps: float | None, avg_fps: fl
     if res.returncode != 0:
         return {
             "packet_count": 0,
-            "vfr_status": "unknown",
+            "vfr_status": "timeout" if res.returncode == 124 else "unknown",
             "error": (res.stderr or f"ffprobe exited {res.returncode}").strip()[:200],
             "min_delta_s": None,
             "max_delta_s": None,
             "delta_spread_s": None,
+            "dup_pts_count": 0,
             "dts_non_monotonic": 0,
             "has_b_frames_packets": False,
             "max_gop_s": None,
@@ -124,7 +126,8 @@ def _probe_packets_vfr(ffprobe: str, path: str, r_fps: float | None, avg_fps: fl
             b_frames_seen = True
 
     pts_sorted = sorted(pts_list)
-    deltas = [pts_sorted[i + 1] - pts_sorted[i] for i in range(len(pts_sorted) - 1) if pts_sorted[i + 1] > pts_sorted[i]]
+    dup_pts_count = sum(1 for i in range(len(pts_sorted) - 1) if abs(pts_sorted[i + 1] - pts_sorted[i]) <= 1e-6)
+    deltas = [pts_sorted[i + 1] - pts_sorted[i] for i in range(len(pts_sorted) - 1) if pts_sorted[i + 1] > pts_sorted[i] + 1e-6]
     min_d = min(deltas) if deltas else None
     max_d = max(deltas) if deltas else None
     spread = (max_d - min_d) if (min_d is not None and max_d is not None) else 0.0
@@ -134,7 +137,7 @@ def _probe_packets_vfr(ffprobe: str, path: str, r_fps: float | None, avg_fps: fl
     fps_rel_diff = (abs(r_fps - avg_fps) / r_fps) if (r_fps and avg_fps and r_fps > 0) else 0.0
     if is_mkv_1ms and fps_rel_diff <= 0.005:
         vfr_status = "cfr_mkv_1ms_quantized"
-    elif fps_rel_diff > 0.005 or spread > 0.005:
+    elif fps_rel_diff > 0.005 or spread > 0.0025:
         vfr_status = "vfr"
     else:
         vfr_status = "cfr"
@@ -150,13 +153,27 @@ def _probe_packets_vfr(ffprobe: str, path: str, r_fps: float | None, avg_fps: fl
         "min_delta_s": round(min_d, 6) if min_d is not None else None,
         "max_delta_s": round(max_d, 6) if max_d is not None else None,
         "delta_spread_s": round(spread, 6),
+        "dup_pts_count": dup_pts_count,
         "dts_non_monotonic": dts_non_monotonic,
         "has_b_frames_packets": b_frames_seen,
         "max_gop_s": round(max_gop_s, 3) if max_gop_s is not None else None,
     }
 
 
-def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float) -> dict[str, Any]:
+def _displaymatrix_is_flipped(matrix_text: str) -> bool:
+    """Detect horizontal or vertical mirror flip from FFprobe's 3x3 Display Matrix (negative upper-left 2x2 determinant)."""
+    rows: list[list[float]] = []
+    for line in (matrix_text or "").splitlines():
+        m = re.match(r"^\s*\d+:\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)", line)
+        if m:
+            rows.append([float(m.group(1)), float(m.group(2)), float(m.group(3))])
+    if len(rows) >= 2:
+        det = rows[0][0] * rows[1][1] - rows[0][1] * rows[1][0]
+        return det < -1e-6
+    return False
+
+
+def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float, stream_index: int = 0) -> dict[str, Any]:
     """Single-decode read-only audio probe (astats + ebur128 + silencedetect + volumedetect; aphasemeter on stereo)."""
     ebur_opts = "ebur128=peak=true:framelog=quiet:dualmono=true" if channels == 1 else "ebur128=peak=true:framelog=quiet"
     # volumedetect MUST be last because it forces s16 downstream.
@@ -165,12 +182,64 @@ def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float
     cmd_a = [
         ffmpeg, "-nostdin", "-hide_banner", "-nostats",
         *safe_ffmpeg_input_flags(False),
-        "-i", ff_in, "-vn", "-map", "0:a:0", "-af", af_a, "-f", "null", "-",
+        "-i", ff_in, "-vn", "-map", f"0:a:{stream_index}", "-map_metadata", "-1", "-af", af_a, "-f", "null", "-",
     ]
     res_a = _run(cmd_a, timeout=180)
-    log_a = (res_a.stderr or "") + "\n" + (res_a.stdout or "")
+    if res_a.returncode != 0:
+        return {
+            "stream_index": stream_index,
+            "probe_error": (res_a.stderr or f"ffmpeg audio probe exited {res_a.returncode}").strip()[:200],
+            "phase_probe_error": None,
+            "integrated_lufs": None,
+            "lra_lu": None,
+            "true_peak_dbtp": None,
+            "max_volume_dbfs": None,
+            "mean_volume_dbfs": None,
+            "dc_offset": None,
+            "flat_factor": None,
+            "num_nans": 0.0,
+            "num_infs": 0.0,
+            "channel_rms_db": [],
+            "channel_peaks_db": [],
+            "dead_channels": [],
+            "all_silent": False,
+            "lr_imbalance_db": None,
+            "out_of_phase_spans": 0,
+        }
+    raw_a = (res_a.stderr or "") + "\n" + (res_a.stdout or "")
+    log_a = ffmpeg_post_output_log(raw_a)
+    probe_error = None
 
-    # Parse last EBU R128 summary block (never first frame!).
+    # Filter-anchored extraction prevents untrusted container metadata from injecting fake filter metrics.
+    astats_lines = [
+        re.sub(r"^\[(?:Parsed_)?astats(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", "", ln)
+        for ln in log_a.splitlines()
+        if re.match(r"^\[(?:Parsed_)?astats(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", ln)
+    ]
+    astats_text = "\n".join(astats_lines)
+
+    vol_lines = [
+        re.sub(r"^\[(?:Parsed_)?volumedetect(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", "", ln)
+        for ln in log_a.splitlines()
+        if re.match(r"^\[(?:Parsed_)?volumedetect(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", ln)
+    ]
+    vol_text = "\n".join(vol_lines)
+
+    silence_lines = [
+        re.sub(r"^\[(?:Parsed_)?silencedetect(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", "", ln)
+        for ln in log_a.splitlines()
+        if re.match(r"^\[(?:Parsed_)?silencedetect(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*", ln)
+    ]
+    silence_text = "\n".join(silence_lines)
+
+    # Extract last EBU R128 Summary block starting at [Parsed_ebur128_... @ 0x...] Summary:
+    ebur_blk = ""
+    ebur_hdrs = list(re.finditer(r"^\[(?:Parsed_)?ebur128(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*Summary:", log_a, re.M))
+    if ebur_hdrs:
+        tail = log_a[ebur_hdrs[-1].end():]
+        stop = re.search(r"^\[", tail, re.M)
+        ebur_blk = tail[:stop.start()] if stop else tail
+
     def _last_float(pattern: str, text: str) -> float | None:
         matches = re.findall(pattern, text, re.M)
         if not matches:
@@ -183,28 +252,28 @@ def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float
         except ValueError:
             return None
 
-    integrated_lufs = _last_float(r"^\s*I:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+LUFS", log_a)
-    lra_lu = _last_float(r"^\s*LRA:\s*([+-]?\d+(?:\.\d+)?)\s+LU", log_a)
-    true_peak_dbtp = _last_float(r"^\s*Peak:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dBFS", log_a)
-    max_volume = _last_float(r"max_volume:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dB", log_a)
-    mean_volume = _last_float(r"mean_volume:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dB", log_a)
+    integrated_lufs = _last_float(r"^\s*I:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+LUFS", ebur_blk)
+    lra_lu = _last_float(r"^\s*LRA:\s*([+-]?\d+(?:\.\d+)?)\s+LU", ebur_blk)
+    true_peak_dbtp = _last_float(r"^\s*Peak:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dBFS", ebur_blk)
+    max_volume = _last_float(r"^max_volume:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dB", vol_text)
+    mean_volume = _last_float(r"^mean_volume:\s*([+-]?\d+(?:\.\d+)?|-?inf)\s+dB", vol_text)
 
     # Parse Overall astats as FLOAT (prevents int("0.500000") == 0 NaN miss!).
-    overall_idx = log_a.rfind("Overall")
-    overall_blk = log_a[overall_idx:] if overall_idx != -1 else log_a
-    dc_offset = _last_float(r"DC offset:\s*([+-]?\d+(?:\.\d+)?)", overall_blk)
-    flat_factor = _last_float(r"Flat factor:\s*([+-]?\d+(?:\.\d+)?)", overall_blk)
-    num_nans = _last_float(r"Number of NaNs:\s*([+-]?\d+(?:\.\d+)?)", overall_blk) or 0.0
-    num_infs = _last_float(r"Number of Infs:\s*([+-]?\d+(?:\.\d+)?)", overall_blk) or 0.0
+    overall_idx = astats_text.rfind("Overall")
+    overall_blk = astats_text[overall_idx:] if overall_idx != -1 else astats_text
+    dc_offset = _last_float(r"^DC offset:\s*([+-]?\d+(?:\.\d+)?)", overall_blk)
+    flat_factor = _last_float(r"^Flat factor:\s*([+-]?\d+(?:\.\d+)?)", overall_blk)
+    num_nans = _last_float(r"^Number of NaNs:\s*([+-]?\d+(?:\.\d+)?)", overall_blk) or 0.0
+    num_infs = _last_float(r"^Number of Infs:\s*([+-]?\d+(?:\.\d+)?)", overall_blk) or 0.0
 
     # Per-channel RMS & peak from astats (channels 1..N in astats header).
     ch_peaks: list[float] = []
     ch_rms: list[float] = []
-    for seg in re.split(r"Channel:\s*\d+", log_a)[1:]:
+    for seg in re.split(r"^Channel:\s*\d+", astats_text, flags=re.M)[1:]:
         if "Overall" in seg:
             seg = seg.split("Overall", 1)[0]
-        pk = _last_float(r"Peak level dB:\s*([+-]?\d+(?:\.\d+)?|-?inf)", seg)
-        rm = _last_float(r"RMS level dB:\s*([+-]?\d+(?:\.\d+)?|-?inf)", seg)
+        pk = _last_float(r"^Peak level dB:\s*([+-]?\d+(?:\.\d+)?|-?inf)", seg)
+        rm = _last_float(r"^RMS level dB:\s*([+-]?\d+(?:\.\d+)?|-?inf)", seg)
         if pk is not None:
             ch_peaks.append(pk)
         if rm is not None:
@@ -212,47 +281,65 @@ def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float
 
     # 0-indexed channel silence spans from silencedetect=mono=1
     ch_silence_s: dict[int, float] = {}
-    for m in re.finditer(r"channel:\s*(\d+)\s*\|\s*silence_end:.*?silence_duration:\s*([\d.]+)", log_a):
+    for m in re.finditer(r"channel:\s*(\d+)\s*\|\s*silence_end:.*?silence_duration:\s*([\d.]+)", silence_text):
         ch_idx = int(m.group(1))
         ch_silence_s[ch_idx] = ch_silence_s.get(ch_idx, 0.0) + float(m.group(2))
     # Handle open-ended silence_start with no silence_end (channel silent to EOF)
-    for m in re.finditer(r"channel:\s*(\d+)\s*\|\s*silence_start:\s*([\d.]+)", log_a):
+    for m in re.finditer(r"channel:\s*(\d+)\s*\|\s*silence_start:\s*([\d.]+)", silence_text):
         ch_idx = int(m.group(1))
         st = float(m.group(2))
         if ch_idx not in ch_silence_s and duration_s > 0:
             ch_silence_s[ch_idx] = max(0.0, duration_s - st)
 
-    # Pass B: aphasemeter on stereo only (match verified `out_phase_start:` token!)
+    # Pass B: aphasemeter on stereo only (filter-anchored `out_phase_start:` token!)
     out_of_phase_spans = 0
+    phase_probe_error = None
     if channels == 2:
         cmd_b = [
             ffmpeg, "-nostdin", "-hide_banner", "-nostats",
             *safe_ffmpeg_input_flags(False),
-            "-i", ff_in, "-vn", "-map", "0:a:0",
+            "-i", ff_in, "-vn", "-map", f"0:a:{stream_index}", "-map_metadata", "-1",
             "-af", "aphasemeter=video=0:phasing=1:angle=170:duration=1.0",
             "-f", "null", "-",
         ]
         res_b = _run(cmd_b, timeout=120)
-        log_b = (res_b.stderr or "") + "\n" + (res_b.stdout or "")
-        out_of_phase_spans = len(re.findall(r"out_phase_start:", log_b))
+        if res_b.returncode != 0:
+            phase_probe_error = (res_b.stderr or f"aphasemeter exited {res_b.returncode}").strip()[:200]
+        log_b = ffmpeg_post_output_log((res_b.stderr or "") + "\n" + (res_b.stdout or ""))
+        out_of_phase_spans = len(re.findall(
+            r"^\[(?:Parsed_)?aphasemeter(?:_\d+)?\s+@\s+0x[0-9a-fA-F]+\]\s*out_phase_start:",
+            log_b,
+            re.M,
+        ))
 
     dead_channels: list[int] = []
+    all_silent = False
     lr_imbalance_db: float | None = None
     if len(ch_rms) >= 2:
         finite_rms = [r for r in ch_rms if math.isfinite(r)]
         max_rms = max(finite_rms) if finite_rms else -120.0
+        if max_rms <= -60.0 and (integrated_lufs is None or not math.isfinite(integrated_lufs) or integrated_lufs < -60.0):
+            all_silent = True
         for idx, r in enumerate(ch_rms):
             if max_rms > -40.0 and (not math.isfinite(r) or r < -70.0):
                 dead_channels.append(idx)
         if math.isfinite(ch_rms[0]) and math.isfinite(ch_rms[1]):
             lr_imbalance_db = round(abs(ch_rms[0] - ch_rms[1]), 2)
+    elif len(ch_rms) == 1:
+        if not math.isfinite(ch_rms[0]) or ch_rms[0] <= -60.0:
+            all_silent = True
     elif channels == 2 and duration_s > 1.0:
         for ch_idx, sdur in ch_silence_s.items():
             other = 1 - ch_idx
             if sdur >= 0.9 * duration_s and ch_silence_s.get(other, 0.0) < 0.5 * duration_s:
                 dead_channels.append(ch_idx)
+        if len(ch_silence_s) == 2 and all(sdur >= 0.95 * duration_s for sdur in ch_silence_s.values()):
+            all_silent = True
 
     return {
+        "stream_index": stream_index,
+        "probe_error": probe_error,
+        "phase_probe_error": phase_probe_error,
         "integrated_lufs": integrated_lufs,
         "lra_lu": lra_lu,
         "true_peak_dbtp": true_peak_dbtp,
@@ -265,6 +352,7 @@ def probe_audio_hygiene(ffmpeg: str, path: str, channels: int, duration_s: float
         "channel_rms_db": ch_rms,
         "channel_peaks_db": ch_peaks,
         "dead_channels": dead_channels,
+        "all_silent": all_silent,
         "lr_imbalance_db": lr_imbalance_db,
         "out_of_phase_spans": out_of_phase_spans,
     }
@@ -406,6 +494,7 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
             v_start = parse_frac(vs.get("start_time")) or 0.0
 
             rotation = 0.0
+            has_flip = False
             has_dovi = False
             for sd in vs.get("side_data_list") or []:
                 if "rotation" in sd:
@@ -413,6 +502,8 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                         rotation = float(sd["rotation"])
                     except (TypeError, ValueError):
                         pass
+                if "displaymatrix" in sd and _displaymatrix_is_flipped(str(sd["displaymatrix"])):
+                    has_flip = True
                 sd_type = str(sd.get("side_data_type") or "")
                 if "DOVI" in sd_type or "Dolby Vision" in sd_type:
                     has_dovi = True
@@ -437,6 +528,7 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                 "duration_s": round(v_dur, 4),
                 "start_time_s": round(v_start, 4),
                 "rotation_deg": rotation,
+                "display_flipped": has_flip,
                 "color": {
                     "primaries": c_prim,
                     "transfer": c_trc,
@@ -450,7 +542,17 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
             if check_packets:
                 pkt = _probe_packets_vfr(ffprobe, path, r_fps, avg_fps, vs.get("time_base"))
                 v_info["packets"] = pkt
-                if pkt["vfr_status"] == "vfr":
+                if pkt["vfr_status"] in ("timeout", "unknown"):
+                    f = {
+                        "code": "PACKET_PROBE_FAILED",
+                        "severity": "blocker",
+                        "file": path,
+                        "detail": f"Packet/VFR probe did not complete (status={pkt['vfr_status']}: {pkt.get('error') or 'unknown error'})",
+                    }
+                    entry["findings"].append(f)
+                    all_findings.append(f)
+                    media_stop = True
+                elif pkt["vfr_status"] == "vfr":
                     f = {
                         "code": "SOURCE_VFR_DETECTED",
                         "severity": "high",
@@ -459,6 +561,7 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                     }
                     entry["findings"].append(f)
                     all_findings.append(f)
+                    media_stop = True
                 if pkt["dts_non_monotonic"] > 0:
                     f = {
                         "code": "DTS_NON_MONOTONIC",
@@ -479,20 +582,38 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                 }
                 entry["findings"].append(f)
                 all_findings.append(f)
+            if has_flip:
+                f = {
+                    "code": "DISPLAY_MATRIX_FLIP",
+                    "severity": "high",
+                    "file": path,
+                    "detail": "Stream carries Display Matrix horizontal/vertical mirror flip; bake upright via -autorotate during conform",
+                }
+                entry["findings"].append(f)
+                all_findings.append(f)
             if (w % 2) != 0 or (h % 2) != 0:
                 f = {"code": "ODD_DIMENSIONS", "severity": "high", "file": path, "detail": f"Odd video dimensions {w}x{h} will fail yuv420p encoding"}
                 entry["findings"].append(f)
                 all_findings.append(f)
             if sar not in ("1:1", "0:1", "N/A"):
-                f = {"code": "NON_SQUARE_SAR", "severity": "medium", "file": path, "detail": f"Non-square SAR {sar}; normalize with setsar=1"}
+                f = {"code": "NON_SQUARE_SAR", "severity": "medium", "file": path, "detail": f"Non-square SAR {sar}; normalize with scale='trunc(iw*sar/2)*2:trunc(ih/2)*2',setsar=1"}
                 entry["findings"].append(f)
                 all_findings.append(f)
-            if pix_fmt not in ("yuv420p", "yuvj420p"):
+            if pix_fmt != "yuv420p":
                 f = {
                     "code": "NON_YUV420P_SOURCE",
                     "severity": "high",
                     "file": path,
-                    "detail": f"Source pix_fmt is {pix_fmt}; convert explicitly to yuv420p on public SDR exports (zscale + setparams)",
+                    "detail": f"Source pix_fmt is {pix_fmt}; convert explicitly to limited-range yuv420p on public SDR exports (zscale + setparams)",
+                }
+                entry["findings"].append(f)
+                all_findings.append(f)
+            if c_rng == "pc" and not is_hdr:
+                f = {
+                    "code": "FULL_RANGE_COLOR_SOURCE",
+                    "severity": "high",
+                    "file": path,
+                    "detail": "Source uses full-range (pc) luma; convert explicitly to limited/tv range with zscale=rin=full:r=limited",
                 }
                 entry["findings"].append(f)
                 all_findings.append(f)
@@ -505,31 +626,18 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                 }
                 entry["findings"].append(f)
                 all_findings.append(f)
-            if c_spc == "unknown":
+            if c_spc == "unknown" or c_prim == "unknown" or c_trc == "unknown":
                 f = {
                     "code": "UNTAGGED_COLOR_SPACE",
                     "severity": "high",
                     "file": path,
-                    "detail": "Source color_space is unknown; pass explicit min=/rin= to zscale (bare zscale=m=709 crashes on untagged inputs)",
+                    "detail": f"Source color tags incomplete (primaries={c_prim}, transfer={c_trc}, space={c_spc}); pass explicit min=/rin= to zscale (bare zscale=m=709 crashes on untagged inputs)",
                 }
                 entry["findings"].append(f)
                 all_findings.append(f)
             entry["video"] = v_info
 
         if a_streams:
-            aus = a_streams[0]
-            ch = int(aus.get("channels") or 0)
-            sr = int(aus.get("sample_rate") or 0)
-            a_dur = parse_frac(aus.get("duration")) or fmt_dur
-            a_start = parse_frac(aus.get("start_time")) or 0.0
-            a_info: dict[str, Any] = {
-                "codec": aus.get("codec_name"),
-                "profile": aus.get("profile"),
-                "sample_rate": sr,
-                "channels": ch,
-                "duration_s": round(a_dur, 4),
-                "start_time_s": round(a_start, 4),
-            }
             if len(a_streams) > 1:
                 f = {
                     "code": "MULTI_AUDIO_STREAMS",
@@ -540,54 +648,91 @@ def run_probe(paths: list[str], check_audio: bool = True, check_packets: bool = 
                 entry["findings"].append(f)
                 all_findings.append(f)
 
-            if check_audio and ffmpeg and ch > 0:
-                hyg = probe_audio_hygiene(ffmpeg, path, ch, a_dur)
-                a_info["hygiene"] = hyg
-                if hyg["num_nans"] > 0.0 or hyg["num_infs"] > 0.0:
-                    f = {"code": "AUDIO_NAN_INF", "severity": "blocker", "file": path, "detail": f"Audio contains NaNs={hyg['num_nans']} / Infs={hyg['num_infs']}"}
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-                    media_stop = True
-                if hyg["dead_channels"]:
-                    live_ch = next((i for i in range(ch) if i not in hyg["dead_channels"]), None)
-                    if ch == 2 and live_ch is not None:
-                        pan_fix = f"pan=stereo|c0=c{live_ch}|c1=c{live_ch}"
-                    elif live_ch is not None:
-                        pan_fix = f"clone live channel c{live_ch} onto dead channel(s)"
-                    else:
-                        pan_fix = "replace/re-record silent audio track"
-                    f = {
-                        "code": "AUDIO_DEAD_CHANNEL",
-                        "severity": "blocker",
-                        "file": path,
-                        "detail": f"Dead audio channel(s) {hyg['dead_channels']} (0-indexed); repair with {pan_fix} before mixing",
-                    }
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-                    media_stop = True
-                elif hyg["lr_imbalance_db"] is not None and hyg["lr_imbalance_db"] > 6.0:
-                    f = {"code": "AUDIO_LR_IMBALANCE", "severity": "medium", "file": path, "detail": f"Stereo L/R RMS imbalance {hyg['lr_imbalance_db']} dB (>6 dB)"}
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-                if hyg["out_of_phase_spans"] > 0:
-                    f = {
-                        "code": "AUDIO_PHASE_INVERTED",
-                        "severity": "blocker",
-                        "file": path,
-                        "detail": f"Detected {hyg['out_of_phase_spans']} out-of-phase stereo span(s); never downmix with -ac 1 before inverting one channel",
-                    }
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-                    media_stop = True
-                if hyg["dc_offset"] is not None and abs(hyg["dc_offset"]) > 0.010:
-                    f = {"code": "AUDIO_DC_OFFSET", "severity": "high", "file": path, "detail": f"DC offset {hyg['dc_offset']:.5f} exceeds 0.010; fix with asubcut=cutoff=20:order=4"}
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-                if hyg["max_volume_dbfs"] is not None and hyg["max_volume_dbfs"] >= -0.1 and (hyg["flat_factor"] or 0.0) > 0.0:
-                    f = {"code": "AUDIO_HARD_CLIPPING", "severity": "high", "file": path, "detail": f"Hard clipping detected (max={hyg['max_volume_dbfs']} dBFS, Flat factor={hyg['flat_factor']})"}
-                    entry["findings"].append(f)
-                    all_findings.append(f)
-            entry["audio"] = a_info
+            audio_infos: list[dict[str, Any]] = []
+            for a_idx, aus in enumerate(a_streams):
+                ch = int(aus.get("channels") or 0)
+                sr = int(aus.get("sample_rate") or 0)
+                a_dur = parse_frac(aus.get("duration")) or fmt_dur
+                a_start = parse_frac(aus.get("start_time")) or 0.0
+                a_info: dict[str, Any] = {
+                    "stream_index": a_idx,
+                    "codec": aus.get("codec_name"),
+                    "profile": aus.get("profile"),
+                    "sample_rate": sr,
+                    "channels": ch,
+                    "duration_s": round(a_dur, 4),
+                    "start_time_s": round(a_start, 4),
+                }
+                t_label = f" (track 0:a:{a_idx})" if len(a_streams) > 1 else ""
+                if check_audio and ffmpeg and ch > 0:
+                    hyg = probe_audio_hygiene(ffmpeg, path, ch, a_dur, stream_index=a_idx)
+                    a_info["hygiene"] = hyg
+                    if hyg.get("probe_error") or hyg.get("phase_probe_error"):
+                        err_msg = hyg.get("probe_error") or hyg.get("phase_probe_error")
+                        f = {"code": "AUDIO_PROBE_FAILED", "severity": "blocker", "file": path, "detail": f"Audio hygiene probe failed{t_label}: {err_msg}"}
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                        media_stop = True
+                    if hyg["num_nans"] > 0.0 or hyg["num_infs"] > 0.0:
+                        f = {"code": "AUDIO_NAN_INF", "severity": "blocker", "file": path, "detail": f"Audio{t_label} contains NaNs={hyg['num_nans']} / Infs={hyg['num_infs']}"}
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                        media_stop = True
+                    if hyg.get("all_silent"):
+                        f = {"code": "AUDIO_ALL_SILENT", "severity": "high", "file": path, "detail": f"Audio stream{t_label} is completely silent (<= -60 dBFS)"}
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                    if hyg["dead_channels"]:
+                        live_ch = next((i for i in range(ch) if i not in hyg["dead_channels"]), None)
+                        if ch == 2 and live_ch is not None:
+                            pan_fix = f"pan=stereo|c0=c{live_ch}|c1=c{live_ch}"
+                        elif live_ch is not None:
+                            pan_fix = f"clone live channel c{live_ch} onto dead channel(s)"
+                        else:
+                            pan_fix = "replace/re-record silent audio track"
+                        f = {
+                            "code": "AUDIO_DEAD_CHANNEL",
+                            "severity": "blocker",
+                            "file": path,
+                            "detail": f"Dead audio channel(s) {hyg['dead_channels']}{t_label} (0-indexed); repair with {pan_fix} before mixing",
+                        }
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                        media_stop = True
+                    elif hyg["lr_imbalance_db"] is not None and hyg["lr_imbalance_db"] > 6.0:
+                        f = {"code": "AUDIO_LR_IMBALANCE", "severity": "medium", "file": path, "detail": f"Stereo L/R RMS imbalance {hyg['lr_imbalance_db']} dB (>6 dB){t_label}"}
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                    if hyg["out_of_phase_spans"] > 0:
+                        f = {
+                            "code": "AUDIO_PHASE_INVERTED",
+                            "severity": "blocker",
+                            "file": path,
+                            "detail": f"Detected {hyg['out_of_phase_spans']} out-of-phase stereo span(s){t_label}; never downmix with -ac 1 before inverting one channel",
+                        }
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                        media_stop = True
+                    if hyg["dc_offset"] is not None and abs(hyg["dc_offset"]) > 0.010:
+                        f = {"code": "AUDIO_DC_OFFSET", "severity": "high", "file": path, "detail": f"DC offset {hyg['dc_offset']:.5f}{t_label} exceeds 0.010; fix with asubcut=cutoff=20:order=4"}
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                    tp_val = hyg.get("true_peak_dbtp")
+                    tp_clipped = tp_val is not None and math.isfinite(tp_val) and tp_val > 0.0
+                    flat_clipped = (hyg["flat_factor"] or 0.0) > 0.0 and hyg["max_volume_dbfs"] is not None and hyg["max_volume_dbfs"] >= -3.0
+                    if flat_clipped or tp_clipped:
+                        f = {
+                            "code": "AUDIO_HARD_CLIPPING",
+                            "severity": "high",
+                            "file": path,
+                            "detail": f"Hard clipping / inter-sample overload detected{t_label} (max={hyg['max_volume_dbfs']} dBFS, true_peak={tp_val} dBTP, Flat factor={hyg['flat_factor']})",
+                        }
+                        entry["findings"].append(f)
+                        all_findings.append(f)
+                audio_infos.append(a_info)
+            entry["audio"] = audio_infos[0]
+            if len(audio_infos) > 1:
+                entry["audio_streams"] = audio_infos
 
         if bmff.get("has_c2pa_box"):
             f = {
