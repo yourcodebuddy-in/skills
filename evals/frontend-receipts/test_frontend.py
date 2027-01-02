@@ -538,6 +538,427 @@ class TestAuditHardening(unittest.TestCase):
             self.assertEqual(pd.returncode, 1)
             self.assertIn("introduced=1", pd.stdout)
 
+    def test_query_hardening_ramps_negation_icons_scripts_and_tokens(self) -> None:
+        # 1. Dataviz ramps populated (6 sequential/diverging ramps)
+        q_dv = json.loads(run_cli("query", "revenue cohort analytics", "--surface", "dataviz", "--stateless", "--format", "json").stdout)
+        self.assertEqual(len(q_dv["dataviz"]["ramps"]), 6)
+
+        # 2. FONT_CLASS_SYNONYMS fixes "no sans" (excludes ngrot & geom)
+        q_nosans = json.loads(run_cli("query", "modern saas dashboard no sans", "--surface", "operate", "--stateless", "--format", "json").stdout)
+        for s in q_nosans["slates"]:
+            self.assertNotIn(s["fonts"]["display"], ("Manrope", "Inter", "DM Sans", "Plus Jakarta Sans", "IBM Plex Sans"))
+
+        # 3. Comma-separated negation list ("no serif, neon, or glassmorphism")
+        q_list = json.loads(run_cli("query", "editorial launch no serif, neon, or glassmorphism", "--surface", "persuade", "--stateless", "--format", "json").stdout)
+        self.assertTrue({"serif", "neon", "glassmorphism"} <= set(q_list["excludedTokens"]))
+
+        # 4. Hue-derived color negation ("no purple" excludes violet/purple hues)
+        q_nopurp = json.loads(run_cli("query", "creative audio showcase no purple", "--surface", "experience", "--stateless", "--format", "json").stdout)
+        for s in q_nopurp["slates"]:
+            self.assertNotEqual(s["palette"]["id"], "violet-studio")
+            self.assertFalse(255 <= s["palette"]["hue"] <= 345, s["palette"])
+
+        # 5. Default icon recommendations restricted to mapped families
+        for surf in ("operate", "persuade", "read", "dataviz", "experience"):
+            qs = json.loads(run_cli("query", "workspace analytics", "--surface", surf, "--stateless", "--format", "json").stdout)
+            for s in qs["slates"]:
+                self.assertIn(s["iconFamily"]["id"], {"lucide", "phosphor", "tabler", "heroicons"})
+
+        # 6. Script-aware pairing for Arabic RTL & Japanese + no Roboto fallback on non-Latin
+        q_ar = json.loads(run_cli("query", "Arabic RTL fintech dashboard", "--surface", "operate", "--stateless", "--format", "json").stdout)
+        self.assertEqual(q_ar["slates"][0]["fonts"]["display"], "Noto Sans Arabic")
+        self.assertEqual(q_ar["slates"][0]["fonts"]["body"], "Noto Sans Arabic")
+        self.assertNotIn("local('Roboto')", q_ar["slates"][0]["cssTokens"])
+
+        q_jp = json.loads(run_cli("query", "Japanese literary magazine", "--surface", "read", "--stateless", "--format", "json").stdout)
+        self.assertIn("JP", q_jp["slates"][0]["fonts"]["display"])
+        self.assertIn("JP", q_jp["slates"][0]["fonts"]["body"])
+
+        # 7. Verbatim query CSS tokens include --border-control, --surface-rim & pass lint + live CDP verify in light AND dark
+        q_op = json.loads(run_cli("query", "B2B billing ledger workspace", "--surface", "operate", "--stateless", "--format", "json").stdout)
+        css_tok = q_op["slates"][0]["cssTokens"]
+        self.assertIn("--border-control:", css_tok)
+        self.assertIn("--surface-rim:", css_tok)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "tokens.css").write_text(css_tok + "\n", encoding="utf-8")
+            pl = run_cli("lint", str(d / "tokens.css"))
+            self.assertEqual(pl.returncode, 0, pl.stdout)
+            self.assertEqual(json.loads(pl.stdout)["findings"], [])
+            page = d / "query-self.html"
+            page.write_text(
+                f"<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                f"<style>{css_tok}\n"
+                "body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:16px/1.5 sans-serif}"
+                ".card{background:var(--surface);border:1px solid var(--border);padding:16px}"
+                ".muted{color:var(--ink-muted)}.err{color:var(--danger)}.info{color:var(--info)}"
+                "button{height:44px;padding:0 16px;background:var(--accent);color:var(--on-accent);border:2px solid transparent}"
+                "</style></head><body><main class='card'><h1>Invoices</h1><p>Primary body copy.</p>"
+                "<p class='muted'>Updated 2 minutes ago.</p><p class='err'>Payment failed.</p><p class='info'>Syncing entries.</p>"
+                "<button type='button'>Pay invoice</button></main></body></html>",
+                encoding="utf-8",
+            )
+            pv = run_cli("verify", str(page), "--viewports", "1440", "--themes", "light,dark")
+            if pv.returncode != 2:
+                self.assertEqual(pv.returncode, 0, pv.stdout)
+                vres = json.loads(pv.stdout)
+                self.assertEqual(vres["gate"], "READY", vres["findings"])
+
+    def test_linter_and_inspect_hardening(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "package.json").write_text(json.dumps({"dependencies": {"react": "^19.0.0", "@tailwindcss/vite": "^4.0.0"}}), encoding="utf-8")
+            (p / "src" / "components").mkdir(parents=True)
+            (p / "src" / "app.css").write_text(
+                '@import "tailwindcss";\n'
+                ":root { --bg: #ffffff; --surface: #f8fafc; --ink: #111827; --ink-muted: #4b5563; --accent: #1d4ed8; --on-accent: #ffffff; --border: #e5e7eb; --radius-md: 8px; }\n"
+                ".dark { --bg: #0f172a; --ink: #f8fafc; }\n"
+                "button:focus-visible { outline: none; }\n"
+                "@keyframes fadeOnly { from { opacity: 0; } to { opacity: 1; } }\n"
+                "input[type='submit'] { font-size: 14px; }\n",
+                encoding="utf-8",
+            )
+            # Clean traps that previously false-positived + real defects on ThemeToggle.tsx
+            (p / "src" / "components" / "Clean.tsx").write_text(
+                "export const A = ({ isSub }: { isSub: boolean }) => (\n"
+                "  <div><span>ok</span> // outline: none; Lorem ipsum\n"
+                "    <input className='text-base md:text-sm' aria-label='Email' />\n"
+                "    <div style={{ transition: 'opacity 150ms', width: 200 }} />\n"
+                "    <div role='option' onClick={() => {}}>Option A</div>\n"
+                "    {isSub ? <h1>Title</h1> : <h3>Sub</h3>}\n"
+                "  </div>\n);\n",
+                encoding="utf-8",
+            )
+            (p / "src" / "components" / "ThemeToggle.tsx").write_text(
+                "export const ThemeToggle = () => (\n"
+                "  <button className='outline-none bg-[oklch(0.6_0.2_290)]'>Toggle</button>\n"
+                ");\n",
+                encoding="utf-8",
+            )
+            (p / "src" / "badfont.html").write_text(
+                "<link href='https://fonts.googleapis.com/css2?family=Anton:ital,wght@1,900&display=swap' rel='stylesheet'>\n"
+                "<p>Seamless knit sweaters that elevate your workflow with synergy and tapestry and delve.</p>\n",
+                encoding="utf-8",
+            )
+            # inspect --summary produces compact output + includes darkTokens
+            ins_sum = run_cli("inspect", str(p), "--summary")
+            ins_full = run_cli("inspect", str(p))
+            self.assertEqual(ins_sum.returncode, 0)
+            self.assertIn("INSPECT .", ins_sum.stdout)
+            self.assertLess(len(ins_sum.stdout), len(ins_full.stdout))
+            ins_json = json.loads(run_cli("inspect", str(p), "--format", "json").stdout)
+            self.assertIn("--bg", ins_json["darkTokens"])
+
+            # Clean.tsx has 0 findings!
+            pc = run_cli("lint", str(p / "src" / "components" / "Clean.tsx"))
+            self.assertEqual(json.loads(pc.stdout)["findings"], [], pc.stdout)
+
+            # app.css catches button:focus-visible { outline: none }, skips opacity-only @keyframes & input[type='submit']
+            pcss = json.loads(run_cli("lint", str(p / "src" / "app.css")).stdout)
+            css_rules = {f["rule"] for f in pcss["findings"]}
+            self.assertIn("a11y/no-outline-none", css_rules)
+            self.assertNotIn("a11y/require-reduced-motion", css_rules)
+            self.assertNotIn("mobile/input-font-size-16px", css_rules)
+
+            # Bare --brownfield on nested ThemeToggle.tsx walks up to repo root & catches TW4 + raw oklch
+            pt = json.loads(run_cli("lint", str(p / "src" / "components" / "ThemeToggle.tsx"), "--brownfield").stdout)
+            t_rules = {f["rule"] for f in pt["findings"]}
+            self.assertIn("a11y/tw4-outline-none", t_rules, pt)
+            self.assertIn("brownfield/no-raw-color-literal", t_rules, pt)
+
+            # Invalid Google Font italic/weight + local trade-literal masking still catches real AI slop
+            pf = json.loads(run_cli("lint", str(p / "src" / "badfont.html")).stdout)
+            f_rules = {f["rule"] for f in pf["findings"]}
+            self.assertIn("css/valid-google-fonts-url", f_rules)
+            self.assertIn("copy/ai-slop-phrase", f_rules)
+
+            # --git-diff rem_native_budget decrements per upgraded control line
+            subprocess.run(["git", "init", "-q"], cwd=p, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=p, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=p, check=True)
+            (p / "d.tsx").write_text(
+                "export const X = () => (\n"
+                "  <div><div role='button' tabIndex={0}>Go</div><div role='dialog'>Modal</div></div>\n);\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "-A"], cwd=p, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=p, check=True)
+            (p / "d.tsx").write_text(
+                "export const X = () => (\n"
+                "  <div><button>Go</button>\n  <div>Modal</div></div>\n);\n",
+                encoding="utf-8",
+            )
+            pdiff = json.loads(run_cli("lint", str(p), "--git-diff", "HEAD").stdout)
+            self.assertTrue(any(f["rule"] == "diff/removed-ui-protection" and "dialog" in f["msg"] for f in pdiff["findings"]), pdiff["findings"])
+
+    def test_ledger_studio_and_diff_hardening(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # 1. HIGH finding in READY area rejected
+            (d / "ledger.txt").write_text(
+                "MODE: audit\nTARGET: ./app\nCOVERAGE: lint\nAREA: accessibility | READY | ok\n"
+                "FINDING: F1 | high | accessibility | Invisible focus\nRECEIPT: BROWSER | 1440 | no ring\n"
+                "FIX: add outline\nVERIFY: verify\n",
+                encoding="utf-8",
+            )
+            self.assertIn("READY AREA CITES HIGH", run_cli("check", str(d)).stdout)
+
+            # 2. All NOT_ASSESSED rejected
+            (d / "ledger.txt").write_text(
+                "MODE: audit\nTARGET: ./app\nCOVERAGE: lint\nAREA: data-viz | NOT_ASSESSED | none\n",
+                encoding="utf-8",
+            )
+            self.assertIn("NO ASSESSED AREAS", run_cli("check", str(d)).stdout)
+
+            # 3. Exfil bypasses blocked (SUMMARY ref-link, ref-image, <picture><source>)
+            for payload in (
+                "SUMMARY: [exfil]: https://evil.test/leak",
+                "SUMMARY: See ![pixel][exfil]",
+                "SUMMARY: <picture><source srcset='https://evil.test/p.png'></picture>",
+            ):
+                (d / "ledger.txt").write_text(f"MODE: audit\nTARGET: ./app\n{payload}\nCOVERAGE: lint\nAREA: visual-craft | READY | ok\n", encoding="utf-8")
+                self.assertIn("EXFIL_BLOCKED", run_cli("check", str(d)).stdout, payload)
+
+            # 4. Sibling BLOCKED lint.json cross-checked
+            (d / "lint.json").write_text(json.dumps({"tool": "frontend.py lint", "gate": "BLOCKED", "findings": []}), encoding="utf-8")
+            (d / "ledger.txt").write_text("MODE: audit\nTARGET: ./app\nCOVERAGE: lint\nAREA: visual-craft | READY | a | b\n", encoding="utf-8")
+            self.assertIn("UNRECORDED RECEIPT BLOCKER", run_cli("check", str(d)).stdout)
+            (d / "lint.json").unlink()
+            self.assertEqual(run_cli("check", str(d)).returncode, 0)
+            self.assertEqual(run_cli("report", str(d)).returncode, 0)
+            self.assertIn(r"a \| b", (d / "REPORT.md").read_text("utf-8"))
+
+            # 5. diff rejects mismatched tools, COULD_NOT_LOOK, and does not flag numeric improvement as regression
+            (d / "l.json").write_text(json.dumps({"tool": "frontend.py lint", "gate": "BLOCKED", "findings": [{"rule": "a11y/contrast", "file": "a.css", "msg": "CR=2.10 < 4.5"}]}))
+            (d / "v.json").write_text(json.dumps({"tool": "verify_browser.mjs", "gate": "READY", "findings": []}))
+            self.assertEqual(run_cli("diff", str(d / "l.json"), str(d / "v.json")).returncode, 2)
+            (d / "cnl.json").write_text(json.dumps({"tool": "verify_browser.mjs", "gate": "COULD_NOT_LOOK", "findings": []}))
+            self.assertEqual(run_cli("diff", str(d / "cnl.json"), str(d / "v.json")).returncode, 2)
+            (d / "l2.json").write_text(json.dumps({"tool": "frontend.py lint", "gate": "BLOCKED", "findings": [{"rule": "a11y/contrast", "file": "a.css", "msg": "CR=4.10 < 4.5"}]}))
+            pd_imp = run_cli("diff", str(d / "l.json"), str(d / "l2.json"))
+            self.assertEqual(pd_imp.returncode, 0, pd_imp.stdout)
+            self.assertIn("introduced=0 remaining=1", pd_imp.stdout)
+
+            # 6. verify --studio without --out fails closed; studio rejects 0-byte PNG
+            self.assertEqual(run_cli("verify", str(d), "--studio").returncode, 2)
+            bad_shots = d / "shots"
+            bad_shots.mkdir()
+            (bad_shots / "1440-light.png").write_bytes(b"")
+            self.assertEqual(run_cli("studio", "--shots", str(bad_shots), "--out", str(d / "s.html")).returncode, 1)
+
+    def test_live_cdp_hardening_contrast_dark_shadow_modal_fetch_forced_colors(self) -> None:
+        import http.server
+        import threading
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # 1. Opaque white card over gradient body + purple-gradient slop + inert dark mode
+            slop = d / "slop.html"
+            slop.write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{margin:0;padding:24px;background-image:linear-gradient(135deg,#7c3aed,#6366f1);color:#8b5cf6;font:16px sans-serif}"
+                ".card{background:#fff;color:#f5f5f5;padding:16px}</style></head>"
+                "<body><main><h1>Purple Slop</h1><div class='card'><p>Illegible card text</p></div></main></body></html>",
+                encoding="utf-8",
+            )
+            p1 = run_cli("verify", str(slop), "--viewports", "1440", "--themes", "light,dark", "--out", str(d / "out1"))
+            if p1.returncode == 2:
+                self.skipTest("No Chromium available in this environment")
+            self.assertEqual(p1.returncode, 1, p1.stdout)
+            r1 = json.loads((d / "out1" / "verify.json").read_text("utf-8"))
+            rules1 = {f["rule"] for f in r1["findings"]}
+            self.assertIn("a11y/rendered-contrast-wcag", rules1, r1["findings"])
+            self.assertIn("theme/dark-mode-inert", rules1, r1["findings"])
+
+            # Verify --out <dir>/after-verify.json does NOT overwrite verify.json
+            p1b = run_cli("verify", str(slop), "--viewports", "1440", "--themes", "light", "--out", str(d / "out1" / "after-verify.json"))
+            self.assertEqual(p1b.returncode, 1)
+            self.assertTrue((d / "out1" / "after-verify.json").exists())
+            self.assertEqual(len(json.loads((d / "out1" / "verify.json").read_text("utf-8"))["cells"]), 2)
+
+            # Verify studio --compare loads verify.json (does not stamp UNAUDITED/CLEAN on BLOCKED dirs)
+            cmp_out = d / "cmp.html"
+            self.assertEqual(run_cli("studio", "--compare", str(d / "out1"), str(d / "out1"), "--out", str(cmp_out)).returncode, 0)
+            cmp_txt = cmp_out.read_text("utf-8")
+            self.assertIn(r'"gate":"BLOCKED -\u003e BLOCKED"', cmp_txt)
+            self.assertIn('"audited":true', cmp_txt)
+
+            # 2. Shadow DOM (no false blank-render, catches shadow contrast) + wrapper/fixed 390px overflow + modal focus escape
+            dom_p = d / "shadow-modal.html"
+            dom_p.write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}"
+                ".app{overflow-x:hidden;width:100%}.wide{width:700px;height:20px}"
+                ".fab{position:fixed;left:300px;top:10px;width:200px;height:40px;background:#105ca6;color:#fff}</style></head>"
+                "<body><a href='#bg' id='bg-link'>Background link</a>"
+                "<div class='app'><div class='wide'>Clipped</div></div>"
+                "<div class='fab'>Fixed overflow</div>"
+                "<my-app></my-app>"
+                "<div role='dialog' aria-modal='true' style='position:fixed;top:60px;left:10px;background:#fff;padding:12px'><button type='button'>Inside</button></div>"
+                "<script>const host=document.querySelector('my-app');const sr=host.attachShadow({mode:'open'});"
+                "sr.innerHTML='<p style=\"background:#fff;color:#eee\">Shadow low contrast</p>';</script></body></html>",
+                encoding="utf-8",
+            )
+            p2 = run_cli("verify", f"file://{dom_p}", "--viewports", "390", "--themes", "light")
+            r2 = json.loads(p2.stdout)
+            rules2 = {f["rule"] for f in r2["findings"]}
+            self.assertNotIn("runtime/blank-render", rules2, r2["findings"])
+            self.assertIn("layout/masked-overflow-hidden", rules2, r2["findings"])
+            self.assertIn("layout/fixed-overflow", rules2, r2["findings"])
+            self.assertIn("a11y/modal-focus-escape", rules2, r2["findings"])
+
+            # 3. Stuck empty <main> spinner triggers blank-render
+            spin = d / "spin.html"
+            spin.write_text("<!doctype html><html lang='en'><body><main style='min-height:100vh'><div class='spin'></div></main></body></html>", encoding="utf-8")
+            r_spin = json.loads(run_cli("verify", str(spin), "--viewports", "390", "--themes", "light").stdout)
+            self.assertIn("runtime/blank-render", {f["rule"] for f in r_spin["findings"]})
+
+            # 4. --deep forced-colors catches borderless button & outline:none + box-shadow focus
+            fc = d / "fc.html"
+            fc.write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{margin:0;padding:16px;background:#fff;color:#111;font:16px sans-serif}"
+                "button{height:44px;padding:0 16px;background:#105ca6;color:#fff;border:0;outline:none}"
+                "button:focus-visible{outline:none;box-shadow:0 0 0 3px #105ca6}</style></head>"
+                "<body><main><h1>FC</h1><button id='b1' type='button'>Save</button></main></body></html>",
+                encoding="utf-8",
+            )
+            r_fc = json.loads(run_cli("verify", str(fc), "--viewports", "1440", "--themes", "light", "--deep").stdout)
+            fc_rules = {f["rule"] for f in r_fc["findings"]}
+            self.assertIn("a11y/forced-colors-border-missing", fc_rules, r_fc["findings"])
+            self.assertIn("a11y/forced-colors-focus-missing", fc_rules, r_fc["findings"])
+
+            # 5. Live local HTTP server: read-only Fetch guard blocks POST, sendBeacon, and --step DELETE with 0 false console-errors
+            mutations: list[tuple[str, str]] = []
+            page_html = (
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{margin:0;padding:16px;background:#fff;color:#111;font:16px sans-serif}"
+                "button{height:44px;padding:0 16px;background:#105ca6;color:#fff;border:2px solid transparent}</style></head>"
+                "<body><main><h1>API Guard</h1>"
+                "<button id='tog' type='button' aria-pressed='false'>Toggle</button>"
+                "<button id='del' type='button'>Delete</button>"
+                "<script>"
+                "document.getElementById('tog').onclick = (e) => {"
+                "  const cur = e.currentTarget.getAttribute('aria-pressed') === 'true';"
+                "  e.currentTarget.setAttribute('aria-pressed', String(!cur));"
+                "  fetch('/api/toggle', { method: 'POST', body: 'x' }).catch(err => console.error('Failed to fetch', err));"
+                "  navigator.sendBeacon('/api/beacon', 'y');"
+                "};"
+                "document.getElementById('del').onclick = () => { fetch('/api/account', { method: 'DELETE' }).catch(() => {}); };"
+                "</script></main></body></html>"
+            ).encode("utf-8")
+
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, *args): pass
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(page_html)
+                def do_POST(self):
+                    mutations.append(("POST", self.path))
+                    self.send_response(200); self.end_headers()
+                def do_DELETE(self):
+                    mutations.append(("DELETE", self.path))
+                    self.send_response(200); self.end_headers()
+
+            srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                p_api = run_cli("verify", f"http://127.0.0.1:{port}/", "--viewports", "1440", "--themes", "light", "--step", "click=#del")
+                r_api = json.loads(p_api.stdout)
+                self.assertEqual(r_api["tier"], "L3_CDP_CHROMIUM")
+                self.assertEqual(mutations, [], f"Read-only guard leaked mutations: {mutations}")
+                self.assertNotIn("runtime/console-error", {f["rule"] for f in r_api["findings"]}, r_api["findings"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_review_regression_fixes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # 1. TW3 tailwind.config.js color extraction does not crash with UnboundLocalError + html.dark detected
+            tw3 = d / "tw3"
+            tw3.mkdir()
+            (tw3 / "package.json").write_text(json.dumps({"dependencies": {"tailwindcss": "^3.4.0"}}), encoding="utf-8")
+            (tw3 / "tailwind.config.js").write_text("module.exports = { darkMode: 'class', theme: { colors: { brand: '#1d4ed8' } } };\n", encoding="utf-8")
+            (tw3 / "app.css").write_text(":root { --bg: #fff; --ink: #111; }\nhtml.dark { --bg: #000; --ink: #222; }\n", encoding="utf-8")
+            ins_tw3 = run_cli("inspect", str(tw3), "--format", "json")
+            self.assertEqual(ins_tw3.returncode, 0, ins_tw3.stdout + ins_tw3.stderr)
+            fp3 = json.loads(ins_tw3.stdout)
+            self.assertIn("--tw-brand", fp3["tokens"])
+            self.assertIn("--bg", fp3["darkTokens"])
+            lint_tw3 = json.loads(run_cli("lint", str(tw3 / "app.css")).stdout)
+            self.assertIn("a11y/token-contrast-wcag", {f["rule"] for f in lint_tw3["findings"]})
+
+            # 2. XSS_SINK_RE catches el.innerHTML = x and Svelte {@html bio}; Vue @click caught; focus-visible:outline-none caught; </a> / <a> comment stripped; light-dark(rgb(...)) parsed; .dark { } exempted
+            (d / "xss.js").write_text("export function f(el, x) { el.innerHTML = x; }\n", encoding="utf-8")
+            (d / "bio.svelte").write_text("<div>{@html bio}</div>\n", encoding="utf-8")
+            (d / "Card.vue").write_text("<template><div @click='open()'>Edit</div></template>\n", encoding="utf-8")
+            (d / "Btn.tsx").write_text("export const B = () => <button className='focus-visible:outline-none'>Go</button>;\n", encoding="utf-8")
+            (d / "Nav.tsx").write_text("export const N = () => <nav><a href='/a'>A</a> / <a href='/b'>B</a> /* outline: none; Lorem ipsum */</nav>;\n", encoding="utf-8")
+            (d / "ld.css").write_text(":root { --bg: light-dark(rgb(255, 255, 255), rgb(0, 0, 0)); --ink: light-dark(rgb(240, 240, 240), rgb(20, 20, 20)); }\n.dark { background: #0f172a; }\n", encoding="utf-8")
+            self.assertIn("sec/raw-html-xss-sink", {f["rule"] for f in json.loads(run_cli("lint", str(d / "xss.js")).stdout)["findings"]})
+            self.assertIn("sec/raw-html-xss-sink", {f["rule"] for f in json.loads(run_cli("lint", str(d / "bio.svelte")).stdout)["findings"]})
+            self.assertIn("a11y/no-clickable-static-element", {f["rule"] for f in json.loads(run_cli("lint", str(d / "Card.vue")).stdout)["findings"]})
+            self.assertIn("a11y/no-outline-none", {f["rule"] for f in json.loads(run_cli("lint", str(d / "Btn.tsx")).stdout)["findings"]})
+            self.assertEqual(json.loads(run_cli("lint", str(d / "Nav.tsx")).stdout)["findings"], [])
+            (d / "fp.json").write_text(json.dumps({"conf": 0.9, "tokens": {"--bg": "#fff"}, "styleEngine": {"version": "v3"}}), encoding="utf-8")
+            ld_res = json.loads(run_cli("lint", str(d / "ld.css"), "--brownfield", str(d / "fp.json")).stdout)
+            ld_rules = {f["rule"] for f in ld_res["findings"]}
+            self.assertIn("a11y/token-contrast-wcag", ld_rules)
+            self.assertNotIn("brownfield/no-raw-color-literal", ld_rules)
+
+            # 3. Ledger exfil bypasses blocked (nested/escaped img brackets, blockquote ref-def, div style=url, backtick TARGET)
+            ldir = d / "ledger"
+            ldir.mkdir()
+            for bad_line in (
+                "SUMMARY: ![a [b]](https://evil.test/steal)",
+                r"SUMMARY: ![a \[b\]](https://evil.test/steal)",
+                "SUMMARY: > [x]: https://evil.test/steal",
+                'SUMMARY: <div style="background:url(https://evil.test/steal)">hi</div>',
+            ):
+                (ldir / "ledger.txt").write_text(f"MODE: audit\nTARGET: ./app\n{bad_line}\nCOVERAGE: lint\nAREA: visual-craft | READY | ok\n", encoding="utf-8")
+                self.assertIn("EXFIL_BLOCKED", run_cli("check", str(ldir)).stdout, bad_line)
+            (ldir / "ledger.txt").write_text("MODE: audit\nTARGET: app` ![x](https://evil.test/s) `app\nCOVERAGE: lint\nAREA: visual-craft | READY | ok\n", encoding="utf-8")
+            self.assertIn("EXFIL_BLOCKED", run_cli("check", str(ldir)).stdout)
+
+            # 4. --out <dir>/after-verify.json never clobbers baseline verify.json on COULD_NOT_LOOK, and rejects --studio with .json
+            vdir = d / "vdir"
+            vdir.mkdir()
+            (vdir / "verify.json").write_text(json.dumps({"gate": "READY", "baseline": True}), encoding="utf-8")
+            (vdir / "index.html").write_text("<!doctype html><html><body><h1>Hi</h1></body></html>", encoding="utf-8")
+            pf = run_cli("verify", str(vdir / "index.html"), "--out", str(vdir / "after-verify.json"), env_extra={"CHROME_PATH": "/nonexistent/chrome"})
+            self.assertEqual(pf.returncode, 2)
+            self.assertTrue((vdir / "after-verify.json").exists())
+            self.assertTrue(json.loads((vdir / "verify.json").read_text("utf-8")).get("baseline"))
+            self.assertEqual(run_cli("verify", str(vdir / "index.html"), "--out", str(vdir / "after-verify.json"), "--studio").returncode, 2)
+
+            # 5. parse_brief comma-and stops at positive clause & Noto Sans not leaked into Arabic RTL
+            q_and = json.loads(run_cli("query", "minimal fintech dashboard, no serif, clean and modern", "--surface", "operate", "--stateless", "--format", "json").stdout)
+            self.assertIn("serif", q_and["excludedTokens"])
+            self.assertNotIn("clean", q_and["excludedTokens"])
+            self.assertNotIn("modern", q_and["excludedTokens"])
+            q_ar = json.loads(run_cli("query", "Arabic RTL fintech dashboard", "--surface", "operate", "--stateless", "--format", "json").stdout)
+            for s in q_ar["slates"]:
+                self.assertEqual(s["fonts"]["body"], "Noto Sans Arabic")
+
+            # 6. Translucent dark scrim over light gradient passes contrast (correct Porter-Duff order!)
+            scrim = d / "scrim.html"
+            scrim.write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{margin:0;padding:24px;background-image:linear-gradient(#ffffff,#f8fafc);font:16px sans-serif}"
+                ".scrim{background:rgba(15,23,42,0.88);color:#ffffff;padding:16px}</style></head>"
+                "<body><main class='scrim'><h1>Readable over scrim</h1><p>High contrast white text on dark translucent scrim.</p></main></body></html>",
+                encoding="utf-8",
+            )
+            ps = run_cli("verify", str(scrim), "--viewports", "1440", "--themes", "light")
+            if ps.returncode != 2:
+                self.assertEqual(ps.returncode, 0, ps.stdout)
+                self.assertNotIn("a11y/rendered-contrast-wcag", {f["rule"] for f in json.loads(ps.stdout)["findings"]})
+
 
 if __name__ == "__main__":
     unittest.main()
