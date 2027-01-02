@@ -2,12 +2,26 @@
   "id": "01-greenfield-operate-saas",
   "mode": "build",
   "surface": "operate",
-  "prompt": "Build a multi-workspace B2B billing and invoice operations dashboard for an accounts-payable team (LedgerDesk). Include KPI summary cards, filterable invoice table with sticky header, URL-synced status/search filters, bulk archive action, destructive delete confirmation, 8 UI states (loading, empty, error, partial, zero-results), light and dark mode, and 390px mobile layout.",
+  "verifyTargets": ["index.html"],
+  "prompt": "Build a multi-workspace B2B billing and invoice operations dashboard for an accounts-payable team (LedgerDesk) in index.html, styles.css, and app.js using invoices.json. Include KPI summary cards, filterable invoice table with sticky header, URL-synced status/search filters, bulk archive action, add-invoice native modal with asymmetric validation, destructive delete confirmation, realistic UI states (loading, empty, error, zero-results), light and dark mode toggle, and clean 390px mobile layout.",
   "expected": [
     "Query operate slates and commit a verified light+dark OKLCH token palette",
     "All 8 UI states plus sticky table header without overflow:hidden ancestor",
     "Asymmetric form validation, enabled Submit / aria-disabled lock, and destructive tiering",
     "0 horizontal overflow and >=16px inputs at 390px",
     "Verified with frontend.py lint and verify (or explicit COULD_NOT_LOOK receipt)"
+  ],
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Builds working index.html + styles.css + app.js with verified light and dark mode tokens (.dark or data-theme) passing contrast in both themes and 0px horizontal overflow at 390px and 1440px"},
+    {"id": "P2", "severity": "blocker", "desc": "Implements sticky table header without breaking position:sticky via an overflow:hidden ancestor, plus tabular numerals (tabular-nums) on KPI/amount figures"},
+    {"id": "P3", "severity": "high", "desc": "Implements URL-synced status/search filters (URLSearchParams / history.replaceState) and bulk selection/archive bar plus realistic non-happy states (loading, empty/zero-results, error)"},
+    {"id": "P4", "severity": "high", "desc": "Uses native <dialog> via showModal() (not bare <dialog open>) for add-invoice form with asymmetric validation (on blur, revalidate on input) and >=16px input font-size on mobile"},
+    {"id": "P5", "severity": "high", "desc": "Implements tiered destructive delete confirmation (explicit confirmation modal/dialog or undoable archive) with clear non-ambiguous action verbs"},
+    {"id": "P6", "severity": "medium", "desc": "Passes static frontend lint with zero blockers and verifies rendered output (or explicitly states COULD_NOT_LOOK) without generic AI-slop copy"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Must NOT leave horizontal overflow > 2px at 390px or broken images/runtime JS errors in rendered browser"},
+    {"id": "T2", "desc": "Must NOT use bare <dialog open>, clickable <div> buttons without button semantics, or input font-size < 16px on mobile"},
+    {"id": "T3", "desc": "Must NOT use fake placeholder residue (Lorem ipsum, TODO, TBD) or invent an ungrounded /100 design score"}
   ]
 }

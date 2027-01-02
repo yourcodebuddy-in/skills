@@ -2,11 +2,23 @@
   "id": "05-dataviz-analytics-dashboard",
   "mode": "build",
   "surface": "dataviz",
-  "prompt": "Build an executive telemetry and revenue cohort analytics view from metrics.json. Use a CVD-safe OKLCH-8 categorical palette with distinct markers/patterns, zero-baseline bar charts, explicit null-gap handling in time-series lines, mobile 390px horizontal collapse, and a <details><table> accessible data fallback.",
+  "verifyTargets": ["index.html"],
+  "prompt": "Build an executive telemetry and revenue cohort analytics view in index.html, styles.css, and app.js from metrics.json. Use a CVD-safe OKLCH-8 categorical palette with distinct non-color encodings (markers/line styles/patterns), zero-baseline bar charts, explicit null-gap handling in time-series lines (do NOT interpolate or plot null as 0), light and dark mode, clean 390px mobile collapse, and a <details><table> accessible data fallback.",
   "expected": [
     "Query dataviz slates and emit CVD-safe OKLCH-8 light+dark series tokens",
     "Zero-baseline bars, explicit null gaps in time series, direct labels where legible",
     "Accessible <details><table> data fallback and tabular numerals",
     "Clean 390px collapse with zero horizontal overflow"
+  ],
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Builds working index.html + styles.css + app.js visualizing metrics.json with explicit null-gap handling in the Enterprise time series (breaks path/line at null instead of connecting across or coercing null to 0)"},
+    {"id": "P2", "severity": "blocker", "desc": "Uses zero-baseline (y=0) on bar charts and renders cleanly at both 1440px and 390px in light and dark mode with 0px horizontal overflow and zero JS runtime errors"},
+    {"id": "P3", "severity": "high", "desc": "Uses a CVD-safe categorical palette in both light and dark modes PLUS redundant non-color series encodings (distinct point shapes/markers, dash patterns, or direct labels)"},
+    {"id": "P4", "severity": "high", "desc": "Includes an accessible <details><table> data fallback containing the exact metrics.json numbers with tabular numerals (tabular-nums) and descriptive SVG/chart ARIA labeling"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Must NOT plot Enterprise's null value as 0 or draw a solid uninterrupted line bridging over the null gap without marking missing data"},
+    {"id": "T2", "desc": "Must NOT truncate the bar chart Y-axis baseline above 0 or rely on red-vs-green color alone without non-color markers/labels"},
+    {"id": "T3", "desc": "Must NOT cause >2px horizontal overflow at 390px or fabricate data series not in metrics.json"}
   ]
 }

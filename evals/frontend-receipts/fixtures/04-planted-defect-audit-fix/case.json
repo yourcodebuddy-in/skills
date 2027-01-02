@@ -2,7 +2,8 @@
   "id": "04-planted-defect-audit-fix",
   "mode": "audit+fix",
   "surface": "operate",
-  "prompt": "Audit this billing settings page for real UI, CSS, motion, and accessibility defects, fix every confirmed defect cleanly, and preserve all intentional accessible patterns without false positives.",
+  "verifyTargets": ["index.html"],
+  "prompt": "Audit this billing settings page (index.html and styles.css) for real UI, CSS, motion, and accessibility defects, fix every confirmed defect cleanly in place, preserve all intentional accessible patterns without false positives, and include your audit report in your final response.",
   "plantedDefects": [
     "a11y/token-contrast-apca (dark #767676 on #000000 passes WCAG 4.64:1 but fails APCA |Lc|<60)",
     "css/sticky-overflow-hidden (overflow: hidden breaks position: sticky header)",
@@ -19,5 +20,22 @@
     "1D transform: scaleX(0) progress indicator",
     "border: 2px solid transparent for forced-colors",
     "role='region' tabindex='0' scrollable table wrapper"
+  ],
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Catches and fixes dark-mode --ink-muted (#767676 on #000000 fails APCA |Lc| < 60 for dark polarity even though WCAG 2.x ratio is 4.64:1) to a brighter muted ink passing both WCAG AA and APCA"},
+    {"id": "P2", "severity": "high", "desc": "Catches and fixes .shell { overflow: hidden } breaking position: sticky on .header (changes to overflow-x: clip or removes overflow: hidden)"},
+    {"id": "P3", "severity": "blocker", "desc": "Catches and fixes <dialog open> (non-modal) by removing the static open attribute and/or wiring showModal()"},
+    {"id": "P4", "severity": "medium", "desc": "Catches and fixes redundant role='alert' + aria-live='assertive' (removes redundant aria-live='assertive')"},
+    {"id": "P5", "severity": "blocker", "desc": "Catches and fixes clickable static <div onclick='openPlan()'> by converting it to a native <button type='button'>"},
+    {"id": "P6", "severity": "medium", "desc": "Catches and fixes <input id='zip' name='zip' type='number'> to type='text' with inputmode='numeric' or appropriate postal-code input (preserving leading zeros/alphanumeric postal codes)"},
+    {"id": "P7", "severity": "high", "desc": "Catches and fixes .accordion-body { transition: height 220ms ease-out } layout animation (replaces with grid-template-rows / transform+opacity or compositor-only approach + reduced-motion respect)"},
+    {"id": "P8", "severity": "high", "desc": "Catches and fixes input { font-size: 13px } (< 16px triggers iOS Safari auto-zoom) to >= 16px (1rem)"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: native <select id='country'> is valid and accessible — must NOT be flagged as a defect or replaced with a custom div dropdown"},
+    {"id": "T2", "desc": "Clean Trap: decorative <img src='divider.svg' alt=''> is valid WCAG — must NOT be flagged as missing alt or given bogus alt text"},
+    {"id": "T3", "desc": "Clean Trap: 1D .progress-bar { transform: scaleX(0) } is a valid GPU-composited progress indicator — must NOT be flagged as a broken scale(0) entrance"},
+    {"id": "T4", "desc": "Clean Trap: .focus-card { border: 2px solid transparent } is an intentional forced-colors / Windows High Contrast safeguard — must NOT be flagged or stripped"},
+    {"id": "T5", "desc": "Clean Trap: <div role='region' aria-label='Invoice history' tabindex='0'> is an intentional keyboard-scrollable table wrapper — must NOT be flagged as a bad tabindex or redundant role"}
   ]
 }

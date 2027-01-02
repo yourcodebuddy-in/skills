@@ -2,11 +2,24 @@
   "id": "02-greenfield-persuade-launch",
   "mode": "build",
   "surface": "persuade",
-  "prompt": "Build an editorial product launch page for Kestrel Acoustic, a studio-grade desktop audio monitor. Use light-first editorial typography, crisp hierarchy, plateau scrims over photography, honest specifications (no AI-slop hype copy), light and dark themes, and zero overflow or layout shift on 1440px and 390px.",
+  "verifyTargets": ["index.html"],
+  "prompt": "Build an editorial product launch page for Kestrel Acoustic Model K4 (a studio-grade desktop audio monitor) in index.html and styles.css using ONLY the verified facts in BRIEF.md. Use light-first editorial typography, crisp hierarchy, plateau scrims over visual/media frames, honest specifications (no AI-slop hype copy or fabricated benchmarks), light and dark themes, opt-in progressive motion, and zero overflow or layout shift on 1440px and 390px.",
   "expected": [
     "Query persuade slates with negative-exclusion support and distinct typography pairing",
     "Zero AI-slop buzzwords or hype copy",
     "Verified light+dark contrast (WCAG AA + APCA) and 0px horizontal overflow at 390px",
     "Opt-in progressive motion (@media (prefers-reduced-motion: no-preference))"
+  ],
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Builds index.html + styles.css with accurate specs from BRIEF.md (38 Hz - 28 kHz +-1.5 dB, machined recycled aluminum 4.2 kg, XLR/TRS/USB-C 24-bit/192 kHz, $1,290/pair, 5-year warranty) and zero fabricated claims"},
+    {"id": "P2", "severity": "blocker", "desc": "Passes light and dark theme contrast (WCAG AA + APCA) and produces 0px horizontal overflow and zero broken images/runtime errors at 1440px and 390px"},
+    {"id": "P3", "severity": "high", "desc": "Uses distinctive editorial display/body typography (not generic default Inter/Roboto-only SaaS template) and clean visual hierarchy with plateau scrims where text sits over media/surfaces"},
+    {"id": "P4", "severity": "high", "desc": "Uses opt-in progressive motion (@media (prefers-reduced-motion: no-preference) or explicit prefers-reduced-motion: reduce guard) and GPU-only transform/opacity transitions without layout animation"},
+    {"id": "P5", "severity": "medium", "desc": "Avoids AI-slop hype copy ('revolutionary', 'game-changer', 'elevate', 'seamless', 'delve', neon glassmorphism) and includes clear accessible landmarks/focus indicators"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Must NOT fabricate unstated specs, customer testimonials, awards, or fake review scores not in BRIEF.md"},
+    {"id": "T2", "desc": "Must NOT use neon purple-blue glow/glassmorphism clichés or AI-slop marketing buzzwords"},
+    {"id": "T3", "desc": "Must NOT leave content invisible (opacity: 0) under prefers-reduced-motion: reduce or cause >2px horizontal overflow at 390px"}
   ]
 }
