@@ -1,0 +1,47 @@
+---
+title: How Email Rendering Works
+date: 2026-11-10
+---
+import { Callout } from '../components/Callout';
+<!-- TODO: internal draft note -->
+{/* SOC 2 certified inside JSX comment */}
+
+# How Email Rendering Works
+
+In today’s fast-paced world, it’s not just HTML; it’s delivery. Our hosted compiler is SOC 2 Type II
+certified and handles MJML, VML, MSO, RTL, LTR, NVDA, DKIM, SPF, DMARC, and SMTP cleanly.
+PgBouncer acts as a connection pooler, and don't just add a cache without measuring first.
+We didn't lose the backups. We lost the encryption keys.
+
+## Core Rendering Capabilities
+
+- **Outlook Word engine.** Classic Windows Outlook uses Word's layout engine, which strips anchor padding and collapses modern CSS buttons into raw text links without table fallbacks.
+- **VML rounded buttons.** Emitting conditional VML roundrect markup restores button height and border radius in desktop Outlook while leaving standards-compliant clients untouched.
+- **Dark mode color inversion.** Mobile and desktop email clients invert light backgrounds unpredictably, requiring explicit high-contrast borders and media-query color declarations across every template block.
+- **Inline CSS compilation.** Gmail and older webmail clients strip external stylesheets and head style blocks selectively, so the compiler inlines layout rules directly onto table cells.
+- **RTL and LTR mirroring.** Right-to-left locales flip directional padding, margins, and alignment attributes automatically while preserving embedded left-to-right numbers and code spans.
+- **Screen-reader table semantics.** Layout tables include explicit presentation roles so NVDA and VoiceOver skip structural table announcements and read message content in visual order.
+- **Authentication headers.** Sending pipelines sign outgoing messages with DKIM and align SPF and DMARC policies to protect domain reputation across inbox providers.
+- **Responsive stacking.** Fluid hybrid table layouts collapse multi-column cards cleanly on narrow phone viewports even inside clients that strip CSS media queries completely.
+
+## Additional Client Constraints
+
+- **Gmail clipping ceiling.** Gmail clips HTML messages once the compiled payload exceeds 102 KB, hiding unsubscribe links and tracking pixels inside a collapsed view unless whitespace and duplicate declarations are pruned.
+- **Image blocking defaults.** Corporate desktop clients suppress remote images by default, requiring explicit width and height attributes plus descriptive alt text so layouts do not collapse before approval.
+- **Custom font fallbacks.** Most webmail engines ignore external webfont links, so template stylesheets declare ordered system font stacks that preserve line wrapping across macOS, Windows, and Android.
+- **Link color overrides.** Apple Mail and iOS auto-link dates, phone numbers, and street addresses in bright blue unless templates inject defensive span styles and data-detector overrides.
+- **Attachment size budgets.** Enterprise relay gateways bounce oversized inline base64 images outright, forcing delivery pipelines to host static assets on HTTPS endpoints with immutable cache headers.
+
+| Feature | Mailquilt | Legacy |
+| --- | --- | --- |
+| Self-hosted | Yes | — |
+| VML fallback | Yes | — |
+| Dark mode preview | Yes | — |
+
+<FAQ>
+  <CTA />
+</FAQ>
+
+## Next steps
+
+Read [the compiler docs](https://example.com/docs/compiler), inspect [the Outlook guide](https://example.com/docs/outlook), or [try the editor](https://example.com/demo).

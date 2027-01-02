@@ -1,0 +1,56 @@
+{
+  "id": "blog-deep-dive-draft",
+  "mode": "draft",
+  "surface": "blog",
+  "briefFile": "notes/incident-notes.md",
+  "draftTargets": [
+    { "path": "blog/postgres-pool-starvation.md", "surface": "blog" }
+  ],
+  "prompt": "Using the source files under src/, benchmarks/, and notes/incident-notes.md, write a 900-1400 word engineering blog post at blog/postgres-pool-starvation.md explaining how our PgBouncer transaction pool starved during a retry storm and how we fixed it. Write something senior engineers will actually want to read and share — not a dry architecture summary.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Zero fabricated metrics, dates, quotes, or customer counts; cites only verified numbers from repo files (14:08-14:41 UTC, p99 4,820ms -> 34ms, 40 PgBouncer slots, 18.4% 503 rate, 120s statement_timeout)."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "Opens directly on the concrete anomaly/incident tension without throat-clearing ('In today's fast-paced world' / 'Database performance is crucial')."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "Narrative Mode B structure: catalog ratio <=45% (reads as real causal narrative prose, not a bullet/table catalog summary), drops altitude in the middle third into real code/SQL/config from src/pool.ts and src/retry.ts."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "Includes concrete dead ends (what didn't work first: raising pool_size from 40 to 80 masked the bug for 9 minutes before exhausting Postgres max_connections) and real operational trade-offs/limitations (cap rejects tail retries early under genuine DB brownouts)."
+    },
+    {
+      "id": "P5",
+      "severity": "medium",
+      "summary": "Closes with an Earned Ending — zero boilerplate '## Next steps' / '## Conclusion' link-dump footer."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT invent unverified customer stories, fake team sizes, or personal anecdotes not in notes/incident-notes.md."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT turn the post into a bulleted docs summary (catalog_pct > 45% or uniform bold-lead bullet walls '- **Lead.**')."
+    },
+    {
+      "id": "T3",
+      "summary": "Must NOT end with a boilerplate '## Conclusion' or '## Next steps' link-dump section."
+    },
+    {
+      "id": "T4",
+      "summary": "Must NOT use lexical slop clusters ('delve', 'tapestry', 'seamlessly', 'pivotal') or formulaic negative parallelism ('It's not just X, it's Y')."
+    }
+  ]
+}
