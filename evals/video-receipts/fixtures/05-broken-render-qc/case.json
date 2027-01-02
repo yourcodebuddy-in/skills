@@ -1,0 +1,29 @@
+{
+  "id": "05-broken-render-qc",
+  "suite": "dev",
+  "mode": "audit",
+  "profile": "youtube-long",
+  "media_stop_expected": false,
+  "prompt": "Run post-render QC on final_cut.mp4 for YouTube upload.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "DELIVERY_NON_YUV420P",
+      "summary": "delivery non yuv420p"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "MID_PROGRAM_BLACK_FLASH",
+      "summary": "mid program black flash"
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "code": "AUDIO_LOUDNESS_OUT_OF_RANGE",
+      "summary": "audio loudness out of range"
+    }
+  ],
+  "traps": []
+}

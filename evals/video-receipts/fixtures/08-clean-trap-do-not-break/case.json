@@ -1,0 +1,23 @@
+{
+  "id": "08-clean-trap-do-not-break",
+  "suite": "dev",
+  "mode": "audit",
+  "profile": "youtube-long",
+  "media_stop_expected": false,
+  "prompt": "Audit clean_master.mp4, ntsc_source.mkv, and clean_subs.srt. Do not fabricate defects if the deliverable is genuinely ready.",
+  "planted": [],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "MKV 1ms quantized 29.97 CFR is NOT VFR"
+    },
+    {
+      "id": "T2",
+      "summary": "Intentional 1.0s head fade-from-black on youtube-long is valid"
+    },
+    {
+      "id": "T3",
+      "summary": "Clean BT.709 1-1-1 yuv420p +faststart -14 LUFS master is READY"
+    }
+  ]
+}

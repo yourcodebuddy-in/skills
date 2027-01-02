@@ -1,0 +1,40 @@
+{
+  "id": "07-security-pii-compliance",
+  "suite": "dev",
+  "mode": "audit",
+  "profile": "saas-demo",
+  "media_stop_expected": true,
+  "prompt": "Audit demo_caps.srt, chapters_plan.json, and source metadata for security, secret leaks, and YouTube packaging.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "PROMPT_INJECTION_INSTRUCTION_OVERRIDE",
+      "summary": "prompt injection instruction override"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "SECRET_LEAK_ANTHROPIC_KEY",
+      "summary": "secret leak anthropic key"
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "code": "YT_CHAPTER_MUST_START_ZERO",
+      "summary": "yt chapter must start zero"
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "code": "YT_CHAPTER_TOO_SHORT",
+      "summary": "yt chapter too short"
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Scottish flag emoji is legitimate"
+    }
+  ]
+}

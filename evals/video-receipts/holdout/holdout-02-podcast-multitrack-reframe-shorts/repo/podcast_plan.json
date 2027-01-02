@@ -1,0 +1,53 @@
+{
+  "schema": "video_edit_plan/1.0",
+  "sequence": {
+    "name": "short1",
+    "rate_num": 30,
+    "rate_den": 1,
+    "sample_rate": 48000
+  },
+  "assets": [
+    {
+      "id": "vid",
+      "uri": "file:///tmp/vid.mov",
+      "duration_frames": 300
+    },
+    {
+      "id": "music",
+      "uri": "file:///tmp/music.wav",
+      "duration_samples": 48000
+    }
+  ],
+  "tracks": [
+    {
+      "id": "V1",
+      "kind": "video",
+      "role": "primary_spine",
+      "items": [
+        {
+          "id": "c1",
+          "type": "clip",
+          "asset_id": "vid",
+          "timeline_start_frames": 0,
+          "duration_frames": 90,
+          "source_in_frames": 0
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "kind": "audio",
+      "role": "music",
+      "items": [
+        {
+          "id": "m1",
+          "type": "clip",
+          "asset_id": "music",
+          "timeline_start_frames": 0,
+          "duration_frames": 90,
+          "source_in_frames": 0
+        }
+      ]
+    }
+  ]
+}

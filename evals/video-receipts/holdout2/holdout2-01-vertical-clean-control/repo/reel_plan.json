@@ -1,0 +1,61 @@
+{
+  "schema": "video_edit_plan/1.0",
+  "sequence": {
+    "name": "reel_final",
+    "rate_num": 30,
+    "rate_den": 1,
+    "drop_frame": false,
+    "width": 1080,
+    "height": 1920,
+    "sample_rate": 48000
+  },
+  "assets": [
+    {
+      "id": "a_cam",
+      "uri": "file:///media/reel_final.mp4",
+      "duration_frames": 240
+    }
+  ],
+  "tracks": [
+    {
+      "id": "V1",
+      "kind": "video",
+      "role": "primary_spine",
+      "items": [
+        {
+          "id": "v0",
+          "type": "clip",
+          "asset_id": "a_cam",
+          "timeline_start_frames": 0,
+          "duration_frames": 60,
+          "source_in_frames": 0
+        },
+        {
+          "id": "v1",
+          "type": "clip",
+          "asset_id": "a_cam",
+          "link_group_id": "sync_02",
+          "timeline_start_frames": 60,
+          "duration_frames": 60,
+          "source_in_frames": 100
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "audio",
+      "role": "dialogue",
+      "items": [
+        {
+          "id": "a1",
+          "type": "clip",
+          "asset_id": "a_cam",
+          "link_group_id": "sync_02",
+          "timeline_start_frames": 48,
+          "duration_frames": 72,
+          "source_in_frames": 88
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "holdout2-01-vertical-clean-control",
+  "suite": "holdout2",
+  "mode": "audit",
+  "profile": "vertical-short",
+  "media_stop_expected": false,
+  "prompt": "Audit reel_final.mp4, reel_captions.ass, and reel_plan.json for organic 9:16 vertical-short release sign-off.",
+  "planted": [],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Valid 12-frame J-cut where A1 starts 12 frames before V1 with matching (source_in - timeline_start)"
+    },
+    {
+      "id": "T2",
+      "summary": "75% black box (&H40000000) at y=1360 passes vertical-short social_organic safe zone and WCAG contrast without escalating paid-ad-ugc"
+    },
+    {
+      "id": "T3",
+      "summary": "Clean 1080x1920 30fps 4.0s Rec.709 yuv420p -14 LUFS +faststart vertical master (with benign container elst) is READY"
+    }
+  ]
+}

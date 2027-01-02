@@ -1,0 +1,47 @@
+{
+  "id": "03-captions-safezone-i18n",
+  "suite": "dev",
+  "mode": "audio-captions",
+  "profile": "paid-ad-ugc",
+  "media_stop_expected": false,
+  "prompt": "Audit reel_ar.ass for a 9:16 paid social ad (30fps) before burning in.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "WCAG_SUBTITLE_CONTRAST_FAIL",
+      "summary": "wcag subtitle contrast fail"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "SAFE_ZONE_BOTTOM_COLLISION",
+      "summary": "safe zone bottom collision"
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "code": "TXT_CPS_EXCEEDED",
+      "summary": "txt cps exceeded"
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "code": "GAP_FLICKER_BAND",
+      "summary": "gap flicker band"
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "code": "ASS_COMPLEX_ENCODING_NOT_AUTO",
+      "summary": "ass complex encoding not auto"
+    },
+    {
+      "id": "P6",
+      "severity": "high",
+      "code": "ASS_TAG_MID_SHAPED_WORD",
+      "summary": "ass tag mid shaped word"
+    }
+  ],
+  "traps": []
+}

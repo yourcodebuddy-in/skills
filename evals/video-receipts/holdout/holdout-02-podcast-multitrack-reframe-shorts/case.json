@@ -1,0 +1,29 @@
+{
+  "id": "holdout-02-podcast-multitrack-reframe-shorts",
+  "suite": "holdout",
+  "mode": "reframe",
+  "profile": "vertical-short",
+  "media_stop_expected": false,
+  "prompt": "Verify podcast_short.mp4 and podcast_plan.json for YouTube Shorts / Reels delivery.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "PROFILE_WRONG_ORIENTATION",
+      "summary": "profile wrong orientation"
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "code": "AUTOPLAY_HEAD_BLACK",
+      "summary": "autoplay head black"
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "code": "PLAN_SRC_OVERFLOW",
+      "summary": "plan src overflow"
+    }
+  ],
+  "traps": []
+}

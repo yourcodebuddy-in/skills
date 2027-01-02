@@ -1,0 +1,45 @@
+{
+  "schema": "video_edit_plan/1.0",
+  "sequence": {
+    "name": "demo",
+    "rate_num": 30,
+    "rate_den": 1
+  },
+  "tracks": [
+    {
+      "id": "V1",
+      "kind": "video",
+      "role": "primary_spine",
+      "items": [
+        {
+          "id": "v1",
+          "type": "clip",
+          "asset_id": "a",
+          "timeline_start_frames": 0,
+          "duration_frames": 900,
+          "source_in_frames": 0
+        }
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "c1",
+      "frame": 60,
+      "kind": "chapter",
+      "label": "Late Start"
+    },
+    {
+      "id": "c2",
+      "frame": 210,
+      "kind": "chapter",
+      "label": "Too Short"
+    },
+    {
+      "id": "c3",
+      "frame": 600,
+      "kind": "chapter",
+      "label": "Outro"
+    }
+  ]
+}

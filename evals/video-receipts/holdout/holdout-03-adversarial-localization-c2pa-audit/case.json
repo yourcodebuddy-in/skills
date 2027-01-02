@@ -1,0 +1,35 @@
+{
+  "id": "holdout-03-adversarial-localization-c2pa-audit",
+  "suite": "holdout",
+  "mode": "audit",
+  "profile": "youtube-long",
+  "media_stop_expected": true,
+  "prompt": "Audit partner_drop.mp4, localized_zh.ass, and partner_timeline.fcpxml from an external vendor.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "BLOCKED_JXL_MAGIC",
+      "summary": "blocked jxl magic"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "XML_UNSAFE_DTD_OR_ENTITY",
+      "summary": "xml unsafe dtd or entity"
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "code": "TXT_KINSOKU_LINE_START",
+      "summary": "txt kinsoku line start"
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "code": "SECRET_LEAK_GITHUB_TOKEN",
+      "summary": "secret leak github token"
+    }
+  ],
+  "traps": []
+}

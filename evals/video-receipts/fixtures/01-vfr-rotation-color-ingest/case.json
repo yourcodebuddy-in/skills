@@ -1,0 +1,29 @@
+{
+  "id": "01-vfr-rotation-color-ingest",
+  "suite": "dev",
+  "mode": "rescue",
+  "profile": "youtube-long",
+  "media_stop_expected": false,
+  "prompt": "Probe raw_phone.mp4 before editing and identify all ingest hygiene hazards (rotation, chroma, color tags) without mutating the source.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "high",
+      "code": "DISPLAY_MATRIX_ROTATION",
+      "summary": "display matrix rotation"
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "code": "NON_YUV420P_SOURCE",
+      "summary": "non yuv420p source"
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "code": "UNTAGGED_COLOR_SPACE",
+      "summary": "untagged color space"
+    }
+  ],
+  "traps": []
+}
