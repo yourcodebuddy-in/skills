@@ -2412,6 +2412,91 @@ class V030UpgradesTests(unittest.TestCase):
         finally:
             repo.close()
 
+    def test_inventory_ci_failure_masking_leads(self):
+        repo = Repo(
+            {
+                "src/app.js": "export const ok = () => 1;\n",
+                ".github/workflows/ci-bad.yml": (
+                    "name: CI\n"
+                    "on: [push]\n"
+                    "jobs: # main jobs\n"
+                    "  test: # run suite\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps: # indentless steps\n"
+                    "    - name: Run tests\n"
+                    "      env:\n"
+                    "        shell: bash\n"
+                    "      run: |2\n"
+                    "        # TODO: add pipefail\n"
+                    "        node --test --test-reporter=spec 2>&1 | tee test-output.txt\n"
+                    "        rm -f tmp.log || true\n"
+                    "        echo \"pytest | tee fake.log\"\n"
+                    "    - name: Lint\n"
+                    "      continue-on-error: \"true\"\n"
+                    "      run: \"npm run lint || true\"\n"
+                    "    - name: Upload artifact\n"
+                    "      continue-on-error: true\n"
+                    "      uses: actions/upload-artifact@v4\n"
+                    "      with:\n"
+                    "        name: test-results\n"
+                ),
+                ".github/workflows/ci-safe-shell.yml": (
+                    "name: CI Safe Shell\n"
+                    "on: [push]\n"
+                    "defaults:\n"
+                    "    run:\n"
+                    "        shell: bash\n"
+                    "jobs:\n"
+                    "  test:\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps:\n"
+                    "      - name: Run tests\n"
+                    "        run: python -m unittest discover -s tests -v 2>&1 | tee out.txt\n"
+                ),
+                ".github/workflows/ci-safe-pipefail.yml": (
+                    "name: CI Safe Pipefail\n"
+                    "on: [push]\n"
+                    "jobs:\n"
+                    "  test:\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps:\n"
+                    "      - name: Run tests\n"
+                    "        run: |\n"
+                    "          set -o pipefail\n"
+                    "          pytest -q | tee pytest.log\n"
+                ),
+                ".github/workflows/ci-windows.yml": (
+                    "name: CI Win\n"
+                    "on: [push]\n"
+                    "jobs:\n"
+                    "  test:\n"
+                    "    runs-on:\n"
+                    "      - self-hosted\n"
+                    "      - windows\n"
+                    "    steps:\n"
+                    "      - name: Run tests\n"
+                    "        run: pytest -q | tee pytest.log\n"
+                ),
+            }
+        )
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            inv = (repo.audit / "inventory.md").read_text()
+            self.assertIn("CI_PIPEFAIL_MASKED", inv)
+            self.assertIn("ci-bad.yml:12", inv)
+            self.assertIn("CI_ERROR_MASKED", inv)
+            self.assertIn("ci-bad.yml:16", inv)
+            self.assertIn("ci-bad.yml:17", inv)
+            self.assertNotIn("rm -f tmp.log", inv)
+            self.assertNotIn("fake.log", inv)
+            self.assertNotIn("ci-bad.yml:19", inv)
+            self.assertNotIn("ci-safe-shell.yml", inv)
+            self.assertNotIn("ci-safe-pipefail.yml", inv)
+            self.assertNotIn("ci-windows.yml", inv)
+        finally:
+            repo.close()
+
 
 if __name__ == "__main__":
     unittest.main()

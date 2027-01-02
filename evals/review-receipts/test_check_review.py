@@ -983,6 +983,37 @@ class V210UpgradesTests(unittest.TestCase):
             self.assertIn("SEMANTIC_ANCHOR_DROPPED", codes)
             self.assertIn("TEST_ASSERTION_DELETED", codes)
 
+    def test_diff_context_surfaces_imported_domain_siblings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = lambda *a: subprocess.run(["git", "-c", "user.email=t@e.com", "-c", "user.name=T", "-c", "commit.gpgsign=false", *a], cwd=root, check=True, capture_output=True, text=True)
+            git("init", "-q", "-b", "main", "--template=")
+            for ch in ("a", "b", "c", "d", "e"):
+                (root / f"src/{ch}").mkdir(parents=True)
+                (root / f"src/{ch}/index.ts").write_text(f"export const {ch} = 1;\n", encoding="utf-8")
+            (root / "src/orders").mkdir(parents=True)
+            (root / "src/orders/types.ts").write_text("export type Order = { id: string };\n", encoding="utf-8")
+            (root / "src/orders/status.ts").write_text("import type { Order } from './types.ts';\nexport const isOverdue = (o: Order) => Boolean(o.id);\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            (root / "src/reports").mkdir(parents=True)
+            (root / "src/reports/overdue.ts").write_text(
+                "import { a } from '../a/index.ts';\n"
+                "import { b } from '../b/index.ts';\n"
+                "import { c } from '../c/index.ts';\n"
+                "import { d } from '../d/index.ts';\n"
+                "import { e } from '../e/index.ts';\n"
+                "import type { Order } from '../orders/types.ts';\n"
+                "export const list = (xs: Order[]) => ({ xs, n: a + b + c + d + e });\n",
+                encoding="utf-8",
+            )
+            git("add", "-A")
+            git("commit", "-qm", "add report")
+            out = subprocess.run([sys.executable, "-I", "-S", "-B", DIFF_CONTEXT, "--base", "HEAD~1"], cwd=root, capture_output=True, text=True, check=False)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("Sibling files in imported domain folders", out.stdout)
+            self.assertIn("src/orders/status.ts", out.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

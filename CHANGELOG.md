@@ -2,6 +2,20 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## review-receipts 2.1.1
+
+- **Imported-domain sibling discovery & structural `T3` calibration (`scripts/diff_context.py`, `SKILL.md`, `references/hunting.md`, `references/verifying.md`):** Surfaces unimported sibling files in directly imported domain folders (including `import type` targets) so reviewers spot duplicated existing domain helpers, tightens `T3` (Should fix) guidance to cover duplicated domain rules and speculative single-implementation abstractions/registries (with carve-outs for DI/test-double seams and established repo patterns), adds a **No Memory-Only External Refutation** rule, and syncs the CI pipeline-failure rule in `references/infrastructure.md`.
+- **Clean-room `agy` eval sandbox (`evals/review-receipts/sandbox-agy.sb`):** Blocks user-global `~/.gemini/GEMINI.md`, `~/.gemini/config/*`, and `~/.agents` paths during sandboxed runs so `no_skill` and baseline comparisons stay isolated.
+
+**Measured:** no unseen holdout run yet (`--suite fresh3` remains held out). All 51 unit tests (`evals/review-receipts/test_check_review.py`), 32 sandboxed fixture proofs, and `node scripts/check-skills.mjs` pass.
+
+## audit-receipts 0.3.1
+
+- **Deterministic CI failure-masking scanner & external-refutation guard (`scripts/inventory.py`, `references/verifier.md`, `references/checklists/infrastructure.md`):** Adds zero-LLM `ci_hygiene_leads()` in `inventory.md` detecting GitHub Actions Linux/macOS piped test/check steps with omitted `shell: bash` and no `pipefail` (`CI_PIPEFAIL_MASKED`) plus `|| true` / `continue-on-error: true` failure masking (`CI_ERROR_MASKED`), and forbids memory-only refutations of external CI/platform/cloud defaults in `references/verifier.md`.
+- **Clean-room `agy` eval sandbox & subagent transcript merging (`evals/audit-receipts/sandbox-agy.sb`, `transcripts.mjs`, `runs.mjs`):** Isolates user-global config/skills in `sandbox-agy.sb` and merges `agy` subagent `transcript_full.jsonl` logs into `files_opened`, `lineRanges`, `tool_calls`, and token totals during both `run` and `recount`.
+
+**Measured:** no unseen holdout run yet. All 114 unit tests (`evals/audit-receipts/test_audit.py`) and `node scripts/check-skills.mjs` pass (11 of 12 fixture proofs pass; `expense-claims-monorepo` `export-quadratic` ran 10k rows in 141 ms vs. its 190 ms floor on this CPU, while 100k rows took 10.5 s).
+
 ## positioning-receipts 1.0.0
 
 First release. Standalone, zero-dependency brand positioning, product positioning, messaging, naming, Distinctive Brand Assets (DBAs), strategic CRO, pricing/packaging, paywalls, ASO/marketplace, public launch/PR/enterprise surface, and AI-era brand visibility skill routing across `8 Task Modes × 8 Brand Archetypes × 3 Stages × Brand Maturity` with 9 lazy-loaded 2025–2027 reference playbooks, 25+ Clean-Trap guards, adversarial Strategy Red-Team + Zero-Context Cold Buyer stress-testing, and a 9-module stdlib-only Python 3 verification engine (`scripts/positioning.py`: `inspect`, `scan`, `aso`, `map`, `name`, `dba-vis`, `voc`, `ai-vis`, `stats`, `diff`, `check`, `report`) enforcing a binary **Positioning Readiness Gate** (`READY` / `BLOCKED` / `INCOMPLETE_COVERAGE`).
