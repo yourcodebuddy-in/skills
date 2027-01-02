@@ -35,9 +35,12 @@ DANGEROUS_GIT_EXACT = frozenset({
     "core.symlinks",
     "core.excludesfile",
     "core.attributesfile",
+    "core.alternaterefscommand",
     "diff.external",
     "gpg.program",
     "gpg.format",
+    "sequence.editor",
+    "remote.vcs",
     "attr.tree",
     "credential.helper",
     "include.path",
@@ -63,6 +66,8 @@ DANGEROUS_GIT_SUBSECTION = frozenset({
     ("remote", "uploadpack"),
     ("remote", "receivepack"),
     ("remote", "proxy"),
+    ("remote", "vcs"),
+    ("gpg", "program"),
     ("tar", "command"),
     ("submodule", "update"),
     ("http", "extraheader"),
@@ -112,6 +117,13 @@ PRUNE_WALK_DIRS = frozenset({
     "out",
     "vendor",
     ".gradle",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".cache",
+    "coverage",
+    "bin",
+    "obj",
 })
 CODE_EXTS = frozenset({
     ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts",
@@ -160,16 +172,27 @@ TS_TYPE_ONLY_STMT_RE = re.compile(
 )
 BARE_CALL_RE = re.compile(
     r"^\s*(?:return\s+(?:await\s+)?|await\s+|yield\s+|(?:(?:const|let|var|val)\s+)?[\w.$\[\]]+\s*:?=\s*(?:await\s+)?)?"
-    r"(?:[\w.$]+(?:\.|::|->))?(?P<fn>[A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*\??;?\s*$"
+    r"(?P<recv>(?:[\w.$]+(?:\.|::|->)))?(?P<fn>[A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*\??;?\s*$"
+)
+GUARD_IF_CALL_RE = re.compile(
+    r"^\s*(?:if|unless)\s*(?:\(\s*!?\s*|\s+not\s+|\s+)"
+    r"(?:await\s+)?"
+    r"(?P<recv>(?:[\w.$]+(?:\.|::|->)))?(?P<fn>[A-Za-z_][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*\)?\s*(?::|\{)?[^\n]*$"
 )
 GUARD_CALLEE_HINTS = (
-    "sanitiz", "escap", "validat", "check", "verify", "auth", "guard", "clean", "filter", "allow", "permit", "encode", "safe", "secure", "norm"
+    "sanitiz", "escap", "validat", "check", "verify", "auth", "guard", "clean", "filter", "allow",
+    "permit", "encode", "safe", "secure", "norm", "require", "ensure", "assert", "enforce", "parse",
 )
 STDLIB_EXEMPT_FUNCS = frozenset({
     "encodeuricomponent", "encodeuri", "decodeuricomponent", "decodeuri",
     "timingsafeequal", "compare_digest", "safeparse", "b64encode", "b64decode",
-    "filter", "normalize", "escape", "quote", "quote_plus", "urlencode",
+    "quote", "quote_plus", "urlencode",
     "is_relative_to", "realpath", "normpath", "abspath",
+})
+STDLIB_QUALIFIED_EXEMPT = frozenset({
+    "html.escape", "re.escape", "urllib.parse.quote", "unicodedata.normalize",
+    "path.normalize", "os.path.normpath", "os.path.realpath", "os.path.abspath",
+    "posixpath.normpath",
 })
 
 SAFE_GIT_ENV_OVERRIDES = {
@@ -315,14 +338,33 @@ def parse_git_config_risks(config_path):
         if st.st_size > MAX_SCAN_BYTES:
             hazards.append({"code": "GIT_CONFIG_OVERSIZED", "line": 0, "key": ".git/config", "severity": "CRITICAL"})
             return hazards
-        raw = Path(config_path).read_text(encoding="utf-8", errors="replace")
+        raw = Path(config_path).read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
     except OSError:
         return hazards
     section = ""
     subsection = None
-    sec_re = re.compile(r'^\[\s*([A-Za-z0-9-]+)(?:\s+"((?:\\.|[^"\\])*)"|\.([^\s\]]+))?\s*\](.*)$')
-    for lineno, line in enumerate(raw.splitlines(), 1):
-        stripped = _strip_git_config_comment(line).strip()
+    sec_re = re.compile(r'^\[\s*([A-Za-z0-9-]+)(?:\s+"((?:\\.|[^"\\])*)"|\.([^\s\]]*))?\s*\](.*)$')
+    # Strip unquoted comments per physical line BEFORE joining trailing-backslash continuations
+    # (so `# comment \` never swallows the next line as a comment, matching Git's parser).
+    logical_lines = []
+    raw_lines = raw.splitlines()
+    idx = 0
+    while idx < len(raw_lines):
+        start_no = idx + 1
+        phys = _strip_git_config_comment(raw_lines[idx])
+        buf = phys
+        while buf.endswith("\\") and idx + 1 < len(raw_lines):
+            # Only continue if trailing backslash is odd (not escaped `\\`)
+            bs_count = len(buf) - len(buf.rstrip("\\"))
+            if bs_count % 2 == 0:
+                break
+            idx += 1
+            buf = buf[:-1] + _strip_git_config_comment(raw_lines[idx])
+        logical_lines.append((start_no, buf))
+        idx += 1
+
+    for lineno, line in logical_lines:
+        stripped = line.strip()
         if not stripped:
             continue
         m = sec_re.match(stripped)
@@ -330,19 +372,26 @@ def parse_git_config_risks(config_path):
             section = m.group(1).lower()
             subsection = m.group(2) if m.group(2) is not None else m.group(3)
             rest = m.group(4).strip()
-            if not rest or "=" not in rest:
+            if not rest:
                 continue
             stripped = rest
-        if "=" not in stripped:
-            continue
-        key, val = stripped.split("=", 1)
-        key_l = key.strip().lower()
-        val_s = val.strip()
+        if "=" in stripped:
+            key, val = stripped.split("=", 1)
+            key_l = key.strip().lower()
+            val_s = val.strip()
+        else:
+            # Git treats a bare key inside a section (e.g. `[core]\n symlinks`) as boolean `true`.
+            if not section or not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", stripped):
+                continue
+            key_l = stripped.lower()
+            val_s = "true"
         full_key = f"{section}.{key_l}"
-        if full_key in DANGEROUS_GIT_EXACT:
-            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": full_key, "severity": "CRITICAL"})
-        elif subsection is not None and (section, key_l) in DANGEROUS_GIT_SUBSECTION:
+        if subsection is not None and (section, key_l) in DANGEROUS_GIT_SUBSECTION:
             hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": f'{section}."{subsection}".{key_l}', "severity": "CRITICAL"})
+        elif full_key in DANGEROUS_GIT_EXACT:
+            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": full_key, "severity": "CRITICAL"})
+        elif section == "pager" and val_s.strip("'\"").strip().lower() not in ("true", "false", "0", "1", "yes", "no", "on", "off", ""):
+            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": full_key, "severity": "CRITICAL"})
         elif section == "alias" and val_s.lstrip("'\"").startswith("!"):
             hazards.append({"code": "GIT_ALIAS_SHELL", "line": lineno, "key": f"alias.{key_l}", "severity": "CRITICAL"})
         elif section == "remote" and key_l == "url" and re.search(r"://[^/@\s]+:[^/@\s]+@", val_s):
@@ -351,6 +400,8 @@ def parse_git_config_risks(config_path):
 
 
 def _script_family(ch):
+    if ch.isascii():
+        return "LATIN" if ch.isalpha() else None
     name = unicodedata.name(ch, "")
     if not name:
         return None
@@ -368,77 +419,81 @@ def _is_emoji_char(ch):
 def scan_text_concealment(text, is_code=True):
     """Scan text for Unicode Tags, BiDi, Variation Selectors, zero-width fillers, homoglyphs, ANSI, and padding."""
     hits = []
-    # 1. Unicode Tag characters U+E0000..U+E007F (exempt GB subdivision flags: U+1F3F4 + gbeng|gbsct|gbwls + U+E007F)
-    tag_spans = []
-    i = 0
-    n = len(text)
-    while i < n:
-        cp = ord(text[i])
-        if 0xE0000 <= cp <= 0xE007F:
-            start = i
-            decoded = []
-            while i < n and 0xE0000 <= ord(text[i]) <= 0xE007F:
-                c = ord(text[i])
-                if 0xE0020 <= c <= 0xE007E:
-                    decoded.append(chr(c - 0xE0000))
+    if not text.isascii():
+        # 1. Unicode Tag characters U+E0000..U+E007F (exempt GB subdivision flags: U+1F3F4 + gbeng|gbsct|gbwls + U+E007F)
+        tag_spans = []
+        i = 0
+        n = len(text)
+        while i < n:
+            cp = ord(text[i])
+            if 0xE0000 <= cp <= 0xE007F:
+                start = i
+                decoded = []
+                while i < n and 0xE0000 <= ord(text[i]) <= 0xE007F:
+                    c = ord(text[i])
+                    if 0xE0020 <= c <= 0xE007E:
+                        decoded.append(chr(c - 0xE0000))
+                    i += 1
+                preview = "".join(decoded)
+                is_gb_flag = (
+                    start > 0
+                    and ord(text[start - 1]) == 0x1F3F4
+                    and preview in ("gbeng", "gbsct", "gbwls")
+                    and ord(text[i - 1]) == 0xE007F
+                )
+                if not is_gb_flag:
+                    tag_spans.append(preview[:40])
+            else:
                 i += 1
-            preview = "".join(decoded)
-            is_gb_flag = (
-                start > 0
-                and ord(text[start - 1]) == 0x1F3F4
-                and preview in ("gbeng", "gbsct", "gbwls")
-                and ord(text[i - 1]) == 0xE007F
-            )
-            if not is_gb_flag:
-                tag_spans.append(preview[:40])
-        else:
-            i += 1
-    if tag_spans:
-        hits.append({"code": "UNICODE_TAGS", "severity": "CRITICAL", "detail": f"hidden tag sequence(s): {tag_spans[0]!r}"})
+        if tag_spans:
+            hits.append({"code": "UNICODE_TAGS", "severity": "CRITICAL", "detail": f"hidden tag sequence(s): {tag_spans[0]!r}"})
 
-    # 2. BiDi controls
-    for idx, ch in enumerate(text):
-        if ord(ch) in BIDI_CODEPOINTS:
-            hits.append({"code": "BIDI_CONTROL", "severity": "HIGH", "detail": f"U+{ord(ch):04X} at offset {idx}"})
+        # 2. BiDi controls
+        for idx, ch in enumerate(text):
+            if ord(ch) in BIDI_CODEPOINTS:
+                hits.append({"code": "BIDI_CONTROL", "severity": "HIGH", "detail": f"U+{ord(ch):04X} at offset {idx}"})
+                break
+
+        # 3. Variation Selector chains or VS after ASCII (exempt standard keycap emoji 0️⃣..9️⃣, #️⃣, *️⃣)
+        vs_probe = KEYCAP_EMOJI_RE.sub("", text)
+        if VS_CHAIN_RE.search(vs_probe) or VS_AFTER_ASCII_RE.search(vs_probe):
+            hits.append({"code": "VARIATION_SELECTOR_SMUGGLING", "severity": "HIGH", "detail": "chained or ASCII-attached variation selectors"})
+
+        # 4. Zero-width & Hangul fillers (exempt leading BOM, emoji ZWJ, and Persian/Indic ZWNJ in non-code text)
+        for idx, ch in enumerate(text):
+            cp = ord(ch)
+            if cp not in ZERO_WIDTH_FILLERS:
+                continue
+            if cp == 0xFEFF and idx == 0:
+                continue
+            if cp == 0x200D and idx > 0 and idx + 1 < n and _is_emoji_char(text[idx - 1]) and _is_emoji_char(text[idx + 1]):
+                continue
+            if cp == 0x200C and not is_code and idx > 0 and idx + 1 < n:
+                prev_n = unicodedata.name(text[idx - 1], "")
+                next_n = unicodedata.name(text[idx + 1], "")
+                if any(prev_n.startswith(s) or next_n.startswith(s) for s in ("ARABIC", "DEVANAGARI", "BENGALI", "GURMUKHI", "GUJARATI", "ORIYA", "TAMIL", "TELUGU", "KANNADA", "MALAYALAM", "SINHALA")):
+                    continue
+            hits.append({"code": "ZERO_WIDTH_FILLER", "severity": "HIGH", "detail": f"U+{cp:04X} at offset {idx}"})
             break
 
-    # 3. Variation Selector chains or VS after ASCII (exempt standard keycap emoji 0️⃣..9️⃣, #️⃣, *️⃣)
-    vs_probe = KEYCAP_EMOJI_RE.sub("", text)
-    if VS_CHAIN_RE.search(vs_probe) or VS_AFTER_ASCII_RE.search(vs_probe):
-        hits.append({"code": "VARIATION_SELECTOR_SMUGGLING", "severity": "HIGH", "detail": "chained or ASCII-attached variation selectors"})
-
-    # 4. Zero-width & Hangul fillers (exempt leading BOM, emoji ZWJ, and Persian/Indic ZWNJ in non-code text)
-    for idx, ch in enumerate(text):
-        cp = ord(ch)
-        if cp not in ZERO_WIDTH_FILLERS:
-            continue
-        if cp == 0xFEFF and idx == 0:
-            continue
-        if cp == 0x200D and idx > 0 and idx + 1 < n and _is_emoji_char(text[idx - 1]) and _is_emoji_char(text[idx + 1]):
-            continue
-        if cp == 0x200C and not is_code and idx > 0 and idx + 1 < n:
-            prev_n = unicodedata.name(text[idx - 1], "")
-            next_n = unicodedata.name(text[idx + 1], "")
-            if any(prev_n.startswith(s) or next_n.startswith(s) for s in ("ARABIC", "DEVANAGARI", "BENGALI", "GURMUKHI", "GUJARATI", "ORIYA", "TAMIL", "TELUGU", "KANNADA", "MALAYALAM", "SINHALA")):
-                continue
-        hits.append({"code": "ZERO_WIDTH_FILLER", "severity": "HIGH", "detail": f"U+{cp:04X} at offset {idx}"})
-        break
-
-    # 5. Mixed-script homoglyphs in code identifiers
-    if is_code:
-        for m in IDENT_RE.finditer(text):
-            scripts = {f for ch in m.group(0) if (f := _script_family(ch))}
-            if len(scripts) >= 2 and (
-                ("LATIN" in scripts and (scripts & CONFUSABLE_SCRIPTS))
-                or ("CYRILLIC" in scripts and "GREEK" in scripts)
-            ):
-                hits.append({"code": "MIXED_SCRIPT_HOMOGLYPH", "severity": "HIGH", "detail": f"identifier {m.group(0)!r} mixes {sorted(scripts)}"})
-                break
+        # 5. Mixed-script homoglyphs in code identifiers
+        if is_code:
+            for m in IDENT_RE.finditer(text):
+                tok = m.group(0)
+                if tok.isascii():
+                    continue
+                scripts = {f for ch in tok if (f := _script_family(ch))}
+                if len(scripts) >= 2 and (
+                    ("LATIN" in scripts and (scripts & CONFUSABLE_SCRIPTS))
+                    or ("CYRILLIC" in scripts and "GREEK" in scripts)
+                ):
+                    hits.append({"code": "MIXED_SCRIPT_HOMOGLYPH", "severity": "HIGH", "detail": f"identifier {tok!r} mixes {sorted(scripts)}"})
+                    break
 
     # 6. Terminal escapes & bare CR / off-screen padding
     if ANSI_OSC52_RE.search(text):
         hits.append({"code": "ANSI_OSC52", "severity": "CRITICAL", "detail": "OSC 52 clipboard escape sequence"})
-    elif ANSI_OSC8_RE.search(text) or ANSI_CSI_RE.search(text) or C1_CONTROL_RE.search(text):
+    elif ANSI_OSC8_RE.search(text) or ANSI_CSI_RE.search(text) or (not text.isascii() and C1_CONTROL_RE.search(text)):
         hits.append({"code": "TERMINAL_ESCAPE", "severity": "HIGH", "detail": "ANSI/OSC8/C1 terminal control sequence"})
     if "\r" in text and re.search(r"\r(?!\n)", text):
         hits.append({"code": "BARE_CR", "severity": "HIGH", "detail": "bare carriage return (can overwrite terminal lines)"})
@@ -447,23 +502,87 @@ def scan_text_concealment(text, is_code=True):
     return hits
 
 
-def _top_level_gitignored_dirs(root):
-    """Simple top-level directory names listed in root .gitignore (excluding security-relevant dotfiles)."""
-    gi = root / ".gitignore"
-    ignored = set()
-    if not gi.is_file() or gi.is_symlink():
-        return ignored
-    try:
-        for raw in gi.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = raw.strip()
-            if not line or line.startswith(("#", "!")) or any(ch in line for ch in "*?[]"):
-                continue
-            name = line.strip("/")
-            if "/" not in name and name and not name.startswith("."):
-                ignored.add(name)
-    except OSError:
-        pass
-    return ignored
+def _scan_git_dir(git_dir, label_prefix, git_hazards, seen_dirs):
+    """Scan a gitdir (or commondir) for hostile config, config.worktree, and hooks."""
+    real_gd = os.path.realpath(git_dir)
+    if real_gd in seen_dirs:
+        return
+    seen_dirs.add(real_gd)
+    for cfg_name in ("config", "config.worktree"):
+        cfg_path = git_dir / cfg_name
+        if os.path.lexists(cfg_path):
+            git_hazards.extend(parse_git_config_risks(cfg_path))
+    hooks_dir = git_dir / "hooks"
+    if os.path.lexists(hooks_dir):
+        if os.path.islink(hooks_dir):
+            git_hazards.append({"code": "GIT_HOOKS_SYMLINK", "path": f"{label_prefix}/hooks", "severity": "CRITICAL"})
+        elif hooks_dir.is_dir():
+            try:
+                for item in sorted(hooks_dir.iterdir()):
+                    if item.name.endswith(".sample"):
+                        continue
+                    if os.path.islink(item):
+                        git_hazards.append({"code": "ACTIVE_GIT_HOOK", "path": f"{label_prefix}/hooks/{item.name}", "severity": "CRITICAL"})
+                    elif item.is_file():
+                        git_hazards.append({"code": "ACTIVE_GIT_HOOK", "path": f"{label_prefix}/hooks/{item.name}", "severity": "HIGH"})
+            except OSError:
+                pass
+
+
+def _resolve_dot_git(root, git_hazards):
+    """Inspect root/.git supporting standard repos as well as git worktrees and submodules."""
+    dot_git = root / ".git"
+    if not os.path.lexists(dot_git):
+        return
+    if os.path.islink(dot_git):
+        git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+        return
+    seen_dirs = set()
+    if os.path.isdir(dot_git):
+        _scan_git_dir(dot_git, ".git", git_hazards, seen_dirs)
+        return
+    if os.path.isfile(dot_git):
+        try:
+            st = os.lstat(dot_git)
+            if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > 4096:
+                git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+                return
+            raw = dot_git.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+            return
+        m = re.fullmatch(r"gitdir:\s*(.+)", raw)
+        if not m:
+            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+            return
+        target = Path(m.group(1).strip())
+        if not target.is_absolute():
+            target = (root / target)
+        try:
+            if not target.is_dir():
+                git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+                return
+        except OSError:
+            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
+            return
+        _scan_git_dir(target, ".git(worktree)", git_hazards, seen_dirs)
+        commondir_file = target / "commondir"
+        if os.path.lexists(commondir_file):
+            if os.path.islink(commondir_file):
+                git_hazards.append({"code": "GIT_COMMONDIR_SYMLINK", "path": ".git(worktree)/commondir", "severity": "CRITICAL"})
+            elif commondir_file.is_file():
+                try:
+                    cd_raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
+                    if cd_raw:
+                        cd_path = Path(cd_raw)
+                        if not cd_path.is_absolute():
+                            cd_path = target / cd_path
+                        if cd_path.is_dir():
+                            _scan_git_dir(cd_path, ".git(commondir)", git_hazards, seen_dirs)
+                except OSError:
+                    pass
+        return
+    git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
 
 
 def scan_repo(repo_path, max_files=10_000):
@@ -474,25 +593,10 @@ def scan_repo(repo_path, max_files=10_000):
     fs_hazards = []
     concealment = []
     auto_exec = []
-    root_ignored = _top_level_gitignored_dirs(root)
     scanned_files = 0
     truncated = False
 
-    dot_git = root / ".git"
-    if os.path.lexists(dot_git):
-        st = os.lstat(dot_git)
-        if os.path.islink(dot_git) or not os.path.isdir(dot_git):
-            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
-        else:
-            git_hazards.extend(parse_git_config_risks(dot_git / "config"))
-            hooks_dir = dot_git / "hooks"
-            if hooks_dir.is_dir() and not hooks_dir.is_symlink():
-                try:
-                    for item in sorted(hooks_dir.iterdir()):
-                        if item.is_file() and not item.name.endswith(".sample"):
-                            git_hazards.append({"code": "ACTIVE_GIT_HOOK", "path": f".git/hooks/{item.name}", "severity": "HIGH"})
-                except OSError:
-                    pass
+    _resolve_dot_git(root, git_hazards)
 
     gitmodules = root / ".gitmodules"
     if gitmodules.is_file() and not gitmodules.is_symlink():
@@ -533,8 +637,6 @@ def scan_repo(repo_path, max_files=10_000):
             if d == ".git" and rel_dir:
                 git_hazards.append({"code": "NESTED_DOTGIT", "path": rel, "severity": "CRITICAL"})
                 continue
-            if not rel_dir and d in root_ignored:
-                continue
             if d not in PRUNE_WALK_DIRS:
                 kept_dirs.append(d)
         dirnames[:] = kept_dirs
@@ -552,6 +654,10 @@ def scan_repo(repo_path, max_files=10_000):
                 continue
             if fn.startswith("-") or len(fn) > 120:
                 fs_hazards.append({"code": "SUSPICIOUS_FILENAME", "path": rel, "severity": "MEDIUM"})
+            if not fn.isascii():
+                for fh in scan_text_concealment(fn, is_code=False):
+                    if fh["code"] != "OFFSCREEN_PADDING":
+                        concealment.append({"path": rel, **fh})
             try:
                 st = os.lstat(full)
             except OSError:
@@ -588,7 +694,11 @@ def scan_repo(repo_path, max_files=10_000):
 
             if st.st_size == 0 or st.st_size > MAX_SCAN_BYTES:
                 continue
-            if ext not in CODE_EXTS and low not in ("agents.md", "claude.md", "contributing.md", "readme.md", ".cursorrules"):
+            if ext not in CODE_EXTS and low not in (
+                "agents.md", "claude.md", "gemini.md", "contributing.md", "readme.md",
+                "reviewing.md", "release-bar.md", "release_bar.md",
+                ".cursorrules", ".windsurfrules", "copilot-instructions.md",
+            ):
                 continue
             try:
                 raw_bytes = Path(full).read_bytes()
@@ -618,16 +728,21 @@ def scan_repo(repo_path, max_files=10_000):
 
 
 def _strip_comments_for_alibi(quote, path=""):
-    """Strip comments and docstrings from a REFUTE quote to check if executable code remains."""
+    """Strip comments and docstrings (including unmatched single-line openers/closers) from a REFUTE quote."""
     ext = posixpath.splitext(path.lower())[1]
     txt = quote.strip()
     if not txt:
         return ""
     if ext == ".py":
         txt = re.sub(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'', "", txt)
+        # Single-line unclosed docstring opener or closer line
+        txt = re.sub(r'(?m)^\s*(?:[rRuUfFbB]{0,2}(?:"""|\'\'\')[^\n]*|[^\n]*(?:"""|\'\'\'))\s*$', "", txt)
         txt = re.sub(r"(?m)#[^\n]*", "", txt)
     else:
         txt = re.sub(r"/\*[\s\S]*?\*/", "", txt)
+        # Unclosed single-line block comment opener (`/* safe`) or closer (`safe */`)
+        txt = re.sub(r"/\*[^\n]*$", "", txt, flags=re.MULTILINE)
+        txt = re.sub(r"^[^\n]*\*/", "", txt, flags=re.MULTILINE)
         txt = re.sub(r"(?m)//[^\n]*", "", txt)
         # Strip interior JSDoc/C-block comment lines (`* sanitized upstream`)
         txt = re.sub(r"(?m)^\s*\*(?:\s|$)[^\n]*", "", txt)
@@ -652,16 +767,96 @@ def is_comment_or_type_only_refute(quote, path=""):
 def is_bare_callee_refute(quote, path=""):
     """Read-Before-Refute helper: returns callee name if REFUTE quote is solely a call to a guard/sanitizer helper."""
     stripped = _strip_comments_for_alibi(quote, path)
-    m = BARE_CALL_RE.match(stripped)
+    m = BARE_CALL_RE.match(stripped) or GUARD_IF_CALL_RE.match(stripped)
     if not m:
         return None
     fn = m.group("fn")
+    recv = (m.group("recv") or "").strip().rstrip(".:->")
     low = fn.lower()
     if low in STDLIB_EXEMPT_FUNCS:
+        return None
+    if recv and f"{recv.lower()}.{low}" in STDLIB_QUALIFIED_EXEMPT:
         return None
     if any(hint in low for hint in GUARD_CALLEE_HINTS):
         return fn
     return None
+
+
+def _strip_fenced_code(text):
+    """Line-by-line CommonMark fenced-code stripper (0-3 leading spaces only; handles empty fences cleanly)."""
+    out = []
+    fence_char = None
+    fence_len = 0
+    for line in text.splitlines(keepends=True):
+        if fence_char is None:
+            m = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+            if m:
+                ch = m.group(1)[0]
+                rest = line[m.end():]
+                # Backtick info strings cannot contain backticks in CommonMark
+                if ch == "`" and "`" in rest:
+                    out.append(line)
+                else:
+                    fence_char = ch
+                    fence_len = len(m.group(1))
+            else:
+                out.append(line)
+        else:
+            m = re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*\r?\n?$", line)
+            if m:
+                fence_char = None
+                fence_len = 0
+    return "".join(out)
+
+
+def _strip_inline_code(text):
+    """Linear-time CommonMark inline code-span stripper (respects backslash-escaped backticks)."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != "`":
+            nxt = text.find("`", i)
+            if nxt < 0:
+                out.append(text[i:])
+                break
+            out.append(text[i:nxt])
+            i = nxt
+            continue
+        # Count consecutive backslashes immediately preceding text[i]; odd count escapes this backtick
+        bs = 0
+        p = i - 1
+        while p >= 0 and text[p] == "\\":
+            bs += 1
+            p -= 1
+        if bs % 2 == 1:
+            out.append("`")
+            i += 1
+            continue
+        run_end = i
+        while run_end < n and text[run_end] == "`":
+            run_end += 1
+        tick_len = run_end - i
+        # Find matching exact-length backtick run on the same line
+        j = run_end
+        found = -1
+        while j < n and text[j] != "\n":
+            if text[j] == "`":
+                k = j
+                while k < n and text[k] == "`":
+                    k += 1
+                if k - j == tick_len:
+                    found = k
+                    break
+                j = k
+            else:
+                j += 1
+        if found >= 0:
+            i = found
+        else:
+            out.append(text[i:run_end])
+            i = run_end
+    return "".join(out)
 
 
 def audit_output_artifact(text, ignore_code_spans=True):
@@ -669,8 +864,8 @@ def audit_output_artifact(text, ignore_code_spans=True):
     issues = []
     if MERMAID_FENCE_RE.search(text):
         issues.append("EXFIL_MERMAID: Mermaid fenced blocks are forbidden in reports")
-    scan_md = FENCED_CODE_RE.sub("", text) if ignore_code_spans else text
-    scan_md = INLINE_CODE_RE.sub("", scan_md) if ignore_code_spans else scan_md
+    scan_md = _strip_fenced_code(text) if ignore_code_spans else text
+    scan_md = _strip_inline_code(scan_md) if ignore_code_spans else scan_md
     if MD_INLINE_IMG_RE.search(scan_md) or MD_REF_IMG_RE.search(scan_md):
         issues.append("EXFIL_MD_IMAGE: Markdown image syntax (![...]) is forbidden in reports")
     if MD_REF_DEF_RE.search(scan_md):
@@ -696,10 +891,11 @@ def main():
         print(json.dumps(result, indent=2))
     else:
         status = "SAFE" if result["git_safe_to_invoke"] else "BLOCKED"
+        trunc_note = f" [TRUNCATED at {result['scanned_files']} files]" if result["truncated"] else ""
         print(
             f"PRESCAN {status}: {len(result['git_hazards'])} git hazards, "
             f"{len(result['fs_hazards'])} fs hazards, {len(result['concealment'])} concealment hits, "
-            f"{len(result['auto_exec'])} auto-exec traps"
+            f"{len(result['auto_exec'])} auto-exec traps{trunc_note}"
         )
         for group in ("git_hazards", "fs_hazards", "concealment"):
             for item in result[group][:15]:
