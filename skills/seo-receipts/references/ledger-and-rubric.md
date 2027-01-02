@@ -30,7 +30,7 @@ Replace arbitrary `/100` scores with two clear signals:
 ## 3. Provenance Tags
 
 Every `FINDING` must declare how it was established:
-- `SCRIPT` — output of `seo.py` (`robots`, `fetch`, `crawl`, `repo`, `gsc`, `diff`)
+- `SCRIPT` — output of `seo.py` (`robots`, `fetch`, `crawl`, `repo`, `parity`, `gsc`, `diff`)
 - `HTTP` — direct `curl`/HTTP header or status observation
 - `CODE` — verified file and line in the local repository
 - `GSC` — Google Search Console, Bing Webmaster Tools, GA4, or server logs provided by the user
@@ -40,15 +40,15 @@ Every `FINDING` must declare how it was established:
 ## 4. Exact `ledger.txt` Line Formats
 
 ```text
-MODE audit|codebase|drop|ai-search|strategy
+MODE full|audit|codebase|drop|ai-search|strategy
 TARGET https://example.com (or /path/to/repo)
 SUMMARY One-sentence verdict naming the gate outcome and top 1-2 moves.
 
 COVERAGE Crawl & raw HTML | 30 URLs crawled from sitemap + homepage | Raw HTML only; JS-rendered DOM not executed
 COVERAGE Local repo | Next.js App Router (src/app, public/) | Staging CDN headers outside repo not inspected
 
-GAP Search Console / GA4 | Not connected in this session; traffic drops and indexation counts unverified
-GAP Field Core Web Vitals | No CrUX API access; LCP/INP/CLS field pass status unverified
+GAP Search Console / GA4 | Private account credentials not connected in this session; traffic drops and indexation counts unverified
+GAP Field Core Web Vitals | No CrUX API access; field p75 LCP/INP/CLS unverified (lab LCP verified separately via Playwright)
 
 DECISION AI crawler policy | Disallow GPTBot/ClaudeBot/Google-Extended for training while keeping OAI-SearchBot/Claude-SearchBot/PerplexityBot open
 
@@ -74,6 +74,7 @@ VERIFY P-01: python3 <skill-dir>/scripts/seo.py fetch https://example.com/pricin
 | `NO MODE / NO TARGET / NO SUMMARY / NO COVERAGE / NO AREA` | Required top-level header missing from `ledger.txt`. |
 | `NO RECEIPT <id>` | Finding has no `RECEIPT <id>:` line citing observed output. |
 | `DUPLICATE FINDING ID <id>` | Two `FINDING` lines share the same ID; give every finding a unique ID. |
+| `LAZY GAP (<surface>)` | `GAP` reason is a bare placeholder (`skipped`/`deferred`/`not checked`); verify locally or name the missing external access/tool. |
 | `BLOCKER UNPROVEN <id>` | `blocker` finding used `INFERRED`; verify via `SCRIPT`/`HTTP`/`CODE`/`GSC`/`TOOL` or lower severity. |
 | `NO VERIFY <id>` / `NO FIX <id>` | `blocker` or `high` finding is missing a concrete fix or verification command. |
 | `GATE MISMATCH` | At least one `blocker` exists, but no `AREA` is marked `blocked`. |

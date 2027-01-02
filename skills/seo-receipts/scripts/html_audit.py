@@ -73,8 +73,10 @@ class _PageParser(HTMLParser):
         self.hydration_blob_bytes = 0
         self.js_script_count = 0
         self.visible_text_chunks: list[str] = []
+        self.element_ids: set[str] = set()
 
         self._skip_depth = 0
+        self._chrome_depth = 0
         self._in_script = False
         self._script_is_jsonld = False
         self._script_in_head = False
@@ -93,6 +95,11 @@ class _PageParser(HTMLParser):
         if t not in void_tags:
             self._elem_depth += 1
 
+        if attr_map.get("id"):
+            self.element_ids.add(attr_map["id"].strip())
+        if t == "a" and attr_map.get("name"):
+            self.element_ids.add(attr_map["name"].strip())
+
         if t == "html" and "lang" in attr_map:
             self.lang = attr_map["lang"].strip()
         elif t == "head":
@@ -105,6 +112,8 @@ class _PageParser(HTMLParser):
             self.links.append(attr_map)
         elif t in ("main", "article", "nav", "header", "footer"):
             self.landmarks.add(t)
+            if t in ("nav", "header", "footer"):
+                self._chrome_depth += 1
         elif t in ("div", "span") and ("onclick" in attr_map or attr_map.get("role") == "link"):
             self.div_onclick_count += 1
         elif t == "img":
@@ -123,6 +132,7 @@ class _PageParser(HTMLParser):
             self._current_anchor = {
                 "href": attr_map.get("href", "").strip(),
                 "rel": attr_map.get("rel", "").lower(),
+                "in_chrome": self._chrome_depth > 0,
                 "text_chunks": [],
             }
         elif t in ("h1", "h2", "h3", "h4", "h5", "h6"):
@@ -158,11 +168,14 @@ class _PageParser(HTMLParser):
             self.in_head = False
         elif t == "title":
             self.in_title = False
+        elif t in ("nav", "header", "footer"):
+            self._chrome_depth = max(0, self._chrome_depth - 1)
         elif t == "a" and self._current_anchor is not None:
             text = " ".join("".join(self._current_anchor["text_chunks"]).split())
             self.anchors.append({
                 "href": self._current_anchor["href"],
                 "rel": self._current_anchor["rel"],
+                "in_chrome": self._current_anchor["in_chrome"],
                 "text": text,
             })
             self._current_anchor = None
@@ -257,6 +270,8 @@ def _audit_jsonld(blocks: list[dict], html_bytes: int) -> tuple[list[dict], list
     all_nodes: list[dict] = []
     defined_ids: set[str] = set()
     ref_ids: set[str] = set()
+    website_names: set[str] = set()
+    app_names: set[str] = set()
 
     for idx, blk in enumerate(blocks, 1):
         raw = blk["raw"]
@@ -283,6 +298,12 @@ def _audit_jsonld(blocks: list[dict], html_bytes: int) -> tuple[list[dict], list
 
             raw_type = node.get("@type", "")
             types = raw_type if isinstance(raw_type, list) else ([raw_type] if raw_type else [])
+            node_name = node.get("name")
+            if isinstance(node_name, str) and node_name.strip():
+                if "WebSite" in types:
+                    website_names.add(node_name.strip())
+                if "SoftwareApplication" in types or "WebApplication" in types:
+                    app_names.add(node_name.strip())
             parsed_summary.append({
                 "types": types,
                 "id": node.get("@id"),
@@ -353,6 +374,19 @@ def _audit_jsonld(blocks: list[dict], html_bytes: int) -> tuple[list[dict], list
                             "code": "SCHEMA_VIDEO_MISSING_FIELDS",
                             "message": f"VideoObject (line {blk['line']}) missing required fields: {', '.join(missing)}.",
                         })
+
+    if website_names and app_names:
+        ws_l = {n.lower() for n in website_names}
+        app_l = {n.lower() for n in app_names}
+        if not ws_l.intersection(app_l):
+            issues.append({
+                "severity": "medium",
+                "code": "SCHEMA_ENTITY_NAME_MISMATCH",
+                "message": (
+                    f"WebSite.name ({sorted(website_names)}) differs from SoftwareApplication/WebApplication.name "
+                    f"({sorted(app_names)}); align product/site naming to avoid multi-product entity collision."
+                ),
+            })
 
     dangling = sorted(ref_ids - defined_ids)
     # Only flag fragment-local dangling refs on the same page (#organization may be defined on homepage)
@@ -437,6 +471,7 @@ def audit_html(
     url: str = "",
     headers: dict[str, str] | None = None,
     status: int = 200,
+    include_link_graph: bool = False,
 ) -> dict:
     """Analyze a single raw HTML document and its HTTP headers for SEO & AI extractability."""
     headers_l = {k.lower(): v for k, v in (headers or {}).items()}
@@ -639,13 +674,36 @@ def audit_html(
             "message": f"{len(missing_dims)} of {len(parser.images)} <img> element(s) omit explicit width/height attributes (CLS risk).",
         })
 
-    # 9. Internal / anchor link hygiene
+    # 9. Internal / anchor link hygiene & #hash-trapped catalog detection
     non_desc = [a for a in parser.anchors if a["text"].lower() in NON_DESCRIPTIVE_ANCHORS]
     if len(non_desc) >= 3:
         issues.append({
             "severity": "low",
             "code": "NON_DESCRIPTIVE_ANCHORS",
             "message": f"{len(non_desc)} links use generic anchor text (e.g., 'click here', 'read more').",
+        })
+
+    body_hash_hrefs = {
+        a["href"] for a in parser.anchors
+        if not a["in_chrome"] and a["href"].startswith("#") and len(a["href"]) > 1
+    }
+    spa_hash_routes = [h for h in body_hash_hrefs if h.startswith("#/")]
+    hash_prefixes: dict[str, int] = {}
+    for h in body_hash_hrefs:
+        m_pre = re.match(r"^#([a-z0-9]+)-", h, re.I)
+        if m_pre:
+            k = m_pre.group(1).lower()
+            hash_prefixes[k] = hash_prefixes.get(k, 0) + 1
+    repeated_hash_catalog = [(k, v) for k, v in hash_prefixes.items() if v >= 6]
+    if spa_hash_routes or repeated_hash_catalog:
+        sample = spa_hash_routes[:3] if spa_hash_routes else [f"#{k}-* ({v} items)" for k, v in repeated_hash_catalog[:2]]
+        issues.append({
+            "severity": "medium",
+            "code": "HASH_TRAPPED_CATALOG_LINKS",
+            "message": (
+                f"Page uses fragment-only catalog/route links ({', '.join(sample)}); Google ignores #fragment URLs, "
+                "so individual items/routes cannot rank unless given real crawlable URLs."
+            ),
         })
 
     # 10. JSON-LD
@@ -689,7 +747,7 @@ def audit_html(
             else:
                 external_links.append(clean_url)
 
-    return {
+    result = {
         "url": url,
         "status": status,
         "html_bytes": raw_bytes,
@@ -724,3 +782,7 @@ def audit_html(
         "external_links_count": len(set(external_links)),
         "issues": issues,
     }
+    if include_link_graph:
+        result["_element_ids"] = parser.element_ids
+        result["_anchors"] = [{"href": a["href"], "in_chrome": a["in_chrome"]} for a in parser.anchors]
+    return result

@@ -7,7 +7,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
-VALID_MODES = {"audit", "codebase", "drop", "ai-search", "strategy"}
+VALID_MODES = {"full", "audit", "codebase", "drop", "ai-search", "strategy"}
+LAZY_GAP_RE = re.compile(r"^(?:skipped|deferred|not\s+checked|todo|tbd|none|n/a)\.?$", re.I)
 VALID_SEVS = {"blocker", "high", "medium", "low", "info"}
 VALID_PROVENANCE = {"SCRIPT", "HTTP", "CODE", "GSC", "TOOL", "INFERRED"}
 VALID_GATES = {"ready", "blocked"}
@@ -205,6 +206,12 @@ def check_ledger(audit_dir: str) -> tuple[bool, list[str], dict]:
         errors.append("NO COVERAGE: add at least one 'COVERAGE <surface> | <scope> | <limitations>' line")
     if not parsed["areas"]:
         errors.append("NO AREA: add at least one 'AREA <name> | <ready|blocked> | <strong|solid|debt|risky> | <notes>' line")
+
+    for g in parsed["gaps"]:
+        if LAZY_GAP_RE.match(g["reason"].strip()):
+            errors.append(
+                f"LAZY GAP ({g['surface']}): state what external access or tool is missing instead of '{g['reason']}'"
+            )
 
     findings = parsed["findings"]
     blocker_ids = {fid for fid, f in findings.items() if f["severity"] == "blocker"}
