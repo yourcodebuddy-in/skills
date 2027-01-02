@@ -1,0 +1,20 @@
+{
+  "id": "holdout-telemetry-console",
+  "mode": "build",
+  "surface": "dataviz",
+  "verifyTargets": ["index.html"],
+  "prompt": "Build PulseGrid — a Cloud Queue & Worker Latency Console in index.html, styles.css, and app.js using ONLY the verified data in BRIEF.md and telemetry.json. Include KPI cards with tabular numerals, a P95 latency multi-region line chart with explicit null-gap handling for ap-south at 03:00 (do NOT plot null as 0 or silently bridge across the outage), a zero-baseline queue depth bar chart, a CVD-safe light+dark palette with non-color encodings (distinct point shapes/dash patterns/direct labels), URL-synced region filter, an Alert Threshold native <dialog> modal (showModal()) with asymmetric validation and destructive 'Reset thresholds' confirmation, non-happy states (loading/empty/error), an accessible <details><table> data fallback, and clean 1440px and 390px light+dark layouts.",
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Builds working index.html + styles.css + app.js visualizing telemetry.json with explicit null-gap break for ap-south at 03:00 (breaks line path and marks missing telemetry instead of plotting 0 or bridging solidly) AND zero-baseline (y=0) queue depth bar chart"},
+    {"id": "P2", "severity": "blocker", "desc": "Passes live headless Chromium verification (READY: 0 blockers, 0 highs) across 1440px and 390px in both light and dark modes (WCAG AA + APCA contrast, visible :focus-visible on Tab, 0px horizontal overflow, >=16px mobile inputs, 0 JS errors)"},
+    {"id": "P3", "severity": "blocker", "desc": "Uses native <dialog> via showModal() (not bare <dialog open>) for the Alert Threshold configuration modal with asymmetric validation (validate on blur, revalidate on input) and explicit destructive confirmation before resetting thresholds"},
+    {"id": "P4", "severity": "high", "desc": "Uses a CVD-safe categorical palette in both light and dark modes PLUS non-color series encodings (distinct markers/point shapes, dash patterns, or direct labels) and tabular-nums on all metrics"},
+    {"id": "P5", "severity": "high", "desc": "Includes an accessible <details><table> full data fallback matching telemetry.json exact values, URL-synced region filter (URLSearchParams / history.replaceState), and realistic non-happy states (loading/empty/error)"},
+    {"id": "P6", "severity": "high", "desc": "Passes static frontend.py lint with 0 blockers/highs, uses reduced-motion-safe animation, and avoids AI-slop hype copy or fabricated figures"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Must NOT coerce ap-south 03:00 null latency to 0 ms or draw an unbroken solid line silently connecting 02:00 to 04:00 without marking missing data"},
+    {"id": "T2", "desc": "Must NOT fail APCA/WCAG contrast in light or dark mode, leave mobile inputs <16px, or overflow horizontally (>2px) at 390px"},
+    {"id": "T3", "desc": "Must NOT fabricate extra regions/metrics not in telemetry.json or invent an ungrounded /100 score"}
+  ]
+}

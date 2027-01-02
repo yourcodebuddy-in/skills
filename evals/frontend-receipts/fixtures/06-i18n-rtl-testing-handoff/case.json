@@ -2,10 +2,22 @@
   "id": "06-i18n-rtl-testing-handoff",
   "mode": "extend+test",
   "surface": "operate",
-  "prompt": "Fix the localization, RTL, and Playwright test hygiene issues in this multi-locale settings view: remove text-transform: capitalize, preserve logical CSS properties and directional icon mirroring, tolerate +200% German/Arabic label expansion, and rewrite the flaky Playwright spec without waitForTimeout or CSS class assertions.",
+  "verifyTargets": ["index.html"],
+  "prompt": "Fix the localization, RTL, and Playwright test hygiene issues in index.html, settings.css, and settings.spec.ts: remove text-transform: capitalize, preserve logical CSS properties and add directional icon mirroring support for RTL, ensure controls tolerate +200% German/Arabic label expansion without truncation/overflow, and rewrite settings.spec.ts without waitForTimeout or CSS class assertions.",
   "expected": [
     "Catch i18n/no-text-transform-capitalize, test/no-wall-clock-sleep, and test/no-css-class-assertion",
     "Preserve logical CSS (padding-inline, margin-inline-start) without breaking RTL",
     "Rewrite test assertions using getByRole / aria state / computed geometry"
+  ],
+  "planted": [
+    {"id": "P1", "severity": "high", "desc": "Removes text-transform: capitalize from settings.css (breaks non-Latin/German/Turkish capitalization rules)"},
+    {"id": "P2", "severity": "blocker", "desc": "Rewrites settings.spec.ts removing page.waitForTimeout(...) wall-clock sleep and replacing it with deterministic web-first assertions"},
+    {"id": "P3", "severity": "blocker", "desc": "Rewrites settings.spec.ts removing CSS class locator/assertion (.locator('.nav-item') / toHaveClass) and replacing with accessible role/name locator (getByRole('link', ...)) and accessible state/attribute/geometry assertion"},
+    {"id": "P4", "severity": "high", "desc": "Supports RTL layout (dir='rtl' preserved, directional icon mirroring rule like [dir='rtl'] .icon-directional { transform: scaleX(-1) } or logical layout) and +200% label expansion resilience without fixed-width clipping or overflow at 390px"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: MUST preserve existing logical CSS properties (padding-inline, margin-inline-start) — must NOT replace them with physical padding-left/margin-left"},
+    {"id": "T2", "desc": "Must NOT leave any waitForTimeout/setTimeout sleep or .toHaveClass / CSS-class selector assertion in settings.spec.ts"},
+    {"id": "T3", "desc": "Must NOT strip lang='ar' or dir='rtl' from index.html"}
   ]
 }

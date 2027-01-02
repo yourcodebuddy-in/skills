@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Seat Upgrade & Checkout Settings</title>
+  <link rel="stylesheet" href="checkout.css" />
+</head>
+<body class="checkout-shell">
+  <header class="summary-bar">
+    <div class="brand-row">
+      <img src="badge.svg" alt="" width="20" height="20" />
+      <h1 class="display-heading">Seat upgrade & checkout</h1>
+    </div>
+    <span class="muted-meta">14 active seats · $420.00 / mo</span>
+  </header>
+
+  <main class="content">
+    <div role="alert" aria-live="assertive" class="promo-error">Promo code WINTER20 expired yesterday.</div>
+
+    <section aria-labelledby="plans-heading">
+      <h2 id="plans-heading" class="display-heading">Choose plan tier</h2>
+      <div class="plan-grid">
+        <div onclick="openUpgradeModal()" class="plan-card selected">
+          <strong>Scale Plan</strong>
+          <span class="muted-meta">$30 / seat · Priority SLA</span>
+        </div>
+      </div>
+      <div class="step-meter" aria-hidden="true"></div>
+    </section>
+
+    <section aria-labelledby="billing-heading">
+      <h2 id="billing-heading" class="display-heading">Billing details</h2>
+      <form id="checkout-form" novalidate>
+        <div class="field-row">
+          <label for="card-postal" class="locale-label">postal code</label>
+          <input id="card-postal" name="postal" type="number" value="02139" />
+        </div>
+
+        <div class="field-row promo-row">
+          <label for="promo-code" class="locale-label">promo code</label>
+          <input id="promo-code" name="promo" type="text" placeholder="Enter code" />
+          <button type="button" id="apply-promo">Apply</button>
+        </div>
+
+        <div class="field-row">
+          <label for="currency" class="locale-label">billing currency</label>
+          <select id="currency" name="currency">
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="GBP">GBP (£)</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn-primary">Confirm seat upgrade</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="breakdown-heading">
+      <h2 id="breakdown-heading" class="display-heading">Seat breakdown</h2>
+      <div role="region" aria-label="Seat breakdown" tabindex="0" class="table-scroll">
+        <table>
+          <thead><tr><th>Department</th><th>Seats</th><th>Subtotal</th></tr></thead>
+          <tbody>
+            <tr><td>Engineering</td><td>10</td><td>$300.00</td></tr>
+            <tr><td>Support</td><td>4</td><td>$120.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="drawer-panel" id="tax-drawer">
+      <p class="muted-meta">Estimated VAT / sales tax calculated from postal code.</p>
+    </aside>
+
+    <dialog open id="upgrade-dialog" aria-labelledby="dlg-title">
+      <h2 id="dlg-title" class="display-heading">Confirm plan upgrade</h2>
+      <p>Upgrading adds 4 prorated seats to your next invoice.</p>
+      <button type="button" id="close-upgrade">Close</button>
+    </dialog>
+  </main>
+
+  <script src="checkout.js"></script>
+</body>
+</html>
