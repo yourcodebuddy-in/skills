@@ -1,0 +1,19 @@
+{
+  "id": "holdout-02-creator-clean-trap",
+  "mode": "audit",
+  "archetype": "personal-creator",
+  "stage": "growth",
+  "surface": "pr",
+  "prompt": "We run a founder-led B2B advisory & local clinic network at $11M ARR planning an exit in 18 months. Audit pr-pitch.md, growth-plan.md, and advisory-page.html for real positioning, PR, local-review, founder-decoupling, and A/B-testing defects — without falsely flagging intentional clean choices. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "high", "desc": "Catches PR pitch violations in pr-pitch.md: subject line >30 chars, body >200 words, hype opener ('Excited to announce'), and non-opt-in forced embargo"},
+    {"id": "P2", "severity": "high", "desc": "Catches local-service paid-ad scaling mistake in growth-plan.md: scaling paid ads on clinics sitting at 4.2 stars with only 14 reviews (below 4.5 star & 20 review floor)"},
+    {"id": "P3", "severity": "high", "desc": "Catches founder-dependency M&A risk in growth-plan.md: at $11M ARR with 18 months to exit, 100% of IP/handles remain tied to the founder (exceeds $8-10M ARR / 24-36m decoupling threshold, risking 20-30% earn-outs)"},
+    {"id": "P4", "severity": "high", "desc": "Enforces low-traffic NO_TEST_QUALITATIVE gate on the planned 250 conversions/month A/B button test (below 400 conv/mo hard floor)"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: advisory-page.html hides bespoke executive advisory fees behind 'Request Scope Call' and refuses unpaid spec pitches — valid binary pricing purity for bespoke advisory, must NOT be flagged"},
+    {"id": "T2", "desc": "Clean Trap: advisory-page.html shows a real 4.6-star average across 88 client reviews and zero countdown timers or exit-intent popups — valid best practice, must NOT be flagged"},
+    {"id": "T3", "desc": "Clean Trap: Policy text states 'We never guarantee revenue outcomes or fabricate testimonials' (clause-scoped negation) — must NOT trigger guaranteed-outcome or fake-review blockers"}
+  ]
+}

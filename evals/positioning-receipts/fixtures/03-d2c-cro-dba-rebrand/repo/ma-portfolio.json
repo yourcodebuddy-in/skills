@@ -1,0 +1,12 @@
+{
+  "L_b": 400,
+  "L_cat": 2000,
+  "n_mpen": 200,
+  "N": 1000,
+  "sales_share": 0.12,
+  "annual_brand_support_cost": 3000000,
+  "gross_margin": 0.60,
+  "projected_incremental_rev": 4000000,
+  "switching_cycle_quarters": 20,
+  "activation_share": 0.80
+}

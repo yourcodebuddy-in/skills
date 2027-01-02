@@ -1,0 +1,6 @@
+{
+  "pdp_baseline_cvr": 0.02,
+  "pdp_weekly_visitors": 2100,
+  "proposed_mde": 0.20,
+  "prior_split_test": {"control_n": 440, "variant_n": 560}
+}

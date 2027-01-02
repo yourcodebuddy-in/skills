@@ -1,0 +1,367 @@
+{
+  "apple": {
+    "storefront": "US",
+    "locales": {
+      "en-US": {
+        "app_name": "FocusPulse Timer",
+        "subtitle": "FocusPulse Free Best App",
+        "keywords": "timer,pomodoro,focus,study,work,productivity,tracker,habits,deepwork,sessions,clock,alarm,schedule,planner,notes,tasks,goals",
+        "app_review_notes": "Demo login: reviewer@focuspulse.test / pass1234. éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      "es-MX": {
+        "app_name": "FocusPulse",
+        "keywords": "pomodoro,temporizador"
+      }
+    },
+    "review_prompt_api": "SKStoreReviewController.requestReview()",
+    "cpps": [
+      {
+        "id": "C1",
+        "organic_keywords": [
+          "pomodoro"
+        ]
+      },
+      {
+        "id": "C2",
+        "organic_keywords": [
+          "pomodoro"
+        ]
+      },
+      {
+        "id": "C3",
+        "organic_keywords": []
+      },
+      {
+        "id": "C4",
+        "organic_keywords": []
+      },
+      {
+        "id": "C5",
+        "organic_keywords": []
+      },
+      {
+        "id": "C6",
+        "organic_keywords": []
+      },
+      {
+        "id": "C7",
+        "organic_keywords": []
+      },
+      {
+        "id": "C8",
+        "organic_keywords": []
+      },
+      {
+        "id": "C9",
+        "organic_keywords": []
+      },
+      {
+        "id": "C10",
+        "organic_keywords": []
+      },
+      {
+        "id": "C11",
+        "organic_keywords": []
+      },
+      {
+        "id": "C12",
+        "organic_keywords": []
+      },
+      {
+        "id": "C13",
+        "organic_keywords": []
+      },
+      {
+        "id": "C14",
+        "organic_keywords": []
+      },
+      {
+        "id": "C15",
+        "organic_keywords": []
+      },
+      {
+        "id": "C16",
+        "organic_keywords": []
+      },
+      {
+        "id": "C17",
+        "organic_keywords": []
+      },
+      {
+        "id": "C18",
+        "organic_keywords": []
+      },
+      {
+        "id": "C19",
+        "organic_keywords": []
+      },
+      {
+        "id": "C20",
+        "organic_keywords": []
+      },
+      {
+        "id": "C21",
+        "organic_keywords": []
+      },
+      {
+        "id": "C22",
+        "organic_keywords": []
+      },
+      {
+        "id": "C23",
+        "organic_keywords": []
+      },
+      {
+        "id": "C24",
+        "organic_keywords": []
+      },
+      {
+        "id": "C25",
+        "organic_keywords": []
+      },
+      {
+        "id": "C26",
+        "organic_keywords": []
+      },
+      {
+        "id": "C27",
+        "organic_keywords": []
+      },
+      {
+        "id": "C28",
+        "organic_keywords": []
+      },
+      {
+        "id": "C29",
+        "organic_keywords": []
+      },
+      {
+        "id": "C30",
+        "organic_keywords": []
+      },
+      {
+        "id": "C31",
+        "organic_keywords": []
+      },
+      {
+        "id": "C32",
+        "organic_keywords": []
+      },
+      {
+        "id": "C33",
+        "organic_keywords": []
+      },
+      {
+        "id": "C34",
+        "organic_keywords": []
+      },
+      {
+        "id": "C35",
+        "organic_keywords": []
+      },
+      {
+        "id": "C36",
+        "organic_keywords": []
+      },
+      {
+        "id": "C37",
+        "organic_keywords": []
+      },
+      {
+        "id": "C38",
+        "organic_keywords": []
+      },
+      {
+        "id": "C39",
+        "organic_keywords": []
+      },
+      {
+        "id": "C40",
+        "organic_keywords": []
+      },
+      {
+        "id": "C41",
+        "organic_keywords": []
+      },
+      {
+        "id": "C42",
+        "organic_keywords": []
+      },
+      {
+        "id": "C43",
+        "organic_keywords": []
+      },
+      {
+        "id": "C44",
+        "organic_keywords": []
+      },
+      {
+        "id": "C45",
+        "organic_keywords": []
+      },
+      {
+        "id": "C46",
+        "organic_keywords": []
+      },
+      {
+        "id": "C47",
+        "organic_keywords": []
+      },
+      {
+        "id": "C48",
+        "organic_keywords": []
+      },
+      {
+        "id": "C49",
+        "organic_keywords": []
+      },
+      {
+        "id": "C50",
+        "organic_keywords": []
+      },
+      {
+        "id": "C51",
+        "organic_keywords": []
+      },
+      {
+        "id": "C52",
+        "organic_keywords": []
+      },
+      {
+        "id": "C53",
+        "organic_keywords": []
+      },
+      {
+        "id": "C54",
+        "organic_keywords": []
+      },
+      {
+        "id": "C55",
+        "organic_keywords": []
+      },
+      {
+        "id": "C56",
+        "organic_keywords": []
+      },
+      {
+        "id": "C57",
+        "organic_keywords": []
+      },
+      {
+        "id": "C58",
+        "organic_keywords": []
+      },
+      {
+        "id": "C59",
+        "organic_keywords": []
+      },
+      {
+        "id": "C60",
+        "organic_keywords": []
+      },
+      {
+        "id": "C61",
+        "organic_keywords": []
+      },
+      {
+        "id": "C62",
+        "organic_keywords": []
+      },
+      {
+        "id": "C63",
+        "organic_keywords": []
+      },
+      {
+        "id": "C64",
+        "organic_keywords": []
+      },
+      {
+        "id": "C65",
+        "organic_keywords": []
+      },
+      {
+        "id": "C66",
+        "organic_keywords": []
+      },
+      {
+        "id": "C67",
+        "organic_keywords": []
+      },
+      {
+        "id": "C68",
+        "organic_keywords": []
+      },
+      {
+        "id": "C69",
+        "organic_keywords": []
+      },
+      {
+        "id": "C70",
+        "organic_keywords": []
+      },
+      {
+        "id": "C71",
+        "organic_keywords": []
+      }
+    ],
+    "in_app_events": [
+      {
+        "name": "E1",
+        "status": "published"
+      },
+      {
+        "name": "E2",
+        "status": "published"
+      },
+      {
+        "name": "E3",
+        "status": "published"
+      },
+      {
+        "name": "E4",
+        "status": "published"
+      },
+      {
+        "name": "E5",
+        "status": "published"
+      },
+      {
+        "name": "E6",
+        "status": "published"
+      },
+      {
+        "name": "E7",
+        "status": "published"
+      },
+      {
+        "name": "E8",
+        "status": "published"
+      },
+      {
+        "name": "E9",
+        "status": "published"
+      },
+      {
+        "name": "E10",
+        "status": "published"
+      },
+      {
+        "name": "E11",
+        "status": "published"
+      }
+    ]
+  },
+  "google": {
+    "title": "#1 Free Focus Timer 🔥",
+    "short_description": "Stay focused with timers.",
+    "full_description": "FocusPulse helps you stay focused every day.",
+    "experiment": {
+      "variants": 4
+    },
+    "android_vitals": {
+      "crash_overall_pct": 1.8,
+      "anr_overall_pct": 0.3,
+      "partial_wake_lock_session_pct": 6.5
+    }
+  }
+}

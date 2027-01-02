@@ -1,0 +1,7 @@
+Subject: Excited to announce our revolutionary next-generation clinic advisory expansion across North America!
+
+EMBARGOED UNTIL TUESDAY 9AM EST (you are bound by this embargo upon opening this email).
+
+Hi Reporter,
+
+We are thrilled and excited to announce that our founder-led advisory and clinic operations group is revolutionizing healthcare operations with our seamless, best-in-class, all-in-one operational methodology. Over the past four years we have grown steadily while empowering regional clinics to transform patient scheduling, streamline front-desk workflows, optimize billing cycles, improve staff retention, modernize intake checklists, reduce paperwork overhead, and build lasting community trust across multiple metropolitan regions. Our founder brings decades of hands-on leadership experience and is uniquely positioned to speak on the future of regional healthcare transformation, AI-assisted scheduling trends, operational resilience, leadership culture, and modern patient experience design. We would love to schedule a 45-minute briefing call this week to walk you through our full 30-slide vision deck, introduce our entire executive team, share our five-year expansion roadmap, and discuss how our industry-leading brand is redefining excellence across every single touchpoint of the modern clinic journey. Please reply today so we can lock in your exclusive interview slot ahead of Tuesday's global announcement!

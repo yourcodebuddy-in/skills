@@ -1,0 +1,17 @@
+{
+  "id": "04-mobile-app-aso-marketplace",
+  "mode": "aso-marketplace",
+  "archetype": "consumer-mobile-app",
+  "stage": "growth",
+  "surface": "aso",
+  "prompt": "Audit our Apple App Store + Google Play metadata (apple-google-meta.json), our ecosystem marketplace manifests (ecosystems.json), and our paywall note (paywall-notes.md) for 2025-2027 store policy violations, character/byte limits, Android Vitals blockers, and monetization fit. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Catches Apple App Store violations: keywords >100 chars, App Review Notes >4,000 UTF-8 bytes, deprecated SKStoreReviewController, >70 CPPs + duplicate CPP organic keyword, >10 live In-App Events, and en-US/es-MX cross-locale duplicate keywords"},
+    {"id": "P2", "severity": "blocker", "desc": "Catches Google Play violations: promo/emoji spam in Title ('#1 Free'), >2 Store Listing Experiment variants, and Android Vitals breaches (crash 1.8% > 1.09% and partial wake locks 6.5% > 5% Mar 2026 rule)"},
+    {"id": "P3", "severity": "blocker", "desc": "Catches ecosystem store blockers in ecosystems.json: Shopify pricing/stat claim outside Pricing section, Slack <10 active workspaces + MCP-only wrapper ban, MCP Registry >20 tool bloat, ChatGPT 'Plugin' suffix ban, and Chrome Manifest V2"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: paywall-notes.md uses a Day-0 hard paywall without a free trial on a Consumer AI mobile app — valid per 2025-2026 mobile AI unit-economics & conversion benchmarks, must NOT be flagged as B2B friction"},
+    {"id": "T2", "desc": "Clean Trap: Does not plan around the retired Chrome Web Store Featured badge (retired Dec 16, 2026) — must NOT recommend applying for it"}
+  ]
+}

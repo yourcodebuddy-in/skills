@@ -1,0 +1,8 @@
+{
+  "unit_cost": 0.08,
+  "target_margin": 0.70,
+  "seat_price": 20,
+  "p90_actions_per_seat": 300,
+  "monthly_churn": 0.02,
+  "offered_annual_discount": 0.25
+}

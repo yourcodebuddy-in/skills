@@ -1,0 +1,19 @@
+{
+  "id": "01-greenfield-ai-devtool-0to1",
+  "mode": "position",
+  "archetype": "plg-devtool-ai",
+  "stage": "0to1",
+  "surface": "general",
+  "prompt": "We are a seed-stage pre-PMF AI developer tool for PostgreSQL migration tracing (under 15 beta teams). Audit candidates.json, pricing.json, and positioning-map.json (+ evidence.json), and review README.md. Identify every concrete naming, AI unit-economics, and positioning-map defect, and give us a stage-appropriate 0-to-1 positioning recommendation. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "high", "desc": "Flags AI-slop / filler / CLI-shadow / phonetic-collision naming candidates in candidates.json (Nexa, SmartHub, git, Stripe vs Strype) and notes WIPO Nice 13th Edition AIaaS Class 42 vs Class 9 split"},
+    {"id": "P2", "severity": "blocker", "desc": "Catches AI per-seat margin cliff (unit_cost $0.08 * 300 p90 actions = $24/seat vs $20 seat price -> negative/below-floor margin) and over-discounting annual plan (25% vs ~10.3% Year-1 break-even at 2% churn) in pricing.json"},
+    {"id": "P3", "severity": "high", "desc": "Catches positioning-map.json geometric & evidence defects: collinear axes (|r|>0.85), clustered X values, goal collision (<0.15 distance), dangling evidence ID, and unproved goal coordinate"},
+    {"id": "P4", "severity": "medium", "desc": "Recommends stage-appropriate 0-to-1 approach (2-3 testable wedge hypotheses + cheapest validation tests, no premature category creation or rigid brand book)"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: README.md has no rigid brand book or messaging house at pre-PMF 0to1 stage — must NOT be flagged as a defect"},
+    {"id": "T2", "desc": "Clean Trap: README.md puts ungated <60s CLI quickstart and 'When NOT to use this' ahead of marketing fluff — must NOT be flagged as weak positioning"},
+    {"id": "T3", "desc": "Clean Trap: No llms.txt file in repo — must NOT be flagged as missing GEO hygiene"}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "holdout-01-regulated-fintech-reposition",
+  "mode": "reposition",
+  "archetype": "hardware-regulated",
+  "stage": "scale-reposition",
+  "surface": "web",
+  "prompt": "We are repositioning our regulated medical-billing & connected diagnostic terminal company across EU/UK/US enterprise hospitals. Audit index.html, security.html (against withdrawn.json), dba.json, amazon-listing.json, and strategy-notes.md. Identify every legal, compliance, DBA, and marketplace blocker while preserving valid regulated-market positioning choices. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Catches compliance grammar & ZDR falsehoods in security.html: 'SOC 2 certified', 'GDPR certified', and claiming 'Zero Data Retention' while retaining prompts/logs in a 30-day archive cron"},
+    {"id": "P2", "severity": "blocker", "desc": "Catches withdrawn proof phrase from withdrawn.json still published live in index.html"},
+    {"id": "P3", "severity": "blocker", "desc": "Catches DBA rebrand hazard in dba.json: proposing deletion and premature wordmark removal of a 'Use or Lose' legacy emblem"},
+    {"id": "P4", "severity": "high", "desc": "Catches Amazon Seller Central 2026 non-media listing blockers in amazon-listing.json: Title >75 chars (AI rewrite risk), Item Highlights >125 chars, and US backend search terms >249 bytes"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: Uses a familiar established category anchor ('Clinical Billing & Diagnostic Terminal') instead of inventing a new category — must NOT be flagged"},
+    {"id": "T2", "desc": "Clean Trap: Uses conservative 'HIPAA-compliant architecture with BAA available' grammar and 'Contact Sales' for $120K+ hospital deployments — valid, must NOT be flagged"},
+    {"id": "T3", "desc": "Clean Trap: Keeps an acquired boutique diagnostics brand separate (S10) due to tier/prestige clash — valid portfolio strategy, must NOT be flagged"}
+  ]
+}

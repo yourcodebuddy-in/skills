@@ -1,0 +1,22 @@
+{
+  "elicitation_mode": "open_ended_unprompted",
+  "decoy_asset_included": true,
+  "decoy_fame_rate": 0.05,
+  "non_buyer_share": 0.65,
+  "n_category_buyers": 400,
+  "is_rebrand_wave": true,
+  "assets": [
+    {
+      "name": "Legacy Owl Icon",
+      "target_mentions": 260,
+      "any_brand_mentions": 300,
+      "proposed_wordmark_removal": true,
+      "proposed_delete": true
+    },
+    {
+      "name": "Forest Green Lid",
+      "target_mentions": 220,
+      "any_brand_mentions": 500
+    }
+  ]
+}

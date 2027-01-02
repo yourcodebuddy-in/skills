@@ -1,0 +1,10 @@
+{
+  "primary_hex": "#1a73e8",
+  "rendered_hex": "#4a93ff",
+  "competitor_colors": [{"name": "RivalRoast", "hex": "#1b74e9"}],
+  "contrast_pairs": [{"fg": "#999999", "bg": "#ffffff", "min_ratio": 4.5}],
+  "portfolio_skus": [
+    {"elements": [1, 0, 0, 0]},
+    {"elements": [1, 1, 0, 0]}
+  ]
+}

@@ -1,0 +1,7 @@
+segment,account,arr,churned
+midmarket,A1,100000,0
+midmarket,A2,100000,0
+enterprise,WhaleCo,400000,0
+smb,S1,10000,1
+smb,S2,10000,1
+smb,S3,10000,0
