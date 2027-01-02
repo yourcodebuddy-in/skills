@@ -1,0 +1,15 @@
+Date,Campaign Name,Ad Name,Currency,Amount Spent,Impressions,Reach,Frequency,Outbound Clicks,Landing Page Views,Purchases,Purchase Conversion Value,Result Indicator
+2026-11-09,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,30303,1.65,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-10,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,30120,1.66,1005,884,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-11,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,30488,1.64,995,876,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-12,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,29940,1.67,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-13,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,30303,1.65,1010,889,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-14,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,29762,1.68,990,871,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-15,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1000.00,50000,30120,1.66,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-16,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29586,1.69,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-17,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29412,1.70,1005,884,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-18,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29762,1.68,995,876,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-19,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29240,1.71,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-20,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29586,1.69,1010,889,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-21,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29412,1.70,990,871,25,3625.00,actions:offsite_conversion.fb_pixel_purchase
+2026-11-22,Prospecting_CBO_Core,Merino_Crewneck_UGC_V1,USD,1350.00,50000,29586,1.69,1000,880,25,3625.00,actions:offsite_conversion.fb_pixel_purchase

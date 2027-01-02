@@ -1,0 +1,83 @@
+{
+  "exportFormatVersion": 2,
+  "containerVersion": {
+    "name": "Cedar and Loom Web v14",
+    "containerId": "90128374",
+    "trigger": [
+      {
+        "triggerId": "10",
+        "name": "All Pages",
+        "type": "PAGEVIEW"
+      },
+      {
+        "triggerId": "20",
+        "name": "Order Confirmed",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              { "key": "arg0", "value": "{{_event}}" },
+              { "key": "arg1", "value": "purchase" }
+            ]
+          }
+        ]
+      }
+    ],
+    "tag": [
+      {
+        "tagId": "1",
+        "name": "GA4 Configuration",
+        "type": "gaawc",
+        "paused": false,
+        "parameter": [
+          { "key": "measurementId", "value": "G-CL84729103" }
+        ],
+        "firingTriggerId": ["10"]
+      },
+      {
+        "tagId": "2",
+        "name": "Google Ads Purchase - Primary",
+        "type": "awct",
+        "paused": false,
+        "parameter": [
+          { "key": "conversionId", "value": "AW-847291034" },
+          { "key": "conversionLabel", "value": "AbCdEf12345" }
+        ],
+        "firingTriggerId": ["20"]
+      },
+      {
+        "tagId": "3",
+        "name": "Google Ads Purchase - Agency Copy",
+        "type": "awct",
+        "paused": false,
+        "parameter": [
+          { "key": "conversionId", "value": "AW-847291034" },
+          { "key": "conversionLabel", "value": "AbCdEf12345" }
+        ],
+        "firingTriggerId": ["20"]
+      },
+      {
+        "tagId": "4",
+        "name": "Legacy Google Ads Purchase 2024",
+        "type": "awct",
+        "paused": true,
+        "parameter": [
+          { "key": "conversionId", "value": "AW-847291034" },
+          { "key": "conversionLabel", "value": "LegacyOld999" }
+        ],
+        "firingTriggerId": ["20"]
+      },
+      {
+        "tagId": "5",
+        "name": "Legacy Meta Pixel HTML 2024",
+        "type": "html",
+        "paused": true,
+        "parameter": [
+          { "key": "html", "value": "<script>fbq('init', '9999999999'); fbq('track', 'PageView');</script>" }
+        ],
+        "firingTriggerId": ["10"]
+      }
+    ]
+  }
+}

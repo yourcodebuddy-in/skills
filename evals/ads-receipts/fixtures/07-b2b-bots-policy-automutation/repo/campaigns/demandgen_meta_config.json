@@ -1,0 +1,41 @@
+{
+  "workspace_vertical": "regulated_health_finance_benefits",
+  "google_demand_gen_update": {
+    "campaign_id": "21904811234",
+    "network_settings": {
+      "target_content_network": false
+    },
+    "ad_group_ad_asset_automation_settings": [
+      {
+        "asset_automation_type": "GENERATE_DESIGN_VERSIONS_FOR_IMAGES",
+        "asset_automation_status": "OPTED_OUT"
+      },
+      {
+        "asset_automation_type": "GENERATE_LANDING_PAGE_PREVIEW",
+        "asset_automation_status": "OPTED_OUT"
+      }
+    ],
+    "notes": "Partial update payload sending 2 of 7 asset automation fields; other 5 fields omitted from array."
+  },
+  "meta_advantage_plus_creative": {
+    "ad_account_id": "act_490128374",
+    "ad_id": "120219837461200",
+    "regulated_compliance_review_required": true,
+    "degrees_of_freedom_spec": {
+      "creative_features_spec": {
+        "text_optimizations": {
+          "enroll_status": "OPT_IN"
+        },
+        "image_text_overlay": {
+          "enroll_status": "OPT_IN"
+        },
+        "enhance_cta": {
+          "enroll_status": "OPT_IN"
+        },
+        "adapt_to_placement": {
+          "enroll_status": "OPT_IN"
+        }
+      }
+    }
+  }
+}

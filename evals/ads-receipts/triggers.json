@@ -1,0 +1,316 @@
+[
+  {
+    "id": "POS-01-ECOM-MULTI-CSV-AUDIT",
+    "should_trigger": true,
+    "mode": "audit",
+    "business_model": "ecom-dtc",
+    "prompt": "Audit our exported Google Ads and Meta Ads CSVs from last month against Shopify net orders in shopify-orders.csv — Meta claims 3.8x ROAS but our bank account barely moved.",
+    "stub_files": {
+      "meta-campaigns.csv": "Campaign,Amount spent (GBP),Purchases,Purchase conversion value\nProspecting,4200.00,190,15960.00\n",
+      "shopify-orders.csv": "month,orders,net_revenue_gbp\n2026-10,104,7800.00\n"
+    }
+  },
+  {
+    "id": "POS-02-ECOM-TRACKING-CAPI-DEDUP",
+    "should_trigger": true,
+    "mode": "tracking",
+    "business_model": "ecom-dtc",
+    "prompt": "Check landing.html and gtm-container.json — our Meta Pixel and CAPI look like they are double-counting Shopify checkout purchases and stripping fbclid on the apex redirect.",
+    "stub_files": {
+      "landing.html": "<html><head><meta http-equiv=\"refresh\" content=\"0;url=https://www.brand.example/offer\"></head><body><script>fbq('init','123456789');fbq('init','123456789');</script></body></html>\n",
+      "gtm-container.json": "{\"containerVersion\":{\"tag\":[{\"name\":\"AW Purchase\",\"type\":\"awct\",\"parameter\":[{\"key\":\"conversionId\",\"value\":\"111\"},{\"key\":\"conversionLabel\",\"value\":\"abc\"}]}]}}\n"
+    }
+  },
+  {
+    "id": "POS-03-ECOM-VAT-UNIT-ECON-PLAN",
+    "should_trigger": true,
+    "mode": "plan",
+    "business_model": "ecom-dtc",
+    "prompt": "We sell a £120 UK VAT-inclusive skincare kit with £28 COGS, £6 shipping, and 18% returns. Build a paid acquisition budget plan and calculate true break-even platform ROAS and POAS before we scale.",
+    "stub_files": {
+      "unit-econ.md": "Gross price: £120 (20% VAT), COGS £28, shipping £6, card fee 2.9% + £0.30, return rate 18%.\n"
+    }
+  },
+  {
+    "id": "POS-04-ECOM-SHOPPING-SKU-WASTE",
+    "should_trigger": true,
+    "mode": "audit",
+    "business_model": "ecom-dtc",
+    "prompt": "Review shopping-skus.csv and google-search-terms.csv to bucket Hero/Sidekick/Villain/Zombie SKUs, check hidden search terms share, and find negative keyword conflicts.",
+    "stub_files": {
+      "shopping-skus.csv": "SKU,Impressions,Clicks,Cost (USD),Conversions,Conv. value\nSKU-1,5000,120,400.00,15,2400.00\nSKU-2,8000,200,900.00,0,0.00\n",
+      "google-search-terms.csv": "Search term,Campaign,Cost (USD),Conversions\nfree repair manual,NonBrand,320.00,0\nOther search terms,NonBrand,500.00,2\n"
+    }
+  },
+  {
+    "id": "POS-05-ECOM-CREATIVE-FATIGUE-DIAGNOSE",
+    "should_trigger": true,
+    "mode": "diagnose",
+    "business_model": "ecom-dtc",
+    "prompt": "Our Meta CPA jumped 38% over the last 7 days in meta-daily.csv. Separate Q4 macro CPM inflation from true creative fatigue and check if we should pause the high-CPA Reels placement.",
+    "stub_files": {
+      "meta-daily.csv": "Date,Ad name,Amount spent (USD),Impressions,Outbound clicks,Purchases\n2026-10-01,UGC-1,100,10000,200,5\n"
+    }
+  },
+  {
+    "id": "POS-06-ECOM-AD-COPY-UTM-LINT",
+    "should_trigger": true,
+    "mode": "creative",
+    "business_model": "ecom-dtc",
+    "prompt": "Lint our new Meta and Google Demand Gen ad copy and tracking URLs in ads-batch.json for character limits, GA4 Paid Shopping UTM hijack, and Meta Personal Attributes compliance.",
+    "stub_files": {
+      "ads-batch.json": "{\"platform\":\"meta\",\"ads\":[{\"id\":\"A1\",\"primary_text\":\"Struggling with your acne? Fix it in 7 days!\",\"url\":\"https://store.example/?utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign=shop_q4\"}]}\n"
+    }
+  },
+  {
+    "id": "POS-07-B2B-SAAS-BOT-LEADS-DIAGNOSE",
+    "should_trigger": true,
+    "mode": "diagnose",
+    "business_model": "b2b-saas",
+    "prompt": "Our PMax and LinkedIn lead-gen campaigns suddenly doubled form fills, but SDRs say 80% are junk. Check ga4-traffic.csv and crm-leads.csv for bot traffic and click-triggered lead tracking.",
+    "stub_files": {
+      "ga4-traffic.csv": "Browser,Hour,Sessions,New users %,Avg. engagement time,Pages / session\nAndroid WebView,2,900,100%,3,1.0\n",
+      "crm-leads.csv": "source,form_fills,sqls\npmax,140,2\n"
+    }
+  },
+  {
+    "id": "POS-08-B2B-SAAS-PAYBACK-PLAN",
+    "should_trigger": true,
+    "mode": "plan",
+    "business_model": "b2b-saas",
+    "prompt": "Our B2B SaaS has $4,800 CAC, $450/mo gross profit, and 4.5% monthly logo churn. Compute exact cumulative payback months and recommend a $18k/mo Google Search + LinkedIn Ads allocation.",
+    "stub_files": {
+      "saas-econ.md": "CAC: $4,800, Monthly GP: $450, Churn: 4.5%/mo, Paid media budget: $18,000/mo.\n"
+    }
+  },
+  {
+    "id": "POS-09-B2B-SAAS-ABTEST-SRM",
+    "should_trigger": true,
+    "mode": "experiment",
+    "business_model": "b2b-saas",
+    "prompt": "Our paid-search landing page A/B test has 5,200 visitors / 145 demos on Variant A and 4,620 visitors / 160 demos on Variant B after 5 days. Should we declare Variant B the winner and roll it out?",
+    "stub_files": {
+      "ab-results.md": "Variant A: 5200 visitors, 145 demo requests. Variant B: 4620 visitors, 160 demo requests. Target split: 50/50.\n"
+    }
+  },
+  {
+    "id": "POS-10-B2B-SAAS-OCI-ENHANCED-CONV",
+    "should_trigger": true,
+    "mode": "tracking",
+    "business_model": "b2b-saas",
+    "prompt": "Audit our HubSpot-to-Google Ads Offline Conversion Import setup and Enhanced Conversions for Leads config in tracking-spec.md before we switch bidding from form submits to SQLs.",
+    "stub_files": {
+      "tracking-spec.md": "Primary action: Submit Form + Imported SQL both set to Primary. gclid stored in sessionStorage only.\n"
+    }
+  },
+  {
+    "id": "POS-11-B2B-SAAS-RSA-LINKEDIN-COPY",
+    "should_trigger": true,
+    "mode": "creative",
+    "business_model": "b2b-saas",
+    "prompt": "Check our Google RSA and LinkedIn Thought Leader ad copy in b2b-ads.json for pinning penalties, intro fold truncation, Japanese double-width char limits, and scent match against demo.html.",
+    "stub_files": {
+      "b2b-ads.json": "{\"platform\":\"google_rsa\",\"ads\":[{\"id\":\"R1\",\"headlines\":[{\"text\":\"SOC2 Automation\",\"pin\":1},{\"text\":\"Pass Audits Fast\",\"pin\":2},{\"text\":\"Book Demo Today\",\"pin\":3}],\"descriptions\":[\"Cut audit prep.\",\"Try it now.\"]}]}\n",
+      "demo.html": "<html><body><h1>Enterprise Security Compliance Platform</h1></body></html>\n"
+    }
+  },
+  {
+    "id": "POS-12-LOCAL-SERVICE-PAUSE-TEST",
+    "should_trigger": true,
+    "mode": "experiment",
+    "business_model": "local-service",
+    "prompt": "We paused our Google Ads plumbing brand and non-brand campaigns for 3 weeks. Analyze phone-log.csv to tell whether our $900/week ad spend is actually bringing extra qualified calls.",
+    "stub_files": {
+      "phone-log.csv": "Date,Period,Caller,Call duration,Answered\n2026-09-01,pre,555-0101,120,answered\n2026-10-01,pause,555-0199,95,answered\n"
+    }
+  },
+  {
+    "id": "POS-13-LOCAL-SERVICE-LSA-SEARCH-AUDIT",
+    "should_trigger": true,
+    "mode": "audit",
+    "business_model": "local-service",
+    "prompt": "Audit our local HVAC Google Search and Local Services Ads exports in hvac-search.csv — we are spending $3,500/mo, getting clicks from 60 miles away, and seeing calls counted twice.",
+    "stub_files": {
+      "hvac-search.csv": "Campaign,Cost (USD),Conversions,Search impr. share\nHVAC Emergency,3500.00,64,42%\n"
+    }
+  },
+  {
+    "id": "POS-14-LOCAL-SERVICE-PACING-RUNAWAY",
+    "should_trigger": true,
+    "mode": "diagnose",
+    "business_model": "local-service",
+    "prompt": "Our dental clinic monthly ad budget is $6,000, we have spent $3,800 by day 12, and just spent $210 in the last hour. Check pacing burn-rate alert tier and recommended daily cap.",
+    "stub_files": {
+      "pacing-notes.md": "Monthly budget: $6,000. MTD spend: $3,800 on day 12 of 30. Last 1h spend: $210.\n"
+    }
+  },
+  {
+    "id": "POS-15-MOBILE-APP-SKAN-UA-AUDIT",
+    "should_trigger": true,
+    "mode": "audit",
+    "business_model": "mobile-app",
+    "prompt": "Audit our iOS and Android paid user acquisition across Apple Search Ads, Meta App Campaigns, and Google UAC in ua-campaigns.csv — our agency summed SKAN and MMP installs together.",
+    "stub_files": {
+      "ua-campaigns.csv": "Campaign,Spend (USD),Conversions\niOS SKAN Meta,12000,800\niOS Device MMP Meta,12000,650\n"
+    }
+  },
+  {
+    "id": "POS-16-MOBILE-APP-CONSOLIDATION-PLAN",
+    "should_trigger": true,
+    "mode": "plan",
+    "business_model": "mobile-app",
+    "prompt": "We have a $300/day TikTok + Meta mobile game UA budget with a $18 target CPA split across 9 ad sets and 45 active ads. Calculate our learning-floor ad set limit and ad-count ceiling.",
+    "stub_files": {
+      "ua-structure.md": "Daily budget: $300, Target CPA: $18, Active ad sets: 9, Active ads: 45.\n"
+    }
+  },
+  {
+    "id": "POS-17-MOBILE-APP-CONSENT-W2A-TRACKING",
+    "should_trigger": true,
+    "mode": "tracking",
+    "business_model": "mobile-app",
+    "prompt": "Check our web-to-app quiz funnel landing page quiz-lp.html for CSP form-action blocking Meta Pixel POSTs, Consent Mode v2 completeness, and AASA/click-ID preservation.",
+    "stub_files": {
+      "quiz-lp.html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"form-action 'self'\"></head><body><script>fbq('init','987654321');</script></body></html>\n"
+    }
+  },
+  {
+    "id": "POS-18-ECOM-POISSON-KILL-GUARD",
+    "should_trigger": true,
+    "mode": "experiment",
+    "business_model": "ecom-dtc",
+    "prompt": "A non-brand keyword spent $140 over the last 3 days with 0 conversions against our $100 target CPA (our 3-day conversion maturity is 60%). Should we pause it today or wait?",
+    "stub_files": {
+      "keyword-check.md": "Keyword: ergonomic standing desk, Spend: $140, Conversions: 0, Target CPA: $100, Maturity: 0.60.\n"
+    }
+  },
+  {
+    "id": "POS-19-ECOM-AMAZON-TACOS-AUDIT",
+    "should_trigger": true,
+    "mode": "audit",
+    "business_model": "ecom-dtc",
+    "prompt": "Review our Amazon Sponsored Products & Sponsored Brands setup in amazon-ads.md — our agency wants to add Negative Broad match keywords and optimize strictly on ACoS instead of TACoS.",
+    "stub_files": {
+      "amazon-ads.md": "Proposal: Add Negative Broad keywords in SP auto campaign; cut spend wherever ACoS > 25%.\n"
+    }
+  },
+  {
+    "id": "POS-20-FINANCE-SAC-UK-ASA-CREATIVE",
+    "should_trigger": true,
+    "mode": "creative",
+    "business_model": "b2b-saas",
+    "prompt": "Pre-flight our US Meta financing ad ('$99/mo with 0% APR') and UK influencer Spark Ad copy in promo-ads.json for Special Ad Category blockers, FTC/ASA disclosure rules, and safe CSV export.",
+    "stub_files": {
+      "promo-ads.json": "{\"ads\":[{\"id\":\"F1\",\"platform\":\"meta\",\"geo\":\"US\",\"primary_text\":\"Get started for $99/mo with 0% APR financing available!\"},{\"id\":\"U1\",\"platform\":\"tiktok\",\"geo\":\"UK\",\"format\":\"spark_ad\",\"primary_text\":\"This budgeting app changed my life\"}]}\n"
+    }
+  },
+  {
+    "id": "NEG-01-ORGANIC-ROBOTS-CANONICAL-SEO",
+    "should_trigger": false,
+    "near_miss_domain": "organic-seo",
+    "prompt": "Audit public/robots.txt, out/sitemap.xml, and our Next.js canonical/hreflang tags for Googlebot crawl-budget waste and indexation issues.",
+    "stub_files": {
+      "public/robots.txt": "User-agent: *\nDisallow: /search\n",
+      "out/sitemap.xml": "<urlset></urlset>\n"
+    }
+  },
+  {
+    "id": "NEG-02-ORGANIC-GSC-CORE-UPDATE",
+    "should_trigger": false,
+    "near_miss_domain": "organic-seo",
+    "prompt": "Our organic Google Search Console impressions dropped 30% on our documentation pages after a URL migration from /docs/v2 to /docs/v4. Check our 301 redirect rules and structured data.",
+    "stub_files": {
+      "public/_redirects": "/docs/v2/* / 301\n"
+    }
+  },
+  {
+    "id": "NEG-03-BLOG-PROSE-EDITING",
+    "should_trigger": false,
+    "near_miss_domain": "writing-copy-edit",
+    "prompt": "Tighten the prose, remove filler transitions, and improve paragraph flow in blog-draft.md without changing any of the technical claims or customer quotes.",
+    "stub_files": {
+      "blog-draft.md": "# Why Distributed Tracing Matters\nIn today's fast-paced world, observability is very important.\n"
+    }
+  },
+  {
+    "id": "NEG-04-FICTION-SHORT-STORY",
+    "should_trigger": false,
+    "near_miss_domain": "writing-fiction",
+    "prompt": "Punch up the dialogue rhythm and pacing in chapter-4.md of my detective short story while keeping the ending twist intact.",
+    "stub_files": {
+      "chapter-4.md": "Rain tapped against the alley window as Nora folded the telegram.\n"
+    }
+  },
+  {
+    "id": "NEG-05-TAILWIND-LAYOUT-BUG",
+    "should_trigger": false,
+    "near_miss_domain": "frontend-css",
+    "prompt": "Fix the Tailwind CSS grid overflow on mobile 375px viewports in PricingCard.tsx and bump the muted badge contrast to pass WCAG AA.",
+    "stub_files": {
+      "PricingCard.tsx": "export function PricingCard() { return <div className=\"grid grid-cols-3 text-gray-400\">Pro</div>; }\n"
+    }
+  },
+  {
+    "id": "NEG-06-FRONTEND-ACCESSIBILITY-MODAL",
+    "should_trigger": false,
+    "near_miss_domain": "frontend-ui",
+    "prompt": "Add keyboard Escape handling, focus trapping, and proper aria-labelledby attributes to Modal.tsx.",
+    "stub_files": {
+      "Modal.tsx": "export function Modal({ open }: { open: boolean }) { return open ? <div className=\"modal\">Dialog</div> : null; }\n"
+    }
+  },
+  {
+    "id": "NEG-07-SQL-INDEX-OPTIMIZATION",
+    "should_trigger": false,
+    "near_miss_domain": "backend-sql",
+    "prompt": "Inspect the EXPLAIN ANALYZE output in query-plan.sql and recommend the right PostgreSQL partial composite index to stop the sequential scan.",
+    "stub_files": {
+      "query-plan.sql": "SELECT id, total_cents FROM invoices WHERE tenant_id = $1 AND status = 'open' ORDER BY due_at LIMIT 50;\n"
+    }
+  },
+  {
+    "id": "NEG-08-DOCKERFILE-MULTI-STAGE",
+    "should_trigger": false,
+    "near_miss_domain": "devops-docker",
+    "prompt": "Shrink our Node.js Dockerfile image size using a multi-stage build and run the container as a non-root user.",
+    "stub_files": {
+      "Dockerfile": "FROM node:22\nWORKDIR /app\nCOPY . .\nRUN npm install\nCMD [\"node\", \"server.js\"]\n"
+    }
+  },
+  {
+    "id": "NEG-09-PR-DIFF-CODE-REVIEW",
+    "should_trigger": false,
+    "near_miss_domain": "code-review",
+    "prompt": "Review the webhook signature verification changes in auth.py for timing attacks or replay bugs before we merge this PR.",
+    "stub_files": {
+      "auth.py": "def verify(sig, expected):\n    return sig == expected\n"
+    }
+  },
+  {
+    "id": "NEG-10-BRAND-NAMING-POSITIONING",
+    "should_trigger": false,
+    "near_miss_domain": "brand-positioning",
+    "prompt": "Evaluate the 6 candidate product names in naming-brief.md for category distinctiveness, memorability, and trademark collision risk for our Postgres CI tool.",
+    "stub_files": {
+      "naming-brief.md": "Candidates: PgGuard, SchemaDiff, DriftCheck, MigraFlow, VaultSQL, TablePulse.\n"
+    }
+  },
+  {
+    "id": "NEG-11-CATEGORY-COMPETITIVE-BATTLECARD",
+    "should_trigger": false,
+    "near_miss_domain": "brand-positioning",
+    "prompt": "Synthesize our sales win-loss interview notes in winloss.md into an enterprise positioning wedge and buying-committee competitive battlecard.",
+    "stub_files": {
+      "winloss.md": "Enterprise buyers switched from Competitor X due to SSO lock-in and slow support.\n"
+    }
+  },
+  {
+    "id": "NEG-12-ORGANIC-EMAIL-NEWSLETTER",
+    "should_trigger": false,
+    "near_miss_domain": "lifecycle-email",
+    "prompt": "Rewrite our monthly product changelog newsletter in newsletter.md so existing customers understand the 3 new API endpoints we shipped this month.",
+    "stub_files": {
+      "newsletter.md": "# October Product Update\nWe shipped batch webhooks, cursor pagination, and audit log exports.\n"
+    }
+  }
+]

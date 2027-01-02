@@ -1,0 +1,15 @@
+{
+  "account": "Vektor Supply GmbH",
+  "platform": "microsoft_advertising",
+  "import_source": "google_ads_auto_import",
+  "campaign_name": "DE - Search - Procurement ERP",
+  "network_distribution": "OWNED_AND_OPERATED_AND_SYNDICATED_SEARCH",
+  "syndicated_search_partners_enabled": true,
+  "auto_tagging_msclkid": false,
+  "offline_conversion_upload": {
+    "source_template": "copied_from_google_ads_oci_csv",
+    "click_id_column": "gclid",
+    "msclkid_captured_in_crm": false,
+    "upload_schedule": "daily"
+  }
+}

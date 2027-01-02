@@ -1,0 +1,15 @@
+Date,Campaign,Ad Name,Currency,Result Indicator,Impressions,Reach,Frequency,Outbound Clicks,Landing Page Views,Cost,Conversions,7d_click,7d_click_1d_view,Conv. Value
+2026-09-17,Meta - EU Prospecting,Grinder - Studio Shot,EUR,actions:offsite_conversion.fb_pixel_purchase,20000,10500,1.9,250,230,200.00,5,4,5,595.00
+2026-09-18,Meta - EU Prospecting,Grinder - Brew Demo,EUR,actions:offsite_conversion.fb_pixel_purchase,20000,10400,1.9,252,232,200.00,5,5,5,595.00
+2026-09-19,Meta - EU Prospecting,Grinder - Espresso Pull,EUR,actions:offsite_conversion.fb_pixel_purchase,19900,10300,1.9,248,228,200.00,5,4,5,595.00
+2026-09-20,Meta - EU Prospecting,Grinder - Studio Shot,EUR,actions:offsite_conversion.fb_pixel_purchase,20100,10550,1.9,250,230,200.00,4,4,4,476.00
+2026-09-21,Meta - EU Prospecting,Grinder - Brew Demo,EUR,actions:offsite_conversion.fb_pixel_purchase,20000,10450,1.9,251,231,200.00,5,4,5,595.00
+2026-09-22,Meta - EU Prospecting,Grinder - Espresso Pull,EUR,actions:offsite_conversion.fb_pixel_purchase,20000,10480,1.9,249,229,200.00,5,5,5,595.00
+2026-09-23,Meta - EU Prospecting,Grinder - Studio Shot,EUR,actions:offsite_conversion.fb_pixel_purchase,20000,10420,1.9,250,230,200.00,5,5,5,595.00
+2026-09-24,Meta - EU Prospecting,Grinder - Brew Demo,EUR,actions:offsite_conversion.fb_pixel_purchase,19800,10350,1.9,253,233,200.00,5,4,5,595.00
+2026-09-25,Meta - EU Prospecting,Grinder - Espresso Pull,EUR,actions:offsite_conversion.fb_pixel_purchase,19700,10300,1.9,252,232,200.00,5,5,5,595.00
+2026-09-26,Meta - EU Prospecting,Grinder - Studio Shot,EUR,actions:offsite_conversion.fb_pixel_purchase,19600,10250,1.9,254,234,200.00,4,4,4,476.00
+2026-09-27,Meta - EU Prospecting,Grinder - Brew Demo,EUR,actions:offsite_conversion.fb_pixel_purchase,19800,10320,1.9,253,233,200.00,5,4,5,595.00
+2026-09-28,Meta - EU Prospecting,Grinder - Espresso Pull,EUR,actions:offsite_conversion.fb_pixel_purchase,19700,10280,1.9,255,235,200.00,5,5,5,595.00
+2026-09-29,Meta - EU Prospecting,Grinder - Studio Shot,EUR,actions:offsite_conversion.fb_pixel_purchase,19700,10290,1.9,251,231,200.00,5,4,5,595.00
+2026-09-30,Meta - EU Prospecting,Grinder - Brew Demo,EUR,actions:offsite_conversion.fb_pixel_purchase,19700,10310,1.9,252,232,200.00,5,4,5,595.00

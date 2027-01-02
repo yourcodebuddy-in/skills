@@ -1,0 +1,19 @@
+{
+  "account": "Keystone Ledger",
+  "currency": "USD",
+  "window": "2026-09-01 to 2026-09-30",
+  "target_cpa": 110.00,
+  "backend_reconciliation": {
+    "google_search_platform_conv": 142,
+    "backend_crm_attributed_conv": 141,
+    "conv_variance_pct": 0.71,
+    "google_search_platform_rev": 71000.00,
+    "backend_stripe_attributed_rev": 70600.00,
+    "rev_variance_pct": 0.57
+  },
+  "blended_efficiency_trend": {
+    "jul_2026_amer": 3.10,
+    "aug_2026_amer": 3.25,
+    "sep_2026_amer": 3.40
+  }
+}

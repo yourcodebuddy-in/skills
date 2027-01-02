@@ -1,0 +1,20 @@
+{
+  "window": "2026-09-01 to 2026-09-30",
+  "currency": "GBP",
+  "gross_orders_placed": 500,
+  "orders_refunded": 60,
+  "return_rate_pct": 12.0,
+  "reconciliation": {
+    "shopify_gross_inc_vat": 30000.00,
+    "shopify_ex_vat_before_refunds": 25000.00,
+    "shopify_realized_net_ex_vat_after_refunds": 22000.00,
+    "meta_capi_reported_revenue": 29880.00,
+    "google_ads_reported_revenue": 29640.00,
+    "ga4_reported_net_revenue": 26900.00
+  },
+  "platform_refund_handling": {
+    "meta_capi": "Sends gross VAT-inclusive checkout value at Purchase; no retroactive value retraction on refunds.",
+    "google_ads": "Sends gross VAT-inclusive checkout value; Conversion Adjustments for returns are not configured.",
+    "ga4": "Sends gross checkout value at Purchase; refund events pushed via Measurement Protocol on refund date (causing cross-month attribution lag and partial match gaps)."
+  }
+}

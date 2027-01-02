@@ -1,0 +1,7 @@
+Campaign,Ad group,Keyword,Match type,Status,Currency,Cost,Clicks,Conversions
+Brand Search,Brand Core,[vervestack],Exact,Enabled,USD,1200.00,2200,52
+Brand Search,Brand Core,[vervestack pricing],Exact,Enabled,USD,800.00,1400,28
+Non-Brand Search - Workflow,Core Exact,[enterprise workflow automation],Exact,Enabled,USD,900.00,225,10
+Non-Brand Search - Workflow,Core Exact,[b2b workflow audit software],Exact,Enabled,USD,780.00,156,8
+Non-Brand Search - Integrations,API Exact,[integration test automation],Exact,Enabled,USD,640.00,128,6
+Non-Brand Search - Integrations,Broad Match,enterprise workflow automation,Broad,Enabled,USD,1200.00,270,6

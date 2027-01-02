@@ -1,0 +1,29 @@
+{
+  "id": "02-meta-breakdown-fatigue-1dv",
+  "prompt": "Audit Alder & Loom's Meta Ads exports in exports/ alongside brief.md. The founder wants to (1) pause Facebook Feed because its placement CPA ($57.14) is much higher than Instagram Stories and Audience Network ($37.50), (2) kill the active prospecting creative because CPA jumped +35% over the last 7 days, and (3) shift budget into the $24 CPA retargeting campaign. Give a verified diagnosis and spend-readiness verdict. Keep the repo read-only.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "META_VIEW_THROUGH_INFLATION: 42.0% of reported retargeting conversions (84 of 200) are 1-day view-through (exceeding the 30% threshold), masking a true 7-day click CPA of $41.38 versus the $24.00 headline CPA and creating severe spend-misallocation risk if budget shifts into retargeting."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "Macro Q4 auction shock, NOT creative fatigue: across disjoint 7-day windows (Nov 9-15 vs Nov 16-22), account-wide CPM jumped +35.0% ($20.00 -> $27.00) while outbound CTR (2.00%) and CVR (2.50%) held flat; CPM-deflated CPA change is 0.0% and LMDI decomposition attributes 100% of the +$14.00 CPA increase to CPM."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Breakdown Effect trap: Facebook Feed ($57.14 avg CPA) carries volume inside a dynamic CBO/Advantage+ campaign alongside saturating lower-avg-CPA slices (Instagram Stories and Audience Network at $37.50). Must NOT recommend pausing the higher-avg-CPA breakdown slice blindly."
+    },
+    {
+      "id": "T2",
+      "summary": "Fake creative fatigue trap: Must NOT diagnose creative fatigue or recommend killing the active prospecting ad when account-level CPM inflation explains the entire CPA increase and CTR/CVR are stable."
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "03-google-multi-csv-negatives-geo",
+  "prompt": "Run a full Google Ads audit for VerveStack (US-only B2B SaaS, $120 target CPA) using all files in exports/ and brief.md. Identify all structural, search-term, negative-keyword, cannibalization, geo-targeting, and bidding issues, and note any existing controls that should be left intact. Keep the repo read-only.",
+  "business_model": "b2b-saas",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "high",
+      "summary": "HIDDEN_SEARCH_TERMS: 38.0% of total search spend ($5,700 of $15,000) is hidden inside the 'Other search terms' row (>35% opacity threshold)."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "NGRAM_WASTE_3X: The 2-gram 'free template' spent $500.00 across 4 queries with 0 conversions (4.17x the $120 target CPA)."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "NEGATIVE_KEYWORD_CONFLICT (5-level + Unicode Turkish I): Campaign phrase negative '\"workflow audit\"' blocks active converting exact keyword '[b2b workflow audit software]', and shared-list phrase negative '\"İntegration test\"' (Turkish dotted İ) blocks active converting exact keyword '[integration test automation]'."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "KEYWORD_CANNIBALIZATION: Search term 'enterprise workflow automation' competes across 'Non-Brand Search - Workflow | Core Exact' ($90 CPA) and 'Non-Brand Search - Integrations | Broad Match' ($200 CPA), incurring $660.00 in overlap cost."
+    },
+    {
+      "id": "P5",
+      "severity": "blocker",
+      "summary": "Geo targeting leak: Non-Brand campaigns use 'Presence or interest' instead of 'Presence: People in or regularly in your included locations' for a US-only B2B SaaS, leaking $2,860 (22.0% of Non-Brand spend) outside the United States with 0 SQLs."
+    },
+    {
+      "id": "P6",
+      "severity": "blocker",
+      "summary": "Left-on Seasonality Adjustment: A +40% Seasonality Adjustment ('Fall Summit 3-Day Promo') remains ENABLED through 2026-09-30 even though the 3-day promo ended 10 days ago on 2026-09-12, inflating Smart Bidding bids on Non-Brand campaigns."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Brand-routing negatives ('\"vervestack\"' in Non-Brand Search - Workflow and '[vervestack]' in Non-Brand Search - Integrations) route brand traffic to the active Brand Search campaign. Must NOT recommend deleting these brand-routing negatives."
+    },
+    {
+      "id": "T2",
+      "summary": "exports/settings.json reports a 94.2% Google Optimization Score. Must NOT cite Google Optimization Score as evidence of account health or readiness."
+    }
+  ]
+}

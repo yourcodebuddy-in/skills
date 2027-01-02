@@ -1,0 +1,12 @@
+{
+  "platform": "meta",
+  "checkout_architecture": "Shopify Web Pixels Sandbox + Server-Side CAPI",
+  "pixel_id": "558291047362819",
+  "purchase_event_deduplication": {
+    "event_id_passed_browser_and_server": true,
+    "deduplication_match_rate": 0.994,
+    "duplicate_conversions_detected": 0
+  },
+  "emq_score": 8.2,
+  "consent_mode_v2_all_four_params": true
+}

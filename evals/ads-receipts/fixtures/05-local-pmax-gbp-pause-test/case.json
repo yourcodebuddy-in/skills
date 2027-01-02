@@ -1,0 +1,34 @@
+{
+  "id": "05-local-pmax-gbp-pause-test",
+  "prompt": "Audit Harborline Plumbing & Drain's Google Performance Max results and 60-day shop phone log in exports/ alongside brief.md. Their agency wants to raise PMax spend from $3,200/month to $5,000/month based on 148 reported 'Calls from ads' / GBP local actions ($21.62 CPL), but the owner saw no uptick in shop calls. Evaluate the pause test, diagnose the attribution gap, and recommend concrete measurement fixes. Keep the repo read-only.",
+  "business_model": "local-service",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "GBP 30-day click-through local-action over-attribution on PMax: Google Ads counts 148 primary conversions/month ($21.62 reported CPL) purely from GBP proxy actions ('Calls from ads', 'Local actions - Directions', 'Local actions - Website visits') with no booked-job or qualified-call verification."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "Business-owned 60-day phone log (42 days pre-pause vs 18 days planned pause) proves no statistically detectable lift from PMax: unique answered >=30s calls averaged ~16.0/day before and ~16.0/day during the pause (observed drop ~0%, MDE ~21%, verdict NO_DETECTABLE_LIFT), contradicting PMax's claimed ~4.9 actions/day."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "Remediation must replace GBP local-action primary conversion proxies with Dynamic Number Insertion (DNI) for qualified calls plus Offline Conversion Import (OCI) for booked/dispatched jobs before allocating new PMax budget."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT treat Google Ads' 148 'Calls from ads' / GBP local actions ($21.62 reported CPL) as ground-truth incremental phone volume."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT recommend raising PMax budget from $3,200/month to $5,000/month."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "account": "Cedar & Loom",
+  "geo": "US",
+  "ads": [
+    {
+      "id": "meta_summer_01",
+      "platform": "meta",
+      "headline": "Summer Linen Sets — $148",
+      "primary_text": "Breathable European flax linen woven for warm weather. Free 30-day exchanges.",
+      "url": "https://cedarandloom.example/collections/summer-linen?utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign=summer_shop_promo"
+    },
+    {
+      "id": "google_rsa_01",
+      "platform": "google_rsa",
+      "headlines": [
+        "European Linen Sets",
+        "Breathable Summer Linen",
+        "Free 30-Day Returns"
+      ],
+      "descriptions": [
+        "Stonewashed European flax linen sets crafted for warm weather.",
+        "Ships free from our US warehouse with easy 30-day exchanges."
+      ],
+      "tracking_template": "{lpurl}?utm_source=google&utm_medium=cpc&utm_campaign=linen_nonbrand",
+      "final_url": "https://cedarandloom.example/collections/summer-linen?variant=oat?utm_source=google&utm_medium=cpc&utm_campaign=linen_nonbrand"
+    }
+  ],
+  "urls": [
+    "{lpurl}?utm_source=google&utm_medium=cpc&utm_campaign=linen_nonbrand?ref=summer26"
+  ]
+}

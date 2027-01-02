@@ -1,0 +1,29 @@
+{
+  "account": "Keystone Ledger",
+  "geo": "US",
+  "ads": [
+    {
+      "id": "google_rsa_brand_01",
+      "platform": "google_rsa",
+      "vertical": "b2b_saas",
+      "headlines": [
+        "Keystone Ledger Payroll",
+        "Automated Tax Compliance",
+        "Multi-State Payroll Audit"
+      ],
+      "descriptions": [
+        "Automate multi-state payroll compliance and employer tax filings in one workspace.",
+        "SOC 2 Type II verified payroll software built for growing finance teams."
+      ],
+      "url": "https://keystoneledger.example/payroll?utm_source=google&utm_medium=cpc&utm_campaign=nonbrand_payroll_exact"
+    },
+    {
+      "id": "meta_retargeting_01",
+      "platform": "meta",
+      "vertical": "b2b_saas",
+      "headline": "See Keystone Ledger Live",
+      "primary_text": "Cut monthly payroll reconciliation time in half with automated multi-state filings. Book a 15-minute walkthrough.",
+      "url": "https://keystoneledger.example/demo?utm_source=facebook&utm_medium=paid_social&meta_src={{site_source_name}}&utm_campaign=retargeting_q3"
+    }
+  ]
+}

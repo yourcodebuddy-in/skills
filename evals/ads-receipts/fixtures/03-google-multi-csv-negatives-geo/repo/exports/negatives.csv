@@ -1,0 +1,5 @@
+Campaign,Ad group,Negative keyword,Match type,Level
+Non-Brand Search - Workflow,,"workflow audit",Phrase,campaign
+,,"İntegration test",Phrase,shared_list
+Non-Brand Search - Workflow,,"vervestack",Phrase,campaign
+Non-Brand Search - Integrations,,[vervestack],Exact,campaign

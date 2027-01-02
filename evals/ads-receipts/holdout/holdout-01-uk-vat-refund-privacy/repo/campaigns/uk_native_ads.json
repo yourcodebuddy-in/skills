@@ -1,0 +1,30 @@
+{
+  "account": "Thames & Birch",
+  "geo": "GB",
+  "ads": [
+    {
+      "id": "uk_native_01",
+      "platform": "meta",
+      "geo": "GB",
+      "format": "native",
+      "headline": "Inside Our Cotswold Looms",
+      "primary_text": "How British craftspeople reinvented breathable linen throws for year-round comfort in cool homes.",
+      "url": "https://thamesandbirch.example/journal/linen-throws?utm_source=facebook&utm_medium=paid_social&meta_src={{site_source_name}}&utm_campaign=uk_editorial_q4"
+    },
+    {
+      "id": "google_uk_search_01",
+      "platform": "google_rsa",
+      "geo": "GB",
+      "headlines": [
+        "Thames & Birch Linen Throw",
+        "Woven British Homeware",
+        "Free UK Delivery Over £50"
+      ],
+      "descriptions": [
+        "Breathable flax linen throws finished in small batches in our UK studio.",
+        "Order direct with tracked UK shipping and 30-day home trial returns."
+      ],
+      "url": "https://thamesandbirch.example/throws?utm_source=google&utm_medium=cpc&utm_campaign=uk_nonbrand_throws"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+Browser,Hour of Day,Sessions,New Users %,Avg. Engagement Time,Pages / Session
+Android WebView,1,95,100%,4,1.0
+Android WebView,2,110,100%,4,1.0
+Android WebView,3,85,100%,3,1.0
+Android WebView,4,50,100%,4,1.0
+Android WebView,11,170,100%,4,1.0
+Android WebView,15,170,99%,5,1.0
+Chrome,9,85,62%,142,3.4
+Chrome,11,95,58%,158,3.6
+Chrome,14,70,60%,136,3.1
+Safari,10,40,64%,124,2.9
+Safari,16,30,61%,118,2.8

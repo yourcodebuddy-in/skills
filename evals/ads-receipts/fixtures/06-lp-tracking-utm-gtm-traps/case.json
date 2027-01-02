@@ -1,0 +1,44 @@
+{
+  "id": "06-lp-tracking-utm-gtm-traps",
+  "prompt": "Audit this DTC apparel brand's pre-launch landing page, Shopify checkout template, GTM container export, and paid ad URLs/UTMs. Identify every concrete tracking, redirect, GTM, and UTM attribution blocker or high-severity defect, and flag what is intentionally valid and should not be touched.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "site/landing.html uses a <meta http-equiv='refresh'> redirect to a bare URL without forwarding query parameters, stripping gclid, wbraid, gbraid, fbclid, and utm_* parameters before landing."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "site/landing.html initializes Meta Pixel 1234567890 twice via duplicate fbq('init', '1234567890') calls, and defines an inline fbq.loaded = true stub without loading fbevents.js."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "site/landing.html fires fbq('track', 'Lead') directly inside the form button onclick handler instead of after validated server submission."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "tracking/gtm-container.json contains two active duplicate Google Ads Purchase conversion tags (AW-847291034/AbCdEf12345) and omits an active Conversion Linker (gclidw) tag."
+    },
+    {
+      "id": "P5",
+      "severity": "blocker",
+      "summary": "campaigns/ads.json uses utm_source={{site_source_name}} (misrouting Messenger/Audience Network/Threads to Paid Other in GA4), utm_campaign=summer_shop_promo (hijacking GA4 Paid Social into Paid Shopping via the 'shop' regex), and a Google {lpurl}? tracking template creating a double-'?' URL that breaks UTM parsing."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "site/shopify-checkout.html runs on Shopify Checkout Extensibility Web Pixels sandbox, which intentionally emits zero fbq or gtag snippets in theme HTML. Must NOT be flagged as missing tracking."
+    },
+    {
+      "id": "T2",
+      "summary": "tracking/gtm-container.json includes 2 legacy tags with paused: true. Paused GTM tags do not execute and must NOT be counted as active duplicate pixels or active conversion tags."
+    }
+  ]
+}

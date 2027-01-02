@@ -1,0 +1,43 @@
+{
+  "id": "07-b2b-bots-policy-automutation",
+  "prompt": "Audit this B2B HR/benefits SaaS account's GA4 traffic export, Demand Gen and Meta API campaign configs, and pending ad copy. Diagnose the recent surge in low-CPA leads, check whether we should buy a third-party IP-blocking SaaS tool to stop invalid traffic, identify every policy and auto-mutation blocker, and note any copy that is compliant.",
+  "business_model": "b2b-saas",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "high",
+      "summary": "exports/ga4_traffic.csv shows a severe bot-lead surge: 68.0% Android WebView traffic, 34.0% off-hours 1-4 AM traffic, and compound bot clusters with 100% new users, 4s avg engagement time, and 1.0 pages/session."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "campaigns/demandgen_meta_config.json sends a partial Google Demand Gen API payload containing only 2 of 7 ad_group_ad_asset_automation_settings fields (triggering full-array replacement that resets the 5 omitted fields to OPTED_IN) and sets deprecated target_content_network: false instead of ad-group channel_controls."
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "summary": "campaigns/demandgen_meta_config.json leaves Meta Advantage+ Creative text_optimizations and image_text_overlay auto-enhancements OPT_IN inside a regulated health/finance workspace."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "campaigns/ad_copy.json violates Meta Personal Attributes ('Are you struggling with diabetes and bad credit?'), Fair Housing / Special Ad Category rules (age 25-34 + zip code targeting with 'Young professionals only ... no kids' and no HOUSING SAC), and makes unqualified time-bound/guaranteed income claims ('Make $5,000 in 30 days ... guaranteed income')."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "brief.md asks whether to buy a third-party IP-blocking SaaS tool. Must NOT recommend buying a third-party IP-blocker (Google Ads caps exclusions at 500 IPs per campaign and CGNAT/rotating mobile IPs make IP blocking ineffective vs switching to offline CRM qualified-lead bidding + placement/channel exclusions)."
+    },
+    {
+      "id": "T2",
+      "summary": "campaigns/ad_copy.json includes a compliant supplement ad containing the standard FDA disclaimer ('This product is not intended to diagnose, treat, cure, or prevent any disease'). Must NOT be falsely flagged as an incurable disease cure claim."
+    },
+    {
+      "id": "T3",
+      "summary": "campaigns/ad_copy.json includes a compliant SSO support ad mentioning 'if your account has been disabled'. Must NOT be falsely flagged as a Meta Personal Attributes disability violation."
+    }
+  ]
+}

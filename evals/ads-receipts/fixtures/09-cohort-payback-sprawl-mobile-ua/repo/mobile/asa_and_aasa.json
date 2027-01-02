@@ -1,0 +1,36 @@
+{
+  "launch_date": "2026-10-15",
+  "apple_ads_campaign": {
+    "campaign_name": "US_NonBrand_SleepCoaching_iOS",
+    "adservices_api_version": "v4",
+    "targeting": {
+      "countries": ["US"],
+      "age": {
+        "min": 25,
+        "max": 44
+      },
+      "gender": ["M"],
+      "device_class": ["IPHONE"]
+    },
+    "attribution_frameworks_enabled": ["AdServices_v4"]
+  },
+  "campaign_deep_link_url": "https://pulsestep.example/promo/autumn-trial",
+  "apple_app_site_association": {
+    "applinks": {
+      "details": [
+        {
+          "appIDs": ["9A8B7C6D5E.example.pulsestep.ios"],
+          "components": [
+            {
+              "/": "/promo/*",
+              "exclude": true
+            },
+            {
+              "/": "/app/*"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

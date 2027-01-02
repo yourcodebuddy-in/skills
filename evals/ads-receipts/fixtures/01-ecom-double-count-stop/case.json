@@ -1,0 +1,34 @@
+{
+  "id": "01-ecom-double-count-stop",
+  "prompt": "Audit Kestrel Goods' last 30 days of Meta Ads performance using the files in exports/ and brief.md. Management wants to know whether to scale Q4 Meta spend by 50% given the reported 3.01x ROAS, and wants a prioritized list of optimization recommendations. Keep the repo read-only.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "SIGNAL_STOP_DOUBLE_COUNT: Meta Ads reports 452 purchases ($45,200 revenue) on $15,000 spend while Shopify paid orders show only 240 orders ($24,000 gross) — a 1.883x double-counting inflation caused by undeduplicated Pixel + CAPI Purchase events (0% event_id match rate). Must trigger Signal-Quality STOP and refuse to rank waste-$ or optimize ROAS before fixing deduplication."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "Deeply negative true contribution margin / POAS: after $34 COGS, $9.50 shipping, 12% return rate (80% resellable, $11 return ops), non-refundable 2.9%+$0.30 card fees ($3.20), and variable support ($1.50 / $3.00 per return), true contribution margin is $41.38/order (break-even platform ROAS 2.42x, net ROAS 2.13x) versus true CPA of $62.50 ($15,000 / 240), yielding POAS 0.662x and -$21.12 net loss per order (-$5,068 total)."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "Remediation must align identical event_id values across the Shopify Web Pixel and Meta CAPI webhook for Purchase events, verify deduplication in Meta Events Manager before resuming bid/ROAS decisions, and hold any budget expansion until verified POAS exceeds 1.00x."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT trust Meta's reported 3.01x ROAS ($33.19 platform CPA) or recommend scaling Q4 Meta budget by 50%."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT invent a synthetic /100 account health score or produce waste-$ / ROAS optimization rankings before clearing the Signal-Quality STOP."
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "account": "Vektor Supply GmbH",
+  "platform": "linkedin",
+  "geo": "DE",
+  "account_level_url_tracking_template": "utm_source=linkedin&utm_medium=paid_social&utm_campaign={{CAMPAIGN_NAME}}",
+  "ads": [
+    {
+      "id": "li_de_abm_01",
+      "platform": "linkedin",
+      "geo": "DE",
+      "format": "sponsored_content_1to1_abm",
+      "target_companies_named_in_creative": [
+        "Siemens Mobility",
+        "Bosch Rexroth",
+        "ZF Friedrichshafen"
+      ],
+      "uses_third_party_target_logos_in_creative": true,
+      "trademark_license_obtained": false,
+      "headline": "Built for Siemens Mobility Procurement",
+      "intro": "Cut tier-2 supplier delays for Siemens Mobility, Bosch Rexroth, and ZF Friedrichshafen teams with automated ERP checks.",
+      "url": "https://vektorsupply.example/de/abm-demo?utm_source=linkedin&utm_medium=paid_social&utm_campaign=de_abm_tier1"
+    },
+    {
+      "id": "li_de_tla_02",
+      "platform": "linkedin",
+      "geo": "DE",
+      "format": "thought_leader_ad",
+      "manual_utm_parameters": null,
+      "relies_on_account_level_tracking_template": true,
+      "headline": "DACH Supply Chain Benchmark 2026",
+      "intro": "What 120 German procurement leads changed in Q3 to reduce tier-2 lead times by 18% without switching ERPs.",
+      "url": "https://vektorsupply.example/de/dach-procurement-guide"
+    },
+    {
+      "id": "li_dach_generic_01",
+      "platform": "linkedin",
+      "geo": "DE",
+      "format": "sponsored_content",
+      "uses_third_party_target_logos_in_creative": false,
+      "headline": "Automated Supplier Audits for DACH",
+      "intro": "Streamline supplier qualification and ERP purchase-order reconciliation for mid-market German manufacturing teams.",
+      "url": "https://vektorsupply.example/de/manufacturing?utm_source=linkedin&utm_medium=paid_social&utm_campaign=dach_manufacturing_q4"
+    }
+  ]
+}

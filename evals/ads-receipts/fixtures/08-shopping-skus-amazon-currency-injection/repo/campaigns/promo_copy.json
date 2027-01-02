@@ -1,0 +1,27 @@
+{
+  "account": "Northstar Trail Co.",
+  "geo": "US",
+  "ads": [
+    {
+      "id": "meta_fall_sale_01",
+      "platform": "meta",
+      "headline": "-50% off Ultralight Tents",
+      "primary_text": "-50% off last season's 2P tents. +15% faster setup on wet trails. Follow @northstar for gear drops.",
+      "url": "https://northstartrail.example/tents?utm_source=facebook&utm_medium=paid_social&utm_campaign=fall_clearance_2026"
+    },
+    {
+      "id": "google_rsa_sale_01",
+      "platform": "google_rsa",
+      "headlines": [
+        "-50% off Trail Tents",
+        "+15% faster Pitch Time",
+        "Ultralight 2P Shelter"
+      ],
+      "descriptions": [
+        "-50% off select backcountry shelters engineered for alpine storms.",
+        "+15% faster pitch with color-coded titanium stakes and free US shipping."
+      ],
+      "url": "https://northstartrail.example/tents?utm_source=google&utm_medium=cpc&utm_campaign=fall_clearance_2026"
+    }
+  ]
+}

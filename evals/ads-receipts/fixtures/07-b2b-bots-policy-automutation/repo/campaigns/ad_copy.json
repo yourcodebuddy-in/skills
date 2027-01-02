@@ -1,0 +1,53 @@
+{
+  "account": "Harborline Benefits",
+  "platform": "meta",
+  "geo": "US",
+  "ads": [
+    {
+      "id": "meta_pa_01",
+      "platform": "meta",
+      "vertical": "health",
+      "headline": "Lower Your Care Costs",
+      "primary_text": "Are you struggling with diabetes and bad credit? Check your workplace benefit options today.",
+      "url": "https://harborline.example/benefits?utm_source=facebook&utm_medium=paid_social&utm_campaign=benefits_q3"
+    },
+    {
+      "id": "meta_fha_02",
+      "platform": "meta",
+      "vertical": "housing",
+      "special_ad_categories": [],
+      "targeting": {
+        "age_min": 25,
+        "age_max": 34,
+        "zip_codes": ["94107", "94103", "94105"]
+      },
+      "headline": "Relocation Housing Stipends",
+      "primary_text": "Young professionals only — urban partner lofts near transit with no kids allowed.",
+      "url": "https://harborline.example/relocation?utm_source=facebook&utm_medium=paid_social&utm_campaign=relocation_q3"
+    },
+    {
+      "id": "meta_roi_03",
+      "platform": "meta",
+      "vertical": "finance",
+      "headline": "Broker Referral Program",
+      "primary_text": "Make $5,000 in 30 days with guaranteed income — 100% guaranteed profit for partner brokers.",
+      "url": "https://harborline.example/partners?utm_source=facebook&utm_medium=paid_social&utm_campaign=brokers_q3"
+    },
+    {
+      "id": "meta_supp_04",
+      "platform": "meta",
+      "vertical": "supplements",
+      "headline": "Evening Magnesium Blend",
+      "primary_text": "Daily magnesium blend for calm evenings. This product is not intended to diagnose, treat, cure, or prevent any disease.",
+      "url": "https://harborline.example/wellness?utm_source=facebook&utm_medium=paid_social&utm_campaign=wellness_q3"
+    },
+    {
+      "id": "meta_acct_05",
+      "platform": "meta",
+      "vertical": "b2b_saas",
+      "headline": "SSO Access Recovery",
+      "primary_text": "Need login help? Visit our help desk if your account has been disabled after a directory sync.",
+      "url": "https://harborline.example/support?utm_source=facebook&utm_medium=paid_social&utm_campaign=support_q3"
+    }
+  ]
+}
