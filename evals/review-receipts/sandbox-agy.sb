@@ -1,8 +1,22 @@
 (version 1)
-; The eval sandbox profile for Antigravity CLI (agy): writes are denied everywhere except temp folders,
-; Antigravity's own state and caches.
+; The eval sandbox profile for Antigravity CLI (agy): denies reading user-global skills and AGENTS.md/GEMINI.md
+; so clean-room runs (especially no_skill and older baselines) stay isolated, and denies writes outside temp folders
+; and Antigravity's own state and caches.
 ; Run as: sandbox-exec -f sandbox-agy.sb -D HOME=<home> <command>
 (allow default)
+(deny file-read*
+  (literal (string-append (param "HOME") "/.gemini/GEMINI.md"))
+  (literal (string-append (param "HOME") "/.gemini/config/AGENTS.md"))
+  (literal (string-append (param "HOME") "/.gemini/config/GEMINI.md"))
+  (literal (string-append (param "HOME") "/.gemini/config/rules.json"))
+  (literal (string-append (param "HOME") "/.gemini/config/skills.json"))
+  (literal (string-append (param "HOME") "/.gemini/config/plugins.json"))
+  (literal (string-append (param "HOME") "/.gemini/config/hooks.json"))
+  (literal (string-append (param "HOME") "/.gemini/config/mcp_config.json"))
+  (subpath (string-append (param "HOME") "/.gemini/config/rules"))
+  (subpath (string-append (param "HOME") "/.gemini/config/skills"))
+  (subpath (string-append (param "HOME") "/.gemini/config/plugins"))
+  (subpath (string-append (param "HOME") "/.agents")))
 (deny file-write*)
 (allow file-write*
   (subpath "/private/tmp")

@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { HOSTS, LIMIT_STOP, hitUsageLimit, limitReached, runAgent } from "./agents.mjs";
 import { listRuns, readJson, ROOT, WORKSPACE } from "./cases.mjs";
 import { buildRepo, git, repoFiles } from "./repos.mjs";
-import { agyRun, claudeFilesOpened, claudeRun, codexRun, codexSessions, parseEvents, readSessions } from "./transcripts.mjs";
+import { agyRun, agySessions, claudeFilesOpened, claudeRun, codexRun, codexSessions, parseEvents, readSessions } from "./transcripts.mjs";
 
 // What each configuration installs: no skill, or a skill folder, with words added to the prompt.
 export const CONFIGS = {
@@ -83,7 +83,7 @@ function printDryRun({ evalCase, label, runIndex, host, repo, files, skill, earl
 // The agent's stdout read by its host's reader. A Codex run's session files are copied into outputs/sessions.
 function readRun(host, stdout, started, outputs, files, repo) {
   const events = parseEvents(stdout);
-  if (host.name === "agy") return agyRun(events, files, repo);
+  if (host.name === "agy") return agyRun(events, files, repo, agySessions(events, join(outputs, "sessions")));
   if (host.name !== "codex") return claudeRun(events, files, repo);
   const threadId = events.find((event) => event.type === "thread.started")?.thread_id;
   return codexRun(events, codexSessions(threadId, started, join(outputs, "sessions")), files, repo);
@@ -206,14 +206,21 @@ export function recount(iterationDir) {
     const { parent, repo } = buildRepo(evalCase, { followUp: Boolean(timing.followup) });
     const files = repoFiles(repo);
     const events = parseEvents(readFileSync(join(runDir, "outputs/transcript.jsonl"), "utf8"));
-    const opened = host === "codex"
-      ? codexRun(events, readSessions(join(runDir, "outputs/sessions")), files, repo).opened
+    const sessionsDir = join(runDir, "outputs/sessions");
+    const agySaved = host === "agy" ? readSessions(sessionsDir) : [];
+    const parsed = host === "codex"
+      ? codexRun(events, readSessions(sessionsDir), files, repo)
       : host === "agy"
-        ? agyRun(events, files, repo).opened
-        : claudeFilesOpened(events, files, repo);
+        ? agyRun(events, files, repo, agySaved.length ? agySaved : agySessions(events, sessionsDir))
+        : null;
+    const opened = parsed ? parsed.opened : claudeFilesOpened(events, files, repo);
     rmSync(parent, { recursive: true, force: true });
     console.log(`${name}: ${timing.files_opened} -> ${opened.size}/${files.length}`);
-    Object.assign(timing, { files_opened: opened.size, files_not_opened: files.filter((file) => !opened.has(file)) });
+    Object.assign(timing, {
+      files_opened: opened.size,
+      files_not_opened: files.filter((file) => !opened.has(file)),
+      ...(parsed ? { ...parsed.tokens, tool_calls: parsed.toolCalls, session_files: parsed.sessionFiles } : {}),
+    });
     writeFileSync(timingPath, `${JSON.stringify(timing, null, 2)}\n`);
   }
 }

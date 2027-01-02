@@ -4,7 +4,8 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // One JSON event per line. A line that isn't JSON is skipped.
 export function parseEvents(stdout) {
@@ -210,14 +211,62 @@ export function textOf(value) {
   return "";
 }
 
-// Antigravity (agy) stream-json, reduced to what runOne records (plus external --out audit dirs detected in commands).
-export function agyRun(events, files, repo) {
+// Subagent transcript files Antigravity wrote for one run, resolved from each subagent's log_uri
+// (preferring the untruncated sibling transcript_full.jsonl when present). Copied into outputs/sessions/
+// so recount and later analysis remain self-contained.
+export function agySessions(events, outDir) {
+  const seen = new Set();
+  const sessions = [];
+  for (const event of events) {
+    if (event.event !== "step_update") continue;
+    const su = event.step_update;
+    if (su?.step_type !== "subagent") continue;
+    for (const sub of su.subagent_info?.subagents ?? []) {
+      const cid = sub.conversation_id;
+      const uri = sub.log_uri;
+      if (!uri) continue;
+      const key = cid || uri;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let path;
+      try {
+        path = uri.startsWith("file://") ? fileURLToPath(uri) : uri;
+      } catch {
+        continue;
+      }
+      const fullPath = join(dirname(path), "transcript_full.jsonl");
+      const chosen = existsSync(fullPath) ? fullPath : path;
+      if (!existsSync(chosen)) continue;
+      const text = readFileSync(chosen, "utf8");
+      if (outDir) {
+        mkdirSync(outDir, { recursive: true });
+        const safeName = String(cid || `sub-${sessions.length + 1}`).replace(/[^a-zA-Z0-9._-]/g, "_");
+        writeFileSync(join(outDir, `${safeName}.jsonl`), text);
+      }
+      sessions.push(parseEvents(text));
+    }
+  }
+  return sessions;
+}
+
+// Antigravity (agy) stream-json (+ subagent session transcripts), reduced to what runOne records
+// (plus external --out audit dirs detected in commands).
+export function agyRun(events, files, repo, sessions = []) {
   const init = events.find((e) => e.event === "init")?.init ?? {};
   const result = events.findLast((e) => e.event === "result")?.result ?? {};
   const doneSteps = events.filter((e) => e.event === "step_update" && e.step_update?.state === "DONE").map((e) => e.step_update);
   const toolSteps = doneSteps.filter((s) => s.step_type === "tool" || s.step_type === "subagent");
-  const inputs = toolSteps.map((s) => JSON.stringify(s.tool_info?.parameters ?? s.subagent_info ?? {}));
-  const results = toolSteps.map((s) => String(s.tool_info?.output ?? "")).join("\n");
+  const subLines = sessions.flat();
+  const subToolCalls = subLines.flatMap((line) => (line.type === "PLANNER_RESPONSE" && Array.isArray(line.tool_calls) ? line.tool_calls : []));
+  const subOutputs = subLines.filter((line) => line.type === "GENERIC" && typeof line.content === "string").map((line) => line.content);
+  const inputs = [
+    ...toolSteps.map((s) => JSON.stringify(s.tool_info?.parameters ?? s.subagent_info ?? {})),
+    ...subToolCalls.map((tc) => `${tc.name ?? ""} ${textOf(tc.args ?? {})}`),
+  ];
+  const results = [
+    ...toolSteps.map((s) => String(s.tool_info?.output ?? "")),
+    ...subOutputs,
+  ].join("\n");
   const subagents = doneSteps
     .filter((s) => s.step_type === "subagent" && s.tool_name === "invoke_subagent")
     .reduce((sum, s) => sum + (s.subagent_info?.subagents?.length ?? 1), 0);
@@ -236,6 +285,19 @@ export function agyRun(events, files, repo) {
       .flatMap((out) => [...out.matchAll(/wrote\s+(\/[^\s]+?)\/(?:scope\.tsv|REPORT\.md)\b/g)].map((m) => m[1])),
   ])];
   const usage = result.usage ?? {};
+  const subUsage = subLines.reduce(
+    (acc, line) => {
+      if (line.type !== "PLANNER_RESPONSE") return acc;
+      acc.input += line.input_tokens ?? 0;
+      acc.cache += line.cache_read_tokens ?? 0;
+      acc.output += line.output_tokens ?? 0;
+      return acc;
+    },
+    { input: 0, cache: 0, output: 0 },
+  );
+  const inputTokens = (usage.input_tokens ?? 0) + subUsage.input;
+  const cacheReadTokens = (usage.cache_read_tokens ?? 0) + subUsage.cache;
+  const outputTokens = (usage.output_tokens ?? 0) + subUsage.output;
   return {
     answer: result.response ?? "",
     isError: result.status !== "SUCCESS",
@@ -243,18 +305,19 @@ export function agyRun(events, files, repo) {
     turns: result.num_turns ?? null,
     model: init.model ?? null,
     tokens: {
-      input_tokens: usage.input_tokens ?? 0,
+      input_tokens: inputTokens,
       cache_creation_tokens: 0,
-      cache_read_tokens: usage.cache_read_tokens ?? 0,
-      output_tokens: usage.output_tokens ?? 0,
+      cache_read_tokens: cacheReadTokens,
+      output_tokens: outputTokens,
       thinking_tokens: usage.thinking_tokens ?? 0,
-      total_tokens: usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0)),
+      total_tokens: (usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0))) + subUsage.input + subUsage.output,
     },
-    toolCalls: toolSteps.length,
+    toolCalls: toolSteps.length + subToolCalls.length,
     subagents,
     skillsFired,
     auditDirs,
     opened: filesNamedOrShown(inputs, results, files, repo),
     lineRanges: filesLineRangesOpened(results, files, repo),
+    sessionFiles: sessions.length,
   };
 }
