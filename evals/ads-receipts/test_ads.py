@@ -1117,6 +1117,435 @@ class TestLedgerReportAndCli(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("Summary:", r.stdout)
 
+    def test_v110_csv_audit_adversarial_regressions(self):
+        # 1) UTF-16LE TSV, CA$/AU$/R$/CHF 1'200, Cost ($), PLN override
+        u16 = self.dir / "utf16.csv"
+        u16.write_bytes("Campaign\tCurrency\tCost\tConversions\nBrand\tUSD\t1000.00\t20\n".encode("utf-16"))
+        ru = csv_audit.audit_csv_paths([str(u16)])
+        self.assertEqual(ru["currency"], "USD")
+        self.assertAlmostEqual(ru["totals"]["spend"], 1000.0, places=2)
+
+        cad = self.dir / "cad.csv"
+        cad.write_text("Campaign,Cost,Conversions\nCamp,CA$100.00,5\n", encoding="utf-8")
+        rc = csv_audit.audit_csv_paths([str(cad)])
+        self.assertEqual(rc["currency"], "CAD")
+        self.assertAlmostEqual(rc["totals"]["spend"], 100.0, places=2)
+
+        chf = self.dir / "chf.csv"
+        chf.write_text("Campaign,Cost ($),Conversions\nCamp,CHF 1'200.00,5\n", encoding="utf-8")
+        rchf = csv_audit.audit_csv_paths([str(chf)])
+        self.assertEqual(rchf["currency"], "CHF")
+        self.assertAlmostEqual(rchf["totals"]["spend"], 1200.0, places=2)
+
+        pln = self.dir / "pln.csv"
+        pln.write_text("Campaign,Cost,Conversions\nCamp,500.00,10\n", encoding="utf-8")
+        rpln = csv_audit.audit_csv_paths([str(pln)], currency_override="PLN")
+        self.assertEqual(rpln["currency"], "PLN")
+
+        # 2) Single-row & 1-decimal EU decimals (no 10x/100x inflation)
+        eu1 = self.dir / "eu1.csv"
+        eu1.write_text("Campaign;Currency;Cost;Conversions\nBrand;EUR;12,50;2\n", encoding="utf-8")
+        reu1 = csv_audit.audit_csv_paths([str(eu1)])
+        self.assertTrue(reu1["files"][0]["eu_decimal"])
+        self.assertAlmostEqual(reu1["totals"]["spend"], 12.50, places=2)
+
+        eu2 = self.dir / "eu2.csv"
+        eu2.write_text("Campaign;Currency;Cost;Conversions\nBrand;EUR;12,5;2\nNB;EUR;100,5;5\n", encoding="utf-8")
+        reu2 = csv_audit.audit_csv_paths([str(eu2)])
+        self.assertTrue(reu2["files"][0]["eu_decimal"])
+        self.assertAlmostEqual(reu2["totals"]["spend"], 113.0, places=2)
+
+        # 3) Status-first summary rows, Grand Total, blank-label totals, and duplicate rows
+        summ = self.dir / "summ.csv"
+        summ.write_text(
+            "Campaign status,Campaign,Cost (USD),Conversions\n"
+            "Enabled,Brand,1000,20\n"
+            "Enabled,Total: Account,1000,20\n"
+            ",,1000,20\n"
+            ",Grand Total,1000,20\n",
+            encoding="utf-8",
+        )
+        rs = csv_audit.audit_csv_paths([str(summ)])
+        self.assertEqual(rs["files"][0]["summary_rows_stripped"], 3)
+        self.assertAlmostEqual(rs["totals"]["spend"], 1000.0, places=2)
+
+        dup = self.dir / "dup.csv"
+        dup.write_text("Date,Campaign,Cost (USD),Conversions\n2026-10-01,Brand,500,10\n2026-10-01,Brand,500,10\n", encoding="utf-8")
+        self.assertIn("DUPLICATE_CSV_ROWS", issue_codes(csv_audit.audit_csv_paths([str(dup)])))
+
+        # 4) Purchases > Results alias precedence & multi-platform non-dropping + hidden-search-terms scoping
+        coll = self.dir / "coll.csv"
+        coll.write_text("Campaign,Amount spent (USD),Purchases,Results\nPros,1000,10,500\n", encoding="utf-8")
+        rcol = csv_audit.audit_csv_paths([str(coll)])
+        self.assertAlmostEqual(rcol["totals"]["conversions"], 10.0, places=2)
+        self.assertIn("AMBIGUOUS_COLUMN_ALIAS", issue_codes(rcol))
+
+        mp = self.dir / "multi_plat"
+        mp.mkdir()
+        (mp / "google_campaigns.csv").write_text("Campaign,Cost (USD),Conversions\nGoogle Search,5000,50\n", encoding="utf-8")
+        (mp / "microsoft_network.csv").write_text("Network,Cost (USD),Conversions\nMicrosoft Owned,2000,20\n", encoding="utf-8")
+        (mp / "tiktok_adgroups.csv").write_text("Ad group,Cost (USD),Conversions\nTT1,3000,30\n", encoding="utf-8")
+        rmp = csv_audit.audit_csv_paths([str(mp)], backend_conv=100)
+        self.assertAlmostEqual(rmp["totals"]["spend"], 10000.0, places=2)
+        self.assertAlmostEqual(rmp["totals"]["conversions"], 100.0, places=2)
+        self.assertAlmostEqual(rmp["reconciliation"]["conv_ratio"], 1.0, places=3)
+
+        hst = self.dir / "hst_multi"
+        hst.mkdir()
+        (hst / "campaigns.csv").write_text("Campaign,Cost (USD),Conversions\nGoogle Search,10000,100\nMeta Prospecting,30000,300\n", encoding="utf-8")
+        (hst / "search_terms.csv").write_text("Campaign,Search term,Cost (USD),Conversions\nGoogle Search,acme crm,9000,90\nGoogle Search,Other search terms,1000,10\n", encoding="utf-8")
+        rhst = csv_audit.audit_csv_paths([str(hst)])
+        self.assertAlmostEqual(rhst["hidden_search_terms"]["hidden_share_pct"], 10.0, places=1)
+        self.assertNotIn("HIDDEN_SEARCH_TERMS", issue_codes(rhst))
+
+        # 5) 0-Primary, micro-conversion Primary, severe undercount (<0.75x) SIGNAL_STOP & waste suppression
+        noprime = self.dir / "noprime.csv"
+        noprime.write_text("Conversion action,Primary/Secondary,Status\nPurchase,Secondary,Enabled\n", encoding="utf-8")
+        rnp = csv_audit.audit_csv_paths([str(noprime)])
+        self.assertTrue(rnp["signal_stop"])
+        self.assertIn("SIGNAL_STOP_NO_PRIMARY_CONVERSION", issue_codes(rnp))
+
+        micro = self.dir / "micro.csv"
+        micro.write_text("Conversion action,Primary/Secondary,Status\nPurchase,Primary,Enabled\nAdd to Cart,Primary,Enabled\n", encoding="utf-8")
+        rmic = csv_audit.audit_csv_paths([str(micro)])
+        self.assertTrue(rmic["signal_stop"])
+        self.assertIn("SIGNAL_STOP_MICRO_CONVERSION_PRIMARY", issue_codes(rmic))
+
+        under = self.dir / "under.csv"
+        under.write_text("Campaign,Cost (USD),Conversions\nSearch,1000,20\n", encoding="utf-8")
+        rund = csv_audit.audit_csv_paths([str(under)], backend_conv=100)
+        self.assertTrue(rund["signal_stop"])
+        self.assertIn("SIGNAL_STOP_TRACKING_OUTAGE", issue_codes(rund))
+
+        # 6) Paused negatives, German exact match, brand-router non-break, zero-call pause days, 100% LPV drop
+        ngd = self.dir / "neg_edge"
+        ngd.mkdir()
+        (ngd / "keywords.csv").write_text(
+            "Campaign,Ad group,Keyword,Status\n"
+            "Brand Exact,Core,acme cloud,Enabled\n"
+            "Non-Brand,AG1,enterprise cloud software,Enabled\n"
+            "Non-Brand,AG2,blue running shoes,Enabled\n",
+            encoding="utf-8",
+        )
+        (ngd / "negatives.csv").write_text(
+            "Campaign,Ad group,Negative keyword,Match type,Level,Status\n"
+            "Non-Brand,,cloud,broad,campaign,Enabled\n"
+            "Non-Brand,,shoes,Genau passend,campaign,Enabled\n"
+            "Non-Brand,,blue running shoes,exact,campaign,Paused\n",
+            encoding="utf-8",
+        )
+        rng = csv_audit.audit_csv_paths([str(ngd)])
+        blocked = {c["blocked"] for c in rng["negative_conflicts"]}
+        self.assertIn("enterprise cloud software", blocked)
+        self.assertNotIn("blue running shoes", blocked)
+
+        # Phone log with 15 zero-call days during 21d pause must yield BRINGS_CALLS
+        ph_lines = ["Date,Period,Caller,Call duration,Answered"]
+        for d_i in range(1, 22):
+            for c_i in range(1, 6):
+                ph_lines.append(f"2026-09-{d_i:02d},pre,555-{d_i:02d}{c_i},90,answered")
+        for d_i in range(1, 22):
+            if d_i in (1, 5, 9, 13, 17, 21):
+                for c_i in range(1, 5):
+                    ph_lines.append(f"2026-10-{d_i:02d},pause,555-{d_i:02d}{c_i},90,answered")
+            else:
+                ph_lines.append(f"2026-10-{d_i:02d},pause,555-99{d_i:02d},5,missed")
+        phf = self.dir / "phone_zeros.csv"
+        phf.write_text("\n".join(ph_lines) + "\n", encoding="utf-8")
+        rph = csv_audit.audit_csv_paths([str(phf)])
+        self.assertEqual(rph["phone_log"]["pause_test"]["verdict"], "BRINGS_CALLS")
+
+        lpv0 = self.dir / "lpv0.csv"
+        lpv0.write_text("Date,Ad name,Amount spent (USD),Outbound clicks,Landing page views,Purchases\n2026-10-01,A1,500,200,0,0\n", encoding="utf-8")
+        rlpv = csv_audit.audit_csv_paths([str(lpv0)])
+        lpv_iss = [i for i in rlpv["issues"] if i["code"] == "LOW_CLICK_TO_LPV_CONNECT"]
+        self.assertEqual(len(lpv_iss), 1)
+        self.assertEqual(lpv_iss[0]["severity"], "blocker")
+
+    def test_v110_lp_scan_copy_lint_econ_math_and_ledger_regressions(self):
+        # 1) lp_scan: token-based CSP (https:// & *.mysite.com no longer bypass), comma-separated CSP, HTML+GTM cross-layer dup, GTM-only Meta CSP, NAT64 SSRF, comment stripping, /login non-FP, EU price & full-set scent, signal_stop=True
+        csp_html = self.dir / "csp_real.html"
+        csp_html.write_text(
+            '<html><head>'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' https://cdn.mysite.com; connect-src \'self\' https://api.mysite.com; img-src \'self\' https://img.mysite.com; form-action \'self\' https://*.mysite.com">'
+            '</head><body><script src="https://connect.facebook.net/en_US/fbevents.js"></script>'
+            '<script>fbq("init","1234567890");</script></body></html>',
+            encoding="utf-8",
+        )
+        rcsp = lp_scan.scan_lp(str(csp_html), no_network=True)
+        csp_codes = issue_codes(rcsp)
+        self.assertTrue(rcsp["signal_stop"])
+        for exp in ("CSP_FORM_ACTION_BLOCKS_META", "CSP_SCRIPT_SRC_BLOCKS_META", "CSP_CONNECT_SRC_BLOCKS_META", "CSP_IMG_SRC_BLOCKS_META"):
+            self.assertIn(exp, csp_codes)
+
+        comma_csp = self.dir / "comma_csp.html"
+        comma_csp.write_text(
+            '<html><head><meta http-equiv="Content-Security-Policy" content="default-src *, form-action \'self\'"></head>'
+            '<body><script>fbq("init","1234567890");</script></body></html>',
+            encoding="utf-8",
+        )
+        self.assertIn("CSP_FORM_ACTION_BLOCKS_META", issue_codes(lp_scan.scan_lp(str(comma_csp), no_network=True)))
+
+        gtm_meta = self.dir / "gtm_meta.json"
+        gtm_meta.write_text(json.dumps({"containerVersion": {"tag": [{"type": "html", "parameter": [{"key": "html", "value": "<script>fbq('init','1234567890');</script>"}]}]}}), encoding="utf-8")
+        twin = self.dir / "twin.html"
+        twin.write_text('<html><body><script>fbq("init","1234567890");</script></body></html>', encoding="utf-8")
+        rtwin = lp_scan.scan_lp(str(twin), gtm_path=str(gtm_meta), no_network=True)
+        self.assertIn("CROSS_LAYER_DUPLICATE_PIXEL", issue_codes(rtwin))
+        self.assertTrue(rtwin["signal_stop"])
+
+        gtm_only = self.dir / "gtm_only.html"
+        gtm_only.write_text('<html><head><meta http-equiv="Content-Security-Policy" content="form-action \'self\'"></head><body><!-- GTM-FAKE999 --><script>// fbq("init","999999999");\nfunction onLogout(){ window.location.href = "/login"; }</script></body></html>', encoding="utf-8")
+        rgo = lp_scan.scan_lp(str(gtm_only), gtm_path=str(gtm_meta), no_network=True)
+        go_codes = issue_codes(rgo)
+        self.assertIn("CSP_FORM_ACTION_BLOCKS_META", go_codes)
+        self.assertNotIn("CLICK_ID_STRIPPED_REDIRECT", go_codes)
+        self.assertEqual(rgo["tags_detected"]["gtm"], [])
+
+        with self.assertRaises(ValueError):
+            lp_scan._safe_url("http://[64:ff9b::169.254.169.254]/")
+        self.assertIn("li_fat_id", lp_scan.PROBE)
+        self.assertIn("dclid", lp_scan.PROBE)
+
+        eu_lp = self.dir / "eu_price.html"
+        eu_lp.write_text("<html><body><h1>Kaffee Set</h1>" + "".join(f"<p>€{i},00</p>" for i in range(10, 25)) + "<p>Ab €49,99</p></body></html>", encoding="utf-8")
+        eu_ad = self.dir / "eu_ad.txt"
+        eu_ad.write_text("Kaffee Set jetzt für €49.99", encoding="utf-8")
+        reu_lp = lp_scan.scan_lp(str(eu_lp), ad_copy_path=str(eu_ad), no_network=True)
+        self.assertNotIn("SCENT_TRAIL_PRICE_MISMATCH", issue_codes(reu_lp))
+
+        # 2) copy_lint: b2b-saas hyphen, facebook alias, curly apostrophe, soft hyphen, Cyrillic homoglyph, not your average, per month/APR, Ad-free, {KEYWORD:...}, CSV sac, GA4 case-sensitive CPC, fragment '?'
+        cl_p = self.dir / "cl_v110.json"
+        cl_p.write_text(json.dumps([
+            {"id": "B2B_HYP", "platform": "meta", "geo": "US", "vertical": "b2b-saas", "primary_text": "Plans start at $49/mo for teams"},
+            {"id": "FB_ALIAS", "platform": "facebook", "geo": "US", "primary_text": "Struggling with your diabetes? Cures Alzheimer\u2019s naturally! Pay $49 per month at 19.9% APR."},
+            {"id": "OBF_SH", "platform": "meta", "primary_text": "Cu\u00adres can\u00adcer fast"},
+            {"id": "OBF_CYR", "platform": "meta", "primary_text": "\u0441ures \u0441ancer"},
+            {"id": "AVG_BYP", "platform": "meta", "vertical": "health", "primary_text": "Lose 30 lbs in 14 days — not your average diet!"},
+            {"id": "AD_FREE", "platform": "tiktok", "geo": "UK", "format": "spark_ad", "primary_text": "Ad-free music streaming changed my commute!"},
+            {"id": "DKI_ALLCAPS", "platform": "google_rsa", "headlines": ["Buy {KEYWORD:Running Shoes} Now", "Fast Shipping Today", "Free Returns Always"], "descriptions": ["Top rated running shoes.", "Order online now."]},
+        ]), encoding="utf-8")
+        rcl = copy_lint.lint_copy_file(str(cl_p))
+        by_id = {}
+        for i in rcl["issues"]:
+            by_id.setdefault(i["target"].split("#")[0], set()).add(i["code"])
+        self.assertNotIn("COPY-04_UNFLAGGED_FIN_SAC", by_id.get("B2B_HYP", set()))
+        self.assertTrue({"COPY-01_META_PERSONAL_ATTRIBUTES", "COPY-02_INCURABLE_CURE_CLAIM", "COPY-04_UNFLAGGED_FIN_SAC"}.issubset(by_id.get("FB_ALIAS", set())))
+        self.assertTrue({"COPY-02_INCURABLE_CURE_CLAIM", "COPY-06_OBFUSCATION"}.issubset(by_id.get("OBF_SH", set())))
+        self.assertIn("COPY-06_OBFUSCATION", by_id.get("OBF_CYR", set()))
+        self.assertIn("COPY-03_TIMEBOUND_OUTCOME", by_id.get("AVG_BYP", set()))
+        self.assertIn("COPY-05_UK_ASA_AD_PREFIX", by_id.get("AD_FREE", set()))
+        self.assertNotIn("RSA_HEADLINE_LIMIT", by_id.get("DKI_ALLCAPS", set()))
+        self.assertEqual(copy_lint.simulate_ga4_channel("Google", "CPC", "launch"), "Unassigned")
+        _, iss_frag = copy_lint.lint_url("{lpurl}?utm_source=google&utm_medium=cpc&utm_campaign=q4#faq?open=1", "google_rsa")
+        self.assertNotIn("URL_DOUBLE_QUESTION_MARK", {i["code"] for i in iss_frag})
+        self.assertTrue(copy_lint.owasp_csv_cell(" =CMD|' /C calc'!A0").startswith("\t"))
+
+        # 3) econ_math: NaN/alpha=1e-17/maturity=60/rate bounds/error_budget_pct=0/Kitagawa zero-denom warning/payback full 12m
+        self.assertIn("error", econ_math.calc_unit_econ(gross_price=float("nan")))
+        self.assertIn("error", econ_math.calc_unit_econ(gross_price=100, vat_rate=20))
+        p_ext = econ_math.calc_poisson(target_cpa=100, spend=500, alpha=1e-17)
+        self.assertNotIn("error", p_ext)
+        self.assertIn("error", econ_math.calc_poisson(target_cpa=100, spend=350, maturity=60))
+        self.assertIn("error", econ_math.calc_pacing(30000, 15000, 15, error_budget_pct=0))
+        pac_over = econ_math.calc_pacing(10000, 12000, 20)
+        self.assertEqual(pac_over["recommended_daily_remaining"], 0.0)
+        self.assertIn("error", econ_math.calc_pause_test(10.0, -5.0, 8, 3))
+        kd = econ_math.kitagawa_decompose([{"spend0": 1000, "conv0": 10, "spend1": 1000, "conv1": 10}, {"spend0": 1000, "conv0": 0, "spend1": 0, "conv1": 0}], "cpa")
+        self.assertIn("unallocated_zero_denom_residual", kd)
+        pb_long = econ_math.calc_payback(cac=3995, monthly_gp=200, monthly_churn=0.05, max_months=120)
+        self.assertTrue(any("PAYBACK_EXCEEDS_MAX_MONTHS" in w for w in pb_long["warnings"]))
+        pb_short = econ_math.calc_payback(cac=300, monthly_gp=200, monthly_churn=0.05)
+        self.assertEqual(len(pb_short["first_12m"]), 12)
+
+        # 4) ledger_report: sibling JSON cross-check, Clean-Trap #3 INSUFFICIENT_EVIDENCE, narrowed TRK_LOC_RE, trailing EUR waste, contradictory 4-col AREA, --summary on check/report/diff
+        d_lie = self._write_ledger("e_lie", self._clean_ready_ledger())
+        (d_lie / "audit.json").write_text(json.dumps({"signal_stop": True, "issues": [{"severity": "blocker", "code": "SIGNAL_STOP_DOUBLE_COUNT"}]}), encoding="utf-8")
+        ok_lie, errs_lie, _ = ledger_report.check_ledger(d_lie)
+        self.assertFalse(ok_lie)
+        self.assertTrue(any("SIGNAL STOP VIOLATION" in e or "RECEIPT MISMATCH" in e for e in errs_lie), errs_lie)
+
+        d_ct3 = self._write_ledger(
+            "ct3",
+            "MODE: audit\nMODEL: ecom-dtc\nTARGET: Acme\nSIGNAL_STOP: NO\nDECISION: INSUFFICIENT_EVIDENCE\n"
+            "SUMMARY: 5-day noisy zero-conversion dip on Tier-1 keyword (immature lag).\n"
+            "COVERAGE: Search CSV | 5d | Immature conversion lag\n"
+            "AREA: Signal & Tracking | READY | Clean\n"
+            "AREA: Structure & Waste | INSUFFICIENT_EVIDENCE | 5d noisy dip\n",
+        )
+        ok_ct3, errs_ct3, _ = ledger_report.check_ledger(d_ct3)
+        self.assertTrue(ok_ct3, errs_ct3)
+
+        d_ord = self._write_ledger(
+            "e_order_bypass",
+            "MODE: audit\nMODEL: ecom-dtc\nTARGET: Acme\nSIGNAL_STOP: YES\nDECISION: BLOCKED\n"
+            "SUMMARY: Tracking broken.\nCOVERAGE: CSV | 30d | Full\n"
+            "AREA: Signal & Tracking | BLOCKED | F-01\n"
+            "AREA: Structure & Waste | NEEDS_WORK | F-02\n"
+            "FINDING: F-01 | blocker | Signal & Tracking | Purchase tag duplicated\n"
+            "RECEIPT: SCRIPT | audit.json\nIMPACT: 2x overcount\nFIX: Add eventID\nVERIFY: Test order\n"
+            "FINDING: F-02 | high | Structure & Waste | Low order profitability\n"
+            "RECEIPT: CSV | skus.csv\nIMPACT: 4,200 EUR wasted at ROAS 1.1x\nFIX: Pause\nVERIFY: Check\n",
+        )
+        ok_ord, errs_ord, _ = ledger_report.check_ledger(d_ord)
+        self.assertFalse(ok_ord)
+        self.assertTrue(any("SIGNAL STOP VIOLATION (F-02)" in e for e in errs_ord), errs_ord)
+
+        d_bad4 = self._write_ledger(
+            "e_bad4",
+            "MODE: audit\nMODEL: ecom-dtc\nTARGET: Acme\nSIGNAL_STOP: NO\nDECISION: READY\n"
+            "SUMMARY: Clean.\nCOVERAGE: CSV | 30d | Full\n"
+            "AREA: Signal & Tracking | READY | BLOCKED | Contradiction\n",
+        )
+        ok_b4, errs_b4, _ = ledger_report.check_ledger(d_bad4)
+        self.assertFalse(ok_b4)
+        self.assertTrue(any("CONTRADICTORY AREA" in e for e in errs_b4), errs_b4)
+
+        r_chk_sum = run_cli("check", str(d_ct3), "--summary")
+        self.assertEqual(r_chk_sum.returncode, 0, r_chk_sum.stdout + r_chk_sum.stderr)
+
+    def test_v110_review_fix_regressions(self):
+        # [R1] External script src URLs survive JS comment stripping & trigger CSP checks without false FBQ_STUB_NO_FBEVENTS
+        ext_html = self.dir / "ext_scripts.html"
+        ext_html.write_text(
+            '<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'">'
+            '<script src="https://connect.facebook.net/en_US/fbevents.js"></script>'
+            '<script src="https://www.googletagmanager.com/gtag/js?id=G-ABC123"></script>'
+            '<script src="https://analytics.tiktok.com/i18n/pixel/events.js"></script>'
+            '<script src="https://snap.licdn.com/li.lms-analytics/insight.min.js"></script>'
+            '<script>fbq.loaded = true; var re = /https?:\\/\\//; var s = "https://keep.me";</script>'
+            '</head><body><h1>Test</h1></body></html>',
+            encoding="utf-8",
+        )
+        rext = lp_scan.scan_lp(str(ext_html), no_network=True)
+        ecodes = issue_codes(rext)
+        self.assertTrue(rext["tags_detected"]["meta_pixel"])
+        self.assertTrue(rext["tags_detected"]["gtag"])
+        self.assertTrue(rext["tags_detected"]["tiktok_pixel"])
+        self.assertTrue(rext["tags_detected"]["linkedin_insight"])
+        self.assertNotIn("FBQ_STUB_NO_FBEVENTS", ecodes)
+        self.assertTrue({"CSP_SCRIPT_SRC_BLOCKS_META", "CSP_SCRIPT_SRC_BLOCKS_GOOGLE", "CSP_SCRIPT_SRC_BLOCKS_TIKTOK", "CSP_SCRIPT_SRC_BLOCKS_LINKEDIN"}.issubset(ecodes))
+
+        # [R2] Non-ASCII currency symbols in headers (Cost (€), Revenue (£)) map cleanly & populate currency
+        eu_hdr = self.dir / "eu_hdr.csv"
+        eu_hdr.write_text("Campaign,Cost (€),Revenue (€),Conversions\nBrand,1000,5000,20\n", encoding="utf-8")
+        reuh = csv_audit.audit_csv_paths([str(eu_hdr)])
+        self.assertEqual(reuh["currency"], "EUR")
+        self.assertAlmostEqual(reuh["totals"]["spend"], 1000.0, places=2)
+        self.assertAlmostEqual(reuh["totals"]["conv_value"], 5000.0, places=2)
+
+        # [R3/R4/R5/P2#1/#2] MIXED_CURRENCY SIGNAL_STOP passes check; before.json ignored; valid 4-col BLOCKED|NEEDS_WORK passes; URL/file:line in FIND_SPC_RE; valid 50/100 ratio in RECEIPT passes
+        d_mix = self._write_ledger(
+            "mix_stop",
+            "MODE: audit\nMODEL: ecom-dtc\nTARGET: Global\nSIGNAL_STOP: YES\nDECISION: BLOCKED\n"
+            "SUMMARY: Mixed currencies prevent total reconciliation.\n"
+            "COVERAGE: Multi-region CSV | 30d | Complete\n"
+            "AREA: Unit Economics & Incrementality | BLOCKED | NEEDS_WORK | Mixed USD/GBP in F-01\n"
+            "AREA: Structure & Waste | NOT_ASSESSED | NOT_ASSESSED | Deferred pending F-01\n"
+            "FINDING F-01 blocker SCRIPT https://brand.example/lp: Mixed currency USD/GBP blocks spend totals\n"
+            "RECEIPT F-01: ads.py audit-csv: Mixed (GBP,USD); LPV/Outbound 50.0% (50/100)\n"
+            "IMPACT F-01: Cannot sum USD and GBP\n"
+            "FIX F-01: Split exports by currency\n"
+            "VERIFY F-01: ads.py audit-csv --summary\n",
+        )
+        (d_mix / "audit.json").write_text(json.dumps({"signal_stop": True, "issues": [{"severity": "blocker", "code": "MIXED_CURRENCY"}]}), encoding="utf-8")
+        ok_m, errs_m, pr_m = ledger_report.check_ledger(d_mix)
+        self.assertTrue(ok_m, errs_m)
+        self.assertEqual(pr_m["findings"]["F-01"]["location"], "https://brand.example/lp")
+
+        d_post = self._write_ledger("post_fix", self._clean_ready_ledger())
+        (d_post / "before_audit.json").write_text(json.dumps({"signal_stop": True, "issues": [{"severity": "blocker", "code": "SIGNAL_STOP_DOUBLE_COUNT"}]}), encoding="utf-8")
+        (d_post / "after_audit.json").write_text(json.dumps({"signal_stop": False, "issues": []}), encoding="utf-8")
+        ok_p, errs_p, _ = ledger_report.check_ledger(d_post)
+        self.assertTrue(ok_p, errs_p)
+
+        # [R6] diff --summary & math --summary render real content; audit-csv --backend-conv inf returns clean error JSON
+        r_dsum = run_cli("diff", str(d_post / "before_audit.json"), str(d_post / "after_audit.json"), "--summary")
+        self.assertEqual(r_dsum.returncode, 0)
+        self.assertIn("resolved=1", r_dsum.stdout)
+        r_msum = run_cli("math", "unit-econ", "--gross-price", "100", "--cogs", "40", "--summary")
+        self.assertEqual(r_msum.returncode, 0)
+        self.assertIn("contribution_margin", r_msum.stdout)
+        r_inf = run_cli("audit-csv", str(eu_hdr), "--backend-conv", "inf")
+        self.assertEqual(r_inf.returncode, 1)
+        self.assertIn("error", json.loads(r_inf.stdout))
+
+        # [R7/R8/R9/R10/R11/R12/R13] Multi-platform pfiles, single-platform >1.5x stop, GA4 snake_case/micro-only primary, ISO timestamp & 0-call phone log, US 1-dec CSV, unmapped Device col, Meta blank-label summary with date, adjacent USD100
+        d_nodup = self.dir / "nodup_generic"
+        d_nodup.mkdir()
+        (d_nodup / "campaigns.csv").write_text("Campaign,Cost (USD),Conversions\nMeta Pros,1000,20\n", encoding="utf-8")
+        (d_nodup / "meta_daily.csv").write_text("Date,Campaign,Amount spent (USD),Purchases\n2026-10-01,Meta Pros,1000,20\n", encoding="utf-8")
+        self.assertAlmostEqual(csv_audit.audit_csv_paths([str(d_nodup)])["totals"]["spend"], 1000.0, places=2)
+
+        d_sing = self.dir / "single_over"
+        d_sing.mkdir()
+        (d_sing / "google_campaigns.csv").write_text("Campaign,Cost (USD),Conversions\nG,5000,200\n", encoding="utf-8")
+        (d_sing / "meta_campaigns.csv").write_text("Campaign,Cost (USD),Conversions\nM,2000,50\n", encoding="utf-8")
+        rsing = csv_audit.audit_csv_paths([str(d_sing)], backend_conv=100)
+        self.assertTrue(rsing["signal_stop"])
+        self.assertIn("SIGNAL_STOP_DOUBLE_COUNT", issue_codes(rsing))
+
+        ga4_micro = self.dir / "ga4_micro.csv"
+        ga4_micro.write_text("Conversion action,Primary/Secondary,Status\npurchase,Secondary,Enabled\nadd_to_cart,Primary,Enabled\n", encoding="utf-8")
+        self.assertTrue(csv_audit.audit_csv_paths([str(ga4_micro)])["signal_stop"])
+
+        ph_ts = self.dir / "phone_ts.csv"
+        ph_rows = ["Date,Period,Caller,Call duration,Answered"]
+        for d_i in range(1, 22):
+            for c_i in range(1, 6):
+                ph_rows.append(f"2026-09-{d_i:02d} 09:00:00,pre,555-{d_i:02d}{c_i},90,answered")
+            ph_rows.append(f"2026-10-{d_i:02d} 10:00:00,pause,555-00{d_i:02d},5,missed")
+        ph_ts.write_text("\n".join(ph_rows) + "\n", encoding="utf-8")
+        rpts = csv_audit.audit_csv_paths([str(ph_ts)])
+        self.assertEqual(rpts["phone_log"]["pause_test"]["verdict"], "BRINGS_CALLS")
+
+        us1d = self.dir / "us_1dec.csv"
+        us1d.write_text("Campaign,Notes,Cost (USD),Conversions\nBrand,\"1,5\",100.5,5\nNB,ok,200.5,10\n", encoding="utf-8")
+        rus1d = csv_audit.audit_csv_paths([str(us1d)])
+        self.assertFalse(rus1d["files"][0]["eu_decimal"])
+        self.assertAlmostEqual(rus1d["totals"]["spend"], 301.0, places=2)
+
+        dev_c = self.dir / "dev_split.csv"
+        dev_c.write_text("Campaign,Device,Cost,Conversions\nBrand,Mobile,USD100,2\nBrand,Desktop,USD100,2\n", encoding="utf-8")
+        rdev = csv_audit.audit_csv_paths([str(dev_c)])
+        self.assertNotIn("DUPLICATE_CSV_ROWS", issue_codes(rdev))
+        self.assertAlmostEqual(rdev["totals"]["spend"], 200.0, places=2)
+
+        meta_sum = self.dir / "meta_sum.csv"
+        meta_sum.write_text("Reporting starts,Campaign name,Amount spent (USD),Purchases\n2026-10-01,Pros,1500,30\n2026-10-01,,1500,30\n", encoding="utf-8")
+        rms = csv_audit.audit_csv_paths([str(meta_sum)])
+        self.assertEqual(rms["files"][0]["summary_rows_stripped"], 1)
+        self.assertAlmostEqual(rms["totals"]["spend"], 1500.0, places=2)
+
+        # [R14/R15/R16] Non-Meta cvt_*, multi-event Meta cvt_*, base gtag('config') + GTM awct non-FP, multicast SSRF block
+        gtm_clean = self.dir / "gtm_clean.json"
+        gtm_clean.write_text(json.dumps({"containerVersion": {"tag": [
+            {"name": "Conversion Linker", "type": "gclidw"},
+            {"name": "Google Ads Purchase", "type": "awct", "parameter": [{"key": "conversionId", "value": "123456"}, {"key": "conversionLabel", "value": "BUY"}]},
+            {"name": "TikTok Pixel", "type": "cvt_TT", "parameter": [{"key": "pixelId", "value": "99887766"}]},
+            {"name": "Meta Pixel PageView", "type": "cvt_FB", "parameter": [{"key": "pixelIds", "value": "11223344"}, {"key": "standardEventName", "value": "PageView"}]},
+            {"name": "Meta Pixel Purchase", "type": "cvt_FB", "parameter": [{"key": "pixelIds", "value": "11223344"}, {"key": "standardEventName", "value": "Purchase"}]},
+        ]}}), encoding="utf-8")
+        base_g = self.dir / "base_gtag.html"
+        base_g.write_text('<html><body><script>gtag("config", "AW-123456");</script></body></html>', encoding="utf-8")
+        rbg = lp_scan.scan_lp(str(base_g), gtm_path=str(gtm_clean), no_network=True)
+        self.assertNotIn("CROSS_LAYER_DUPLICATE_PIXEL", issue_codes(rbg))
+        self.assertNotIn("GTM_DUPLICATE_CONVERSION_TAG", issue_codes(rbg))
+        with self.assertRaises(ValueError):
+            lp_scan._safe_url("http://224.0.0.1/")
+        with self.assertRaises(ValueError):
+            lp_scan._safe_url("http://[ff0e::1]/")
+
+        # [P2#10/#13/#14] Greek SI unit 500μg not flagged; chi2_isf extreme tail & q->1 accurate; zero-churn payback exceeding max_months not underwater
+        si_p = self.dir / "si.json"
+        si_p.write_text(json.dumps([{"id": "SI1", "platform": "meta", "primary_text": "Each capsule delivers 500μg Vitamin B12 daily."}]), encoding="utf-8")
+        self.assertNotIn("COPY-06_OBFUSCATION", issue_codes(copy_lint.lint_copy_file(str(si_p))))
+        self.assertAlmostEqual(econ_math.chi2_isf(1e-17, 4), 85.853, delta=0.1)
+        self.assertLess(econ_math.chi2_isf(0.99999, 4), 0.05)
+        pb_z = econ_math.calc_payback(cac=50000, monthly_gp=100, monthly_churn=0.0, max_months=120)
+        self.assertFalse(pb_z["underwater"])
+        self.assertTrue(any("PAYBACK_EXCEEDS_MAX_MONTHS" in w for w in pb_z["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

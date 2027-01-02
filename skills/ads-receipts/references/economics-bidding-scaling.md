@@ -72,10 +72,10 @@ Front-loaded churn (`CAC $150`, `GP_1 $35`, `S(2)=65% -> S(12)=24%`): `T_exact =
 ### 3.1 Consolidation & Creative Ceilings
 
 - **Meta / TikTok:** **50 conv / 7d** per ad set / ad group → `B_daily_min = (50 / 7) * tCPA ≈ 7.14 * tCPA/day`. Meta Shops exception: `17 web + 5 Meta purchases`. Meta publishes **no official `%` budget-reset rule** (`<=20%` every 3–4d is a practitioner guardrail); TikTok post-learning edits `<=50%` waiting `>=2d`. Meta Page active caps: `250 (<$100K/mo)`, `1,000 (<$1M)`, `5,000 (<$10M)`, `20,000 ($10M+)`.
-- **Google Smart Bidding:** Hard minimums: `0` Search/Display/PMax `tCPA`/`Max Conv`; `>=15/30d` Search/Shopping/Display `tROAS` (practitioner stability: `30/30d` tCPA, `50/30d` tROAS); `>=50/35d` (`>=10/7d`) Demand Gen; `>=300/30d` App `tROAS`. Learning caps at **7 days** and does **not** reset on budget/target edits.
+- **Google Smart Bidding:** Hard minimums: `0` Search/Display/PMax `tCPA`/`Max Conv` & new Display `tROAS`; `>=15/30d` Search/Shopping/existing Display `tROAS` (practitioner stability: `>=15/30d` / eval `>=30/30d` `tCPA`, `>=50/30d` `tROAS`); `>=50/35d` (`>=10/7d`) Demand Gen; `>=300/30d` App `tROAS`. Learning caps at **7 days** and does **not** reset on budget/target edits.
 - **Capacity Formulas:**
   - `K_max_weekly = floor((B_daily * 7) / (50 * tCPA))`, `K_max_monthly = floor((B_daily * 30.4) / (N_month * tCPA))`
-  - **Ad-Count Ceiling:** `A_max_gross = floor((B_daily * 14) / (2 * TCPL))` (gross capacity, NOT a single-ad-set quota); dedicated testing pool `A_max_test = floor((theta_test * B_daily * 14) / (m_eval * TCPL))` (`theta_test = 20%–30%`).
+  - **Ad-Count Ceiling:** `A_max_gross = floor((B_daily * 14) / (2 * TCPL))` (gross capacity, NOT a single-ad-set quota); dedicated testing pool `A_max_test = floor((theta_test * B_daily * 14) / (m_eval * TCPL))` (`theta_test = 15%–30%`).
 
 ### 3.2 Poisson Zero-Conv & Generalized `k`-Conv Stop-Loss (`m = Spend / tCPA`)
 
@@ -109,12 +109,12 @@ Replace hardcoded `$20`/`$50` cutoffs with currency-agnostic target-CPA multiple
    - Mack SE combines Process (`1/C_hat`) + Parameter (`1/sum C`) variance with tail extrapolation `min(sigma^4_{W-3}/sigma^2_{W-4}, sigma^2_{W-4}, sigma^2_{W-3})`. Suspend steady-state factors during promo calendar-diagonal compression.
 5. **Marginal CPA, 7 Scaling Readiness Gates & Marginal MER Bands:**
    - `mCPA(S) = aCPA(S) / epsilon_S`. Contribution profit peaks strictly at **`mCPA = CM` (`mPOAS = 1.00x`)**, never `aCPA = CM`. Scale band: **Scale** `mPOAS >= 1.25x` (`mMER >= 1.25 * BE_ROAS_net`), **Hold/Optimize** `1.00x–1.24x`, **Cut/Reallocate** `<1.00x`.
-   - **7 All-Of Scaling Gates:** (1) Layer-1 parity `<=2%`; (2) `mPOAS > 1.00x` & cohort payback within ceiling; (3) Out of `Learning Limited`; (4) No single creative `>60–70%` spend + `20–30%` test reserve; (5) `>=1–2` lag cycles (`>=14d`) settled; (6) Controlled step-size (`<=20%` Meta, `<=50%` TikTok, explicit Google targets, holdout if scaling `>50%/qtr`); (7) Inventory/3PL/sales/refund capacity confirmed.
-6. **SRE 4-Tier `12:1` Burn-Rate Spend Guardrails (`w_allow = epsilon*B_month / (days_in_month*24h)`; BOTH Long & Short windows must breach, diurnal-normalized):**
-   - **T1 (Page/Auto-Pause):** `14.4x` | `1h / 5m` | `2%` EB | `50h` exhaust — **zero-lag only** (spend runaway, CPC spike, 5xx, zero-tag-fire).
-   - **T2 (Page/Cap):** `6.0x` | `6h / 30m` | `5%` EB | `120h` exhaust — **zero-lag only**.
-   - **T3 (Slack):** `3.0x` | `24h / 2h` (CLI `math pacing` approximates via `6h` burn `>=3.0x` or `>=+15%` projected MTD variance) — lag-adjusted CPA/POAS.
-   - **T4 (Ticket):** `1.0x` | `72h / 6h` (CLI `math pacing` approximates via `6h` burn `>=1.0x` or `>=5%` MTD variance) — lag-adjusted CPA/POAS.
+   - **7 All-Of Scaling Gates:** (1) Layer-1 parity `<=2%`; (2) `mPOAS > 1.00x` & cohort payback within ceiling; (3) Out of `Learning Limited`; (4) No single creative `>60–70%` spend + `15–30%` test reserve; (5) `>=1–2` lag cycles (`>=14d`) settled; (6) Controlled step-size (`<=20%` Meta, `<=50%` TikTok, explicit Google targets, holdout if scaling `>50%/qtr`); (7) Inventory/3PL/sales/refund capacity confirmed.
+6. **SRE 4-Tier `12:1` Burn-Rate Spend Guardrails (`w_allow = epsilon*B_month / (days_in_month*24h)`, default `epsilon = 0.05` = 5% monthly overspend error budget; BOTH Long & Short windows must breach, diurnal-normalized):**
+   - **T1 (Page/Auto-Pause):** `14.4x` error-budget burn | `1h / 5m` | `2%` EB | `50h` exhaust — **zero-lag only** (spend runaway, CPC spike, 5xx, zero-tag-fire).
+   - **T2 (Page/Cap):** `6.0x` error-budget burn | `6h / 30m` | `5%` EB | `120h` exhaust — **zero-lag only**.
+   - **T3 (Slack):** `3.0x` error-budget burn | `24h / 2h` (CLI `math pacing` approximates via `6h` burn `>=3.0x` or `>=+15%` projected MTD variance) — lag-adjusted CPA/POAS.
+   - **T4 (Ticket):** `1.0x` error-budget burn *(1× overspend error budget, NOT 1× normal pacing)* | `72h / 6h` (CLI `math pacing` approximates via `6h` burn `>=1.0x` or `>=5%` MTD variance) — lag-adjusted CPA/POAS.
 7. **Google Seasonality Adjustments (`conversion_rate_modifier ∈ [0.1, 10.0]`):**
    - Strictly **1–7 day** sudden CVR shocks (fails `>14d`); Search/Shopping/Display/Demand Gen (`tCPA`/`tROAS`) & PMax/App.
    - **Post-BFCM Disaster:** `CPA_realized ≈ tCPA * (1 + m_set)^eta / (1 + m_true)`. Leaving `+50%` active into a `-25%` slump doubles CPA and halves ROAS.

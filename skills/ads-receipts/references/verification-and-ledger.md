@@ -1,6 +1,6 @@
 # Verification, Receipt Ledger Format, Clean-Trap Guards & Intervention Memory
 
-Every audit, tracking check, diagnostic triage, or pre-launch review writes structured evidence to `<audit-dir>/ledger.txt`, validates it via `python3 <skill-dir>/scripts/ads.py check <audit-dir>`, and renders `<audit-dir>/REPORT.md` via `ads.py report <audit-dir>`. Never invent a `/100` score, fabricate benchmarks, or promote an unverified guess to a `blocker`.
+Every audit, tracking check, diagnostic triage, or pre-launch review writes structured evidence to `<audit-dir>/ledger.txt`, validates it via `python3 -I -S -B <skill-dir>/scripts/ads.py check <audit-dir>`, and renders `<audit-dir>/REPORT.md` via `python3 -I -S -B <skill-dir>/scripts/ads.py report <audit-dir>`. Never invent a `/100` score, fabricate benchmarks, or promote an unverified guess to a `blocker`.
 
 ---
 
@@ -9,9 +9,9 @@ Every audit, tracking check, diagnostic triage, or pre-launch review writes stru
 1. **Spend Readiness Gate (`DECISION`):**
    - **`BLOCKED`** — `>=1` proven `blocker` finding (Layer-1 tracking failure forcing `SIGNAL_STOP: YES`, policy/legal/suspension blocker, underwater unit econ, SRM-broken test, or unsafe mutation).
    - **`INSUFFICIENT_EVIDENCE`** — zero `blocker` findings AND `<50%` of material areas assessed (`NOT_ASSESSED` majority), OR data is statistically immature/underpowered (`"INSUFFICIENT DATA / DO NOT CHANGE YET"` is a complete, valid verdict).
-   - **`READY`** — zero `blocker` findings AND `>=50%` of material areas assessed healthy.
-2. **Signal-Quality STOP (`SIGNAL_STOP: YES|NO`):** Set `YES` whenever Layer-1 telemetry is provably corrupted (double-counted purchases, missing primary or `CustomerConversionGoal.biddable = false`, redirect stripping `gclid`/`fbclid`, dead Shopify scripts, unvalidated button-click spam). While `YES`, do **not** compute waste-$ rankings or ROAS reallocations from broken numbers.
-3. **Area Health (`AREA:`):** Standard areas: `Signal & Tracking`, `Policy & Billing`, `Structure & Waste`, `Bidding & Pacing`, `Audience, Query & Placement`, `Creative & Fatigue`, `Landing Page & Offer`, `Unit Economics & Incrementality`, `Compliance & Spend Safety`. Statuses: `READY` (clean or `low`/`info` only; never cites a `blocker`), `NEEDS_WORK` (`high`/`medium`), `BLOCKED` (proven `blocker`), `NOT_ASSESSED` (outside artifacts; pair with `GAP:`).
+   - **`READY`** — zero `blocker` findings AND `>=50%` of material areas assessed (non-blocking `NEEDS_WORK` items listed for prioritized optimization).
+2. **Signal-Quality STOP (`SIGNAL_STOP: YES|NO`):** Set `YES` whenever Layer-1 telemetry is provably corrupted (double-counted purchases, missing primary or micro-conversion primary pollution, `CustomerConversionGoal.biddable = false`, redirect stripping `gclid`/`fbclid`, cross-layer HTML+GTM duplicate pixels, CSP blocking Meta POSTs, dead Shopify scripts, unvalidated button-click spam). While `YES`, do **not** compute waste-$ rankings or ROAS reallocations from broken numbers.
+3. **Area Health (`AREA:`):** Standard areas: `Signal & Tracking`, `Policy & Billing`, `Structure & Waste`, `Bidding & Pacing`, `Audience, Query & Placement`, `Creative & Fatigue`, `Landing Page & Offer`, `Unit Economics & Incrementality`, `Compliance & Spend Safety`. Statuses: `READY` (clean or `low`/`info` only; never cites a `blocker`), `NEEDS_WORK` (`high`/`medium`, no `blocker`), `BLOCKED` (proven `blocker`), `NOT_ASSESSED` (outside artifacts; pair with `GAP:`), `INSUFFICIENT_EVIDENCE` (assessed surface is statistically immature/underpowered — e.g. Clean-Trap #3).
 
 ---
 
@@ -45,11 +45,11 @@ COVERAGE: Landing page HTTP probe | Audited https://brandx.example/offer via ads
 GAP: Browser runtime QA | Live fbq.callMethod, sendBeacon delivery, and 390x844 mobile occlusion unverified | Run Playwright in staging
 GAP: Google Search Terms | Export not supplied | Request 90d SQR, Keywords, and Negative Lists
 
-INTERVENTION: INT-001 | 2026-11-01 | Meta ASC | Add shared eventID on browser Purchase | End 1.88x duplication | 7d parity <=2% vs Shopify | HOLD_FOR_CHECK
+INTERVENTION: INT-001 | 2026-11-01 | Meta Advantage+ Sales (legacy ASC) | Add shared eventID on browser Purchase | End 1.88x duplication | 7d parity <=2% vs Shopify | HOLD_FOR_CHECK
 
 AREA: Signal & Tracking | BLOCKED | Layer-1 blockers F-01 (0% CAPI dedup) and F-02 (301 strips gclid)
 AREA: Unit Economics & Incrementality | BLOCKED | F-01 masks POAS 0.91x (-$3,264/mo) behind fake 3.39x ROAS
-AREA: Landing Page & Offer | NEEDS_WORK | Redirect strips click IDs (F-02); payload 1.1 MB (F-03)
+AREA: Landing Page & Offer | BLOCKED | Redirect strips click IDs (F-02); static HTML 1.1 MB (F-03)
 AREA: Structure & Waste | NOT_ASSESSED | Halted by SIGNAL_STOP and missing Google SQR
 AREA: Policy & Billing | READY | Zero disapprovals, valid billing, clean lint-copy receipt
 
@@ -63,28 +63,29 @@ FINDING: F-02 | blocker | Signal & Tracking | Apex 301 redirect drops gclid, fbc
 RECEIPT: HTML | ads.py scan-lp: HTTP 301 https://brandx.example/offer?gclid=TeSt_1 -> https://www.brandx.example/offer
 IMPACT: 100% click-ID attribution loss on apex ad URLs
 FIX: Update Nginx redirect from $uri to $request_uri (return 301 https://www.brandx.example$request_uri;)
-VERIFY: python3 <skill-dir>/scripts/ads.py scan-lp https://brandx.example/offer
+VERIFY: python3 -I -S -B <skill-dir>/scripts/ads.py scan-lp https://brandx.example/offer --summary
 
-FINDING: F-03 | medium | Landing Page & Offer | Initial mobile HTML payload exceeds 600 KB budget
-RECEIPT: HTML | ads.py scan-lp measured 1,120 KB initial payload on https://brandx.example/offer
-IMPACT: Elevated WebView bounce risk (LPVR unverified without Meta export)
-FIX: Serve WebP/AVIF hero with fetchpriority="high" and defer third-party widgets until interaction
-VERIFY: python3 <skill-dir>/scripts/ads.py scan-lp https://brandx.example/offer
+FINDING: F-03 | medium | Landing Page & Offer | Static mobile HTML document exceeds 600 KB budget
+RECEIPT: HTML | ads.py scan-lp measured 1,120 KB static HTML on https://brandx.example/offer
+IMPACT: Elevated WebView parse/bounce risk (rendered transfer & LPVR unverified without browser/Meta export)
+FIX: Trim inlined script/JSON bloat to <200 KB static HTML (<600 KB critical rendered transfer) and defer third-party widgets until interaction
+VERIFY: python3 -I -S -B <skill-dir>/scripts/ads.py scan-lp https://brandx.example/offer --summary
 ```
 
-Enums: `MODE` (`audit|tracking|plan|creative|diagnose|experiment`), `MODEL` (`ecom-dtc|b2b-saas|local-service|mobile-app`), `SIGNAL_STOP` (`YES|NO`), `DECISION` (`READY|BLOCKED|INSUFFICIENT_EVIDENCE`), `AREA` (`<name> | <READY|NEEDS_WORK|BLOCKED|NOT_ASSESSED> | <reason>`), `FINDING` (`<id> | <blocker|high|medium|low|info> | <area> | <title>`) followed by `RECEIPT:`, `IMPACT:`, `FIX:`, `VERIFY:`. `INTERVENTION:` is optional.
+Enums: `MODE` (`audit|tracking|plan|creative|diagnose|experiment`), `MODEL` (`ecom-dtc|b2b-saas|local-service|mobile-app`), `SIGNAL_STOP` (`YES|NO`), `DECISION` (`READY|BLOCKED|INSUFFICIENT_EVIDENCE`), `AREA` (`<name> | <READY|NEEDS_WORK|BLOCKED|NOT_ASSESSED|INSUFFICIENT_EVIDENCE> | <reason>`), `FINDING` (`<id> | <blocker|high|medium|low|info> | <area> | <title>`) followed by `RECEIPT:`, `IMPACT:`, `FIX:`, `VERIFY:`. `INTERVENTION:` is optional.
 
 ### Deterministic Rules Enforced by `scripts/ads.py check`
 
 | Error prefix | Rule & Fix |
 | --- | --- |
-| `SYNTHETIC SCORE` | Bans any `/100` score or overall letter grade in `SUMMARY`, `DECISION`, `AREA`, or `FINDING`. Use Gate + Area Health only. |
-| `BLOCKER UNPROVEN` | Bans `INFERRED` (or missing/unrecognized provenance) on `blocker` findings. Supply observed evidence or downgrade. |
-| `NO RECEIPT` / `NO FIX` / `NO VERIFY` | Every `FINDING` requires `RECEIPT`; `blocker` and `high` findings also require `FIX` and `VERIFY`. |
-| `SIGNAL STOP VIOLATION` | `SIGNAL_STOP: YES` requires `>=1` tracking/measurement `blocker`, forbids `DECISION: READY`, requires a `BLOCKED` tracking `AREA`, and rejects non-deferred currency/ROAS waste `IMPACT` claims on non-tracking findings. |
-| `COVERAGE GATE` | Requires `COVERAGE:`, forbids `READY` on any area listed in `GAP:`, and forbids all-`NOT_ASSESSED` ledgers. |
-| `GATE MISMATCH` / `READY AREA CITES BLOCKER` | Any `blocker` forces `DECISION: BLOCKED` and forbids a `READY` area from citing it; `<50%` assessed areas without blockers require `DECISION: INSUFFICIENT_EVIDENCE`; zero blockers + `>=50%` assessed areas → `DECISION: READY`. |
-| `NO MODE` / `BAD MODEL` / `DUP FINDING` | Missing required header, invalid enum, malformed line, or duplicate finding ID. |
+| `SYNTHETIC SCORE` | Bans any `/100` score or overall letter grade across `SUMMARY`, `DECISION`, `AREA`, `FINDING`, `IMPACT`, `FIX`, and `RECEIPT`. Use Gate + Area Health only. |
+| `BLOCKER UNPROVEN` / `BAD PROVENANCE` | Bans `INFERRED` (or missing/unrecognized provenance) on `blocker` findings and rejects unrecognized `RECEIPT:` provenance tags. Supply observed evidence or downgrade. |
+| `NO RECEIPT` / `NO IMPACT` / `NO FIX` / `NO VERIFY` | Every `FINDING` requires `RECEIPT`; `blocker` and `high` findings also require `IMPACT`, `FIX`, and `VERIFY`. |
+| `SIGNAL STOP VIOLATION` | Bidirectional: any tracking/measurement `blocker` (or sibling receipt JSON with `signal_stop: true`) forces `SIGNAL_STOP: YES`; `SIGNAL_STOP: YES` requires `>=1` tracking `blocker`, a `BLOCKED` tracking `AREA`, forbids `DECISION: READY`, and rejects non-deferred currency/ROAS waste `IMPACT` claims on non-tracking findings. |
+| `RECEIPT MISMATCH` | Cross-validates `ledger.txt` against sibling `*.json` receipts (`audit.json`, `lp.json`, `copy.json`) in `<audit-dir>`; fails if sibling JSON contains `blocker` issues omitted from the ledger or cleared as `READY`. |
+| `COVERAGE GATE` | Requires `COVERAGE:`, forbids `READY` on any area matching a `GAP:` prefix, and forbids all-`NOT_ASSESSED` ledgers. |
+| `GATE MISMATCH` / `READY AREA CITES BLOCKER` / `CONTRADICTORY AREA` | Any `blocker` forces `DECISION: BLOCKED` and requires any area owning or citing it to be `BLOCKED`; rejects contradictory 4-column `gate`/`health` pairs; `<50%` assessed areas or immature/underpowered audits without blockers use `DECISION: INSUFFICIENT_EVIDENCE`; zero blockers + `>=50%` assessed areas → `DECISION: READY`. |
+| `NO MODE` / `NO MODEL` / `BAD MODEL` / `NO SIGNAL_STOP` / `NO DECISION` / `DUP FINDING` | Missing required header, invalid enum, malformed line, or duplicate finding ID. |
 
 ---
 
