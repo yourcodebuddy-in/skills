@@ -507,7 +507,7 @@ async function cmdGrade(opts) {
       const parts = [];
       for (const item of ec) {
         const snap = join(outDir, "edited", item.path);
-        const editedContent = existsSync(snap) ? readFileSync(snap, "utf8").slice(0, 12000) : "(missing)";
+        const editedContent = existsSync(snap) ? readFileSync(snap, "utf8").slice(0, 30000) : "(missing)";
         parts.push(`EDITED FILE ${item.path} (changed=${item.changed}):\n${editedContent}\nMECHANICAL FIDELITY: ${JSON.stringify(item.fidelitySummary)} issues=${JSON.stringify(item.fidelityIssues)}\nMECHANICAL SCAN: ${JSON.stringify(item.scanSummary)} issues=${JSON.stringify(item.scanIssues)}`);
       }
       extraBlock += `\n\nPOST-EDIT SNAPSHOTS & DETERMINISTIC CHECKS:\n${parts.join("\n---\n")}`;
@@ -518,7 +518,7 @@ async function cmdGrade(opts) {
       const parts = [];
       for (const item of dc) {
         const snap = join(outDir, "drafted", item.path);
-        const draftContent = existsSync(snap) ? readFileSync(snap, "utf8").slice(0, 12000) : "(missing — file not created)";
+        const draftContent = existsSync(snap) ? readFileSync(snap, "utf8").slice(0, 30000) : "(missing — file not created)";
         parts.push(`DRAFTED FILE ${item.path} (created=${item.created}, surface=${item.surface}):\n${draftContent}\nMECHANICAL SCAN: ${JSON.stringify(item.scanSummary)} metrics=${JSON.stringify(item.metrics)} issues=${JSON.stringify(item.scanIssues)}`);
       }
       extraBlock += `\n\nDRAFTED FILES & DETERMINISTIC SCANS:\n${parts.join("\n---\n")}`;

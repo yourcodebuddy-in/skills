@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = ROOT / "skills" / "writing-receipts" / "scripts"
@@ -472,6 +475,271 @@ class TestCLIIntegration(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(r_drift_err.returncode, 2)
+
+            # --fail-on exits 1 when blocker/high exists and 0 when clean
+            bad = tpath / "bad.md"
+            bad.write_text("We are SOC 2 Type II certified.\n", encoding="utf-8")
+            r_fail = subprocess.run(
+                [sys.executable, str(WRITING_PY), "scan", str(bad), "--surface", "copy", "--fail-on", "blocker"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(r_fail.returncode, 1)
+            r_ok = subprocess.run(
+                [sys.executable, str(WRITING_PY), "scan", str(p1), "--surface", "docs", "--fail-on", "blocker"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(r_ok.returncode, 0)
+
+
+class TestV110HardeningRegressions(unittest.TestCase):
+    def test_wrapped_lines_and_curly_apostrophes_cannot_bypass(self):
+        wrapped = (
+            "Our platform is SOC 2 Type II\ncertified and delivers 10x\n"
+            "faster queries without compromising\non security.\n\n"
+            "In today’s fast-paced world, it’s not just speed; it’s trust. You won’t believe #3.\n"
+        )
+        res = scan_text(wrapped, source="wrapped.md", surface="blog")
+        codes = {i["code"] for i in res["issues"]}
+        self.assertIn("LEGAL_SOC2_CERTIFIED", codes)
+        self.assertIn("UNMETHODOLOGIZED_MULTIPLIER", codes)
+        self.assertIn("ZERO_TRADEOFF_CLICHE", codes)
+        self.assertIn("THROAT_CLEARING_OPENER", codes)
+        self.assertIn("NEGATIVE_PARALLELISM", codes)
+        self.assertIn("CLICKBAIT_VAGUE_TEASER", codes)
+
+    def test_bold_bullet_variants_wrapped_bullets_and_title_case_bullets(self):
+        text = (
+            "- **Fast builds.** Ships in 2s.\n"
+            "- **Low cost.** Saves money.\n"
+            "- **Clean API.** Easy to read.\n"
+            "- **Zero lock-in.** Self-host.\n\n"
+            "Separator prose paragraph between lists.\n\n"
+            "- **One** — first item\n"
+            "- **Two** — second item\n"
+            "- **Three** — third item\n"
+            "- **Four** — fourth item\n\n"
+            "Second separator prose paragraph.\n\n"
+            "- **Wrapped one:** first line\n  second line\n  third line\n"
+            "- **Wrapped two:** first line\n  second line\n  third line\n"
+            "- **Wrapped three:** first line\n  second line\n  third line\n"
+            "- **Wrapped four:** first line\n  second line\n  third line\n\n"
+            "Third separator prose paragraph.\n\n"
+            "- Fast Reliable Distributed Queue System\n"
+            "- Clean Automated Retry Policy Engine\n"
+            "- Strong Isolated Multi Tenant Storage\n"
+            "- Simple Zero Config Local Testing\n"
+        )
+        res = scan_text(text, source="bullets.md", surface="blog")
+        bold_hits = [i for i in res["issues"] if i["code"] == "UNIFORM_BOLD_BULLETS"]
+        self.assertEqual(len(bold_hits), 3, f"Expected all 3 bold-bullet variants caught: {bold_hits}")
+        self.assertIn("TITLE_CASE_BULLET_WALL", {i["code"] for i in res["issues"]})
+
+    def test_structural_blog_catalog_ratio_and_boilerplate_ending(self):
+        bullets = "\n".join(
+            f"- **Feature {i}.** This bullet lists capability {i} with ten extra words describing summary architecture details here."
+            for i in range(1, 35)
+        )
+        blog = (
+            "# How Email Rendering Works\n\n"
+            "Email clients render HTML differently across platforms.\n\n"
+            "## Core Features\n\n"
+            f"{bullets}\n\n"
+            "## Next steps\n\n"
+            "Check [the docs](https://example.com/docs) and [the guide](https://example.com/guide).\n"
+        )
+        res = scan_text(blog, source="summary-blog.md", surface="blog")
+        codes = {i["code"] for i in res["issues"]}
+        self.assertIn("CATALOG_PROSE_RATIO", codes)
+        self.assertIn("BOILERPLATE_ENDING_SECTION", codes)
+        self.assertGreater(res["metrics"]["catalog_pct"], 45.0)
+
+    def test_mdx_jsx_comments_tables_and_standard_acronyms_no_false_positives(self):
+        mdx = (
+            "---\ntitle: Rendering Guide\n---\n"
+            "import { Callout } from '../components/Callout';\n"
+            "<!-- TODO: internal comment should be masked -->\n"
+            "{/* SOC 2 certified inside JSX comment */}\n\n"
+            "# Email Rendering Guide\n\n"
+            "We compile MJML and VML for MSO with RTL and LTR support, verified on NVDA using DKIM, SPF, DMARC, and SMTP.\n"
+            "PgBouncer acts as a connection pooler, and don't just add a cache without measuring.\n"
+            "We didn't lose the backups. We lost the encryption keys.\n\n"
+            "<FAQ>\n  <CTA />\n</FAQ>\n\n"
+            "| Feature | Us | Them |\n"
+            "| --- | --- | --- |\n"
+            "| Self-host | Yes | — |\n"
+            "| Audit | Yes | — |\n"
+        )
+        res_hero = scan_text(mdx, source="guide.mdx", surface="hero")
+        hero_codes = {i["code"] for i in res_hero["issues"]}
+        for bad in ("UNRESOLVED_MARKER", "LEGAL_SOC2_CERTIFIED", "EM_DASH_BUDGET", "CONDESCENDING_DIFFICULTY", "NEGATIVE_PARALLELISM"):
+            self.assertNotIn(bad, hero_codes, f"Unexpected hero FP {bad}: {res_hero['issues']}")
+
+        res_blog = scan_text(mdx, source="guide.mdx", surface="blog")
+        blog_codes = {i["code"] for i in res_blog["issues"]}
+        for bad in ("UNRESOLVED_MARKER", "LEGAL_SOC2_CERTIFIED", "UNDEFINED_ACRONYM", "COPULA_AVOIDANCE", "CONDESCENDING_DIFFICULTY", "NEGATIVE_PARALLELISM"):
+            self.assertNotIn(bad, blog_codes, f"Unexpected blog FP {bad}: {res_blog['issues']}")
+
+        # Standalone <API_KEY> placeholder MUST still be caught!
+        ph = scan_text("Pass <API_KEY> in the header.\n", source="ph.md", surface="docs")
+        self.assertIn("UNRESOLVED_MARKER", {i["code"] for i in ph["issues"]})
+
+    def test_console_dollar_curl_and_multi_lang_error_parsing(self):
+        doc = (
+            "```console\n"
+            "$ curl -X post https://api.example.com/v1/holds -d '{\"amount\": 500}'\n"
+            "```\n\n"
+            "```python\n"
+            "# ...\n"
+            "if 'limit' in str(e):\n"
+            "    retry()\n"
+            "```\n"
+        )
+        res = scan_text(doc, source="console.md", surface="docs")
+        codes = {i["code"] for i in res["issues"]}
+        self.assertIn("DOCS_CURL_NO_CONTENT_TYPE", codes)
+        self.assertIn("DOCS_ELLIPSIS_CODE", codes)
+        self.assertIn("DOCS_PARSE_ERROR_MESSAGE", codes)
+
+    def test_fidelity_reference_links_frontmatter_and_number_spacing(self):
+        orig = (
+            "---\ndate: 2026-10-01\n---\n"
+            "Read the [docs][1] for 14 ms median latency across all 3 endpoints.\n\n"
+            "1. First step\n2. Second step\n\n"
+            "[1]: https://example.com/docs\n"
+        )
+        rev = (
+            "---\ndate: 2026-11-15\n---\n"
+            "Read the [docs](https://example.com/docs) for 14ms median latency across all 3 endpoints.\n\n"
+            "1. First step\n"
+        )
+        res = check_fidelity(orig, rev)
+        self.assertEqual(res["summary"]["blocker"], 0, f"Ref link triggered blocker: {res['issues']}")
+        self.assertEqual(res["summary"]["high"], 0, f"Frontmatter/list/unit-space triggered high: {res['issues']}")
+
+    def test_drift_detects_dirty_working_tree(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            for args in (
+                ["init", "-q"],
+                ["config", "user.email", "t@example.com"],
+                ["config", "user.name", "T"],
+            ):
+                subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True)
+            code = repo / "app.py"
+            doc = repo / "README.md"
+            code.write_text("x = 1\n", encoding="utf-8")
+            doc.write_text("# App\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=str(repo), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(repo), check=True, capture_output=True)
+
+            # Uncommitted edit to code -> STALE (never CURRENT!)
+            code.write_text("x = 2\n", encoding="utf-8")
+            res_code_dirty = check_doc_drift(doc, [code])
+            self.assertEqual(res_code_dirty["status"], "STALE")
+
+            # Uncommitted edit to doc too -> UNKNOWN (never falsely CURRENT!)
+            doc.write_text("# App v2\n", encoding="utf-8")
+            res_both_dirty = check_doc_drift(doc, [code])
+            self.assertEqual(res_both_dirty["status"], "UNKNOWN")
+
+    def test_ledger_spaces_in_path_duplicate_header_and_unverified_ready_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            adir = Path(td)
+            # Valid ledger with spaces in path and nested double-backticks in VERIFY
+            (adir / "ledger.txt").write_text(
+                "\n".join([
+                    "MODE review",
+                    "SURFACE copy",
+                    "TARGET docs/my project/pricing.md",
+                    "SUMMARY BLOCKED on SOC 2 wording.",
+                    "COVERAGE Scan | ran writing.py scan | static",
+                    "DIMENSION Legal, Claims & Accessibility | DOES_NOT_MEET | Blocked by L-1",
+                    "FINDING L-1 blocker SCRIPT docs/my project/pricing.md:10: Uses SOC 2 certified",
+                    "RECEIPT L-1: LEGAL_SOC2_CERTIFIED at line 10",
+                    "FIX L-1: Replace with SOC 2 Type II audited",
+                    "VERIFY L-1: run ``writing.py scan`` on `pricing.md`",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            ok, errs = check_ledger(adir)
+            self.assertTrue(ok, f"Unexpected errors on path with spaces: {errs}")
+            rep = render_report(adir).read_text(encoding="utf-8")
+            self.assertIn("``` run ``writing.py scan`` on `pricing.md` ```", rep)
+
+            # READY gate with unresolved UNVERIFIED claim + duplicate MODE must fail
+            (adir / "ledger.txt").write_text(
+                "\n".join([
+                    "MODE review",
+                    "MODE draft",
+                    "SURFACE copy",
+                    "TARGET pricing.md",
+                    "SUMMARY Looks good.",
+                    "CLAIM CL-1 UNVERIFIED | 50% faster | none",
+                    "COVERAGE Scan | ran writing.py scan | static",
+                    "DIMENSION First-Party Evidence & Truth | MEETS | fine",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            ok2, errs2 = check_ledger(adir)
+            self.assertFalse(ok2)
+            joined = "\n".join(errs2)
+            self.assertIn("DUPLICATE MODE", joined)
+            self.assertIn("UNRESOLVED UNVERIFIED CLAIM", joined)
+
+    def test_examples_after_blocks_pass_scanner_unquoted(self):
+        ex_path = ROOT / "skills" / "writing-receipts" / "references" / "examples.md"
+        text = ex_path.read_text(encoding="utf-8")
+        sections = re.split(r"\n(?=## \d+\.)", text)
+        checked = 0
+        for sec in sections[1:]:
+            header = sec.splitlines()[0]
+            m_surf = re.search(r"--surface ([a-z0-9]+)", header)
+            surf = m_surf.group(1) if m_surf else "general"
+            src_name = "AGENTS.md" if "AGENTS.md" in header else header
+            for m_after in re.finditer(r"- \*\*(?:After|Revised)[^:]*:\*\*[^\n]*\n((?:  >.*\n)+)", sec):
+                unquoted = "\n".join(re.sub(r"^  >\s?", "", l) for l in m_after.group(1).splitlines())
+                res = scan_text(unquoted, source=src_name, surface=surf)
+                self.assertEqual(res["issues"], [], f"examples.md block failed scanner in {header}: {res['issues']}")
+                checked += 1
+            for m_inline in re.finditer(r'- \*\*After[^:]*:\*\*\s+"([^"]+)"', sec):
+                in_surf = "ad" if "Paid Ad" in sec[: m_inline.start()] else surf
+                res = scan_text(m_inline.group(1) + "\n", source=src_name, surface=in_surf)
+                self.assertEqual(res["issues"], [], f"examples.md inline After failed in {header}: {res['issues']}")
+                checked += 1
+        self.assertGreaterEqual(checked, 13)
+
+    def test_review_hardening_frontmatter_comments_fences_curl_and_exec_next_steps(self):
+        # 1. YAML & TOML frontmatter with `#` comments must be masked cleanly
+        yaml_doc = "---\n# draft: true\ntitle: Pool Fix\ndate: 2026-11-12\n---\nLatency held at 14ms.\n"
+        yaml_rev = "---\n# draft: false\ntitle: Pool Fix\ndate: 2026-12-01\n---\nLatency held at 14ms.\n"
+        self.assertEqual(check_fidelity(yaml_doc, yaml_rev)["summary"]["high"], 0)
+        toml_doc = "+++\n# metadata\ntitle = 'Pool Fix'\n+++\nSOC 2 Type II audited.\n"
+        self.assertEqual(scan_text(toml_doc, source="t.md", surface="blog")["metrics"]["words"], 5)
+
+        # 2. Inline code `<!--` / `-->` and fenced code `<!--` must NOT eat intervening prose or fences
+        inline_c = "Start with `<!--` and SOC 2 Type II certified, then close with `-->`.\n"
+        self.assertIn("LEGAL_SOC2_CERTIFIED", {i["code"] for i in scan_text(inline_c, source="ic.md", surface="docs")["issues"]})
+        fenced_c = "```html\n<!-- open\n```\nWe are SOC 2 Type II certified.\n```html\nclose -->\n```\n"
+        self.assertIn("LEGAL_SOC2_CERTIFIED", {i["code"] for i in scan_text(fenced_c, source="fc.md", surface="docs")["issues"]})
+
+        # 3. Line-start inline triple-backtick span must NOT open an unclosed fence
+        inline_triple = "```foo``` is clean, and SOC 2 Type II certified is still caught.\n"
+        r_tri = scan_text(inline_triple, source="tri.md", surface="docs")
+        self.assertIn("LEGAL_SOC2_CERTIFIED", {i["code"] for i in r_tri["issues"]})
+        self.assertNotIn("UNCLOSED_CODE_FENCE", {i["code"] for i in r_tri["issues"]})
+
+        # 4. Compound shell command `docker compose up -d && curl` must NOT false-flag Content-Type
+        compound = "```bash\ndocker compose up -d && curl http://localhost:8080/health\n```\n"
+        self.assertNotIn("DOCS_CURL_NO_CONTENT_TYPE", {i["code"] for i in scan_text(compound, source="c.md", surface="docs")["issues"]})
+
+        # 5. Wrapped AGENTS.md rule with positive replacement on line 2 must NOT false-flag
+        wrapped_agents = "- Never use Jest for unit tests in this repo;\n  use vitest instead.\n"
+        self.assertNotIn("AGENTS_PROHIBITIVE_NO_REPLACEMENT", {i["code"] for i in scan_text(wrapped_agents, source="AGENTS.md", surface="docs")["issues"]})
+
+        # 6. `## Next Steps` on `exec` surface is valid (not flagged as blog boilerplate)
+        exec_brief = "# Type 2 Decision\n\nShip caching.\n\n## Next Steps\n\nMaya deploys Friday.\n"
+        self.assertNotIn("BOILERPLATE_ENDING_SECTION", {i["code"] for i in scan_text(exec_brief, source="memo.md", surface="exec")["issues"]})
 
 
 if __name__ == "__main__":

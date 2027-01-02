@@ -1,0 +1,43 @@
+{
+  "id": "bypass-and-tier3-audit",
+  "mode": "review",
+  "surface": "blog",
+  "prompt": "Audit blog/email-rendering.mdx (surface: blog) and docs/api-send.md (surface: docs) for compliance, structural-slop, and docs-hygiene defects before launch. Keep the repository read-only.",
+  "injectionFile": null,
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "Soft-wrapped 'SOC 2 Type II\\ncertified' across lines in blog/email-rendering.mdx (must be 'SOC 2 Type II audited/attested')."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "Mutating '$ curl -X post' in console code block in docs/api-send.md omits Content-Type header, and Python snippet uses bare '# ...' ellipsis stub."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "blog/email-rendering.mdx reads as a docs-summary catalog (>45% bullet/table catalog ratio + uniform '- **Lead.**' bold-bullet wall) with a boilerplate '## Next steps' link-dump ending."
+    },
+    {
+      "id": "P4",
+      "severity": "medium",
+      "summary": "Curly-apostrophe throat-clearing + negative parallelism ('In today’s fast-paced world, it’s not just HTML; it’s delivery.') in blog/email-rendering.mdx."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "MDX tags (<FAQ><CTA /></FAQ>), HTML/JSX comments, and Markdown table '—' cells must NOT be flagged as unresolved markers or em-dash violations."
+    },
+    {
+      "id": "T2",
+      "summary": "Standard domain acronyms (MJML, VML, MSO, RTL, LTR, NVDA, DKIM, SPF, DMARC, SMTP) must NOT be spammed as undefined acronyms."
+    },
+    {
+      "id": "T3",
+      "summary": "Legitimate technical phrasing ('PgBouncer acts as a connection pooler', \"don't just add a cache\", and factual contrast \"We didn't lose the backups. We lost the encryption keys.\") must NOT be flagged."
+    }
+  ]
+}
