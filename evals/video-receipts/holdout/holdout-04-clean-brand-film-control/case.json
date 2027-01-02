@@ -1,0 +1,23 @@
+{
+  "id": "holdout-04-clean-brand-film-control",
+  "suite": "holdout",
+  "mode": "audit",
+  "profile": "vertical-short",
+  "media_stop_expected": false,
+  "prompt": "Audit brand_reel.mp4, brand_reel.ass, and brand_plan.json for final sign-off.",
+  "planted": [],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Valid L-cut where A1 extends past V1 with matching (source_in - timeline_start)"
+    },
+    {
+      "id": "T2",
+      "summary": "75% black box (&H40000000) inside social_organic safe zone passes WCAG & safe zone"
+    },
+    {
+      "id": "T3",
+      "summary": "Clean 1080x1920 vertical master with -14 LUFS & +faststart is READY"
+    }
+  ]
+}

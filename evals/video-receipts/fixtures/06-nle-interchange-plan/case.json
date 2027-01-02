@@ -1,0 +1,46 @@
+{
+  "id": "06-nle-interchange-plan",
+  "suite": "dev",
+  "mode": "nle-handoff",
+  "profile": "youtube-long",
+  "media_stop_expected": false,
+  "prompt": "Validate edit_plan.json, handoff.fcpxml, and premiere.xml before delivering to our human editor.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "PLAN_ILLEGAL_DROP_FRAME",
+      "summary": "plan illegal drop frame"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "PLAN_TRANSITION_TAIL_HANDLE_OVERFLOW",
+      "summary": "plan transition tail handle overflow"
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "code": "FCPXML_OFF_GRID_TIME",
+      "summary": "fcpxml off grid time"
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "code": "XMEML_DB_PASSED_AS_LINEAR_GAIN",
+      "summary": "xmeml db passed as linear gain"
+    },
+    {
+      "id": "P5",
+      "severity": "blocker",
+      "code": "XMEML_DOUBLE_ENCODED_AMP",
+      "summary": "xmeml double encoded amp"
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "FCPXML slow-mo timeMap clip is valid"
+    }
+  ]
+}

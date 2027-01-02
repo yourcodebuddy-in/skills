@@ -1,0 +1,50 @@
+{
+  "schema": "video_edit_plan/1.0",
+  "sequence": {
+    "name": "brand",
+    "rate_num": 30,
+    "rate_den": 1,
+    "sample_rate": 48000
+  },
+  "assets": [
+    {
+      "id": "a1",
+      "uri": "file:///tmp/a1.mov",
+      "duration_frames": 300
+    }
+  ],
+  "tracks": [
+    {
+      "id": "V1",
+      "kind": "video",
+      "role": "primary_spine",
+      "items": [
+        {
+          "id": "v1",
+          "type": "clip",
+          "asset_id": "a1",
+          "link_group_id": "lg1",
+          "timeline_start_frames": 0,
+          "duration_frames": 60,
+          "source_in_frames": 10
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "audio",
+      "role": "dialogue",
+      "items": [
+        {
+          "id": "au1",
+          "type": "clip",
+          "asset_id": "a1",
+          "link_group_id": "lg1",
+          "timeline_start_frames": 0,
+          "duration_frames": 75,
+          "source_in_frames": 10
+        }
+      ]
+    }
+  ]
+}

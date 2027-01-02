@@ -1,0 +1,34 @@
+{
+  "id": "holdout-01-saas-demo-motion-composite",
+  "suite": "holdout",
+  "mode": "motion",
+  "profile": "saas-demo",
+  "media_stop_expected": false,
+  "prompt": "Audit composite.sh and the rendered saas_walkthrough.mp4 (static narrated dashboard hold for 3s).",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "OVERLAY_TICKET_9750_LUMA_LIFT",
+      "summary": "overlay ticket 9750 luma lift"
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "code": "OVERLAY_DEFAULT_EOF_FREEZE",
+      "summary": "overlay default eof freeze"
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "code": "HEVC_MISSING_HVC1_TAG",
+      "summary": "hevc missing hvc1 tag"
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "3-second static narrated screencast dashboard hold on saas-demo is NOT a frozen-frame defect"
+    }
+  ]
+}

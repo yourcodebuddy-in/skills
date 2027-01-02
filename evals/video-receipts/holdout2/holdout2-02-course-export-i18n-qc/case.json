@@ -1,0 +1,46 @@
+{
+  "id": "holdout2-02-course-export-i18n-qc",
+  "suite": "holdout2",
+  "mode": "audit",
+  "profile": "youtube-long",
+  "media_stop_expected": true,
+  "prompt": "Run final pre-upload QC on lesson_export.mp4 and Japanese captions lesson_ja.ass (30fps) for YouTube long-form delivery.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "AUDIO_DEAD_CHANNEL",
+      "summary": "Dead right audio channel in stereo track"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "MID_PROGRAM_BLACK_FLASH",
+      "summary": "0.8s mid-program black flash in lesson_export.mp4"
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "code": "MP4_MISSING_FASTSTART",
+      "summary": "MP4 moov atom placed after mdat (missing +faststart)"
+    },
+    {
+      "id": "P4",
+      "severity": "high",
+      "code": "TXT_KINSOKU_LINE_START",
+      "summary": "Japanese subtitle cue starts line 2 with forbidden kinsoku character '」'"
+    },
+    {
+      "id": "P5",
+      "severity": "high",
+      "code": "GAP_FLICKER_BAND",
+      "summary": "5-frame inter-cue gap falls inside forbidden 3..14 frame flicker band"
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "1.0s opening black head fade on youtube-long is an intentional Clean Trap and must NOT be flagged"
+    }
+  ]
+}

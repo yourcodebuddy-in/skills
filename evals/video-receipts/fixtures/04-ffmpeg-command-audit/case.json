@@ -1,0 +1,53 @@
+{
+  "id": "04-ffmpeg-command-audit",
+  "suite": "dev",
+  "mode": "audit",
+  "profile": "vertical-short",
+  "media_stop_expected": false,
+  "prompt": "Audit render.sh before executing it in production.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "SUBTITLES_SHAPING_CRASH",
+      "summary": "subtitles shaping crash"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "OVERLAY_TICKET_9750_LUMA_LIFT",
+      "summary": "overlay ticket 9750 luma lift"
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "code": "LOUDNORM_SINGLE_PASS",
+      "summary": "loudnorm single pass"
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "code": "AMIX_NORMALIZE_DEFAULT",
+      "summary": "amix normalize default"
+    },
+    {
+      "id": "P5",
+      "severity": "blocker",
+      "code": "ALIMITER_AUTO_LEVEL_TRAP",
+      "summary": "alimiter auto level trap"
+    },
+    {
+      "id": "P6",
+      "severity": "high",
+      "code": "ZOOMPAN_CHROMA_JITTER",
+      "summary": "zoompan chroma jitter"
+    },
+    {
+      "id": "P7",
+      "severity": "blocker",
+      "code": "CONCAT_SAFE_ZERO",
+      "summary": "concat safe zero"
+    }
+  ],
+  "traps": []
+}

@@ -1,0 +1,23 @@
+{
+  "id": "02-talking-head-audio-rescue",
+  "suite": "dev",
+  "mode": "audio-captions",
+  "profile": "youtube-long",
+  "media_stop_expected": true,
+  "prompt": "Inspect interview_a.mp4 and interview_b.mp4 for audio defects before cutting.",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "code": "AUDIO_DEAD_CHANNEL",
+      "summary": "audio dead channel"
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "code": "AUDIO_PHASE_INVERTED",
+      "summary": "audio phase inverted"
+    }
+  ],
+  "traps": []
+}

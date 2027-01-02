@@ -1,0 +1,2 @@
+<!DOCTYPE fcpxml>
+<fcpxml version="1.11"><resources><format id="r1" frameDuration="1001/24000s" width="1920" height="1080"/><asset id="r2" start="0s" duration="24024/24000s"/></resources><library><event><project><sequence format="r1" tcStart="0s" duration="1s"><spine><asset-clip name="slowmo" ref="r2" offset="0s" start="0s" duration="48048/24000s"><timeMap><timept time="0s" value="0s"/><timept time="48048/24000s" value="24024/24000s"/></timeMap></asset-clip></spine></sequence></project></event></library></fcpxml>

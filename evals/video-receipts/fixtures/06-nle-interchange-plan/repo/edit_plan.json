@@ -1,0 +1,49 @@
+{
+  "schema": "video_edit_plan/1.0",
+  "sequence": {
+    "name": "ep1",
+    "rate_num": 24000,
+    "rate_den": 1001,
+    "drop_frame": true,
+    "sample_rate": 48000
+  },
+  "assets": [
+    {
+      "id": "c1",
+      "uri": "file:///tmp/c1.mov",
+      "duration_frames": 100
+    }
+  ],
+  "tracks": [
+    {
+      "id": "V1",
+      "kind": "video",
+      "role": "primary_spine",
+      "items": [
+        {
+          "id": "a",
+          "type": "clip",
+          "asset_id": "c1",
+          "timeline_start_frames": 0,
+          "duration_frames": 95,
+          "source_in_frames": 0
+        },
+        {
+          "id": "tr",
+          "type": "transition",
+          "kind": "dissolve",
+          "in_offset_frames": 10,
+          "out_offset_frames": 5
+        },
+        {
+          "id": "b",
+          "type": "clip",
+          "asset_id": "c1",
+          "timeline_start_frames": 95,
+          "duration_frames": 40,
+          "source_in_frames": 10
+        }
+      ]
+    }
+  ]
+}

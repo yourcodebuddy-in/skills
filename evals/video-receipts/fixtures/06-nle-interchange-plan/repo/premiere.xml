@@ -1,0 +1,1 @@
+<xmeml version="5"><sequence><media><video><track><clipitem><file><pathurl>file://localhost/tmp/Q%2526A.mov</pathurl></file></clipitem></track></video><audio><track><clipitem><filter><effect><effectid>audiolevels</effectid><parameter><parameterid>level</parameterid><value>-14</value></parameter></effect></filter></clipitem></track></audio></media></sequence></xmeml>
