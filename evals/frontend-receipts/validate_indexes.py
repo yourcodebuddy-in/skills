@@ -122,16 +122,17 @@ MACHADO_DEUTAN = (
     (0.280085, 0.672501, 0.047413),
     (-0.011820, 0.042940, 0.968881),
 )
-# Brettel 1997 two-half-plane tritanopia approximation in linear RGB (Viénot/Brettel split)
+# Brettel 1997 two-half-plane tritanopia in linear sRGB (separated by L - M = 0 in HPE LMS)
+BRETTEL_TRITAN_SEP = (0.15862, -0.11838, -0.04020)
 BRETTEL_TRITAN_A = (
-    (1.255528, -0.076749, -0.178779),
-    (-0.078411, 0.930809, 0.147602),
-    (0.004733, 0.691367, 0.303900),
+    (1.000000, 0.127399, -0.127399),
+    (0.000000, 0.873909, 0.126091),
+    (0.000000, 0.873909, 0.126091),
 )
 BRETTEL_TRITAN_B = (
-    (1.255528, -0.076749, -0.178779),
-    (-0.078411, 0.930809, 0.147602),
-    (0.004733, 0.691367, 0.303900),
+    (0.922054, 0.185587, -0.107640),
+    (0.077146, 0.816319, 0.106535),
+    (-0.534684, 1.273056, 0.261627),
 )
 
 
@@ -164,7 +165,8 @@ def simulate_cvd_lin(col: str, mode: str) -> tuple[float, float, float]:
     if mode == "deutan":
         return _mat_vec(MACHADO_DEUTAN, lin)
     if mode == "tritan":
-        return _mat_vec(BRETTEL_TRITAN_A, lin)
+        sep = BRETTEL_TRITAN_SEP[0] * lin[0] + BRETTEL_TRITAN_SEP[1] * lin[1] + BRETTEL_TRITAN_SEP[2] * lin[2]
+        return _mat_vec(BRETTEL_TRITAN_A if sep >= 0.0 else BRETTEL_TRITAN_B, lin)
     raise ValueError(mode)
 
 
@@ -272,11 +274,42 @@ def main() -> int:
                 lc = abs(apca_lc(t["ink"], t[bg_key]))
                 if cr < 4.5 or lc < 75.0:
                     errors.append(f"palettes.jsonl:{pid}.{theme_key}: ink on {bg_key} CR={cr:.2f} |Lc|={lc:.1f}")
-            # Muted ink on bg: WCAG >= 4.5 AND |APCA| >= 60
-            cr_m = wcag_contrast(t["muted"], t["bg"])
-            lc_m = abs(apca_lc(t["muted"], t["bg"]))
-            if cr_m < 4.5 or lc_m < 60.0:
-                errors.append(f"palettes.jsonl:{pid}.{theme_key}: muted on bg CR={cr_m:.2f} |Lc|={lc_m:.1f}")
+            # Muted ink on bg, surface, AND subtle: WCAG >= 4.5 AND |APCA| >= 60
+            for bg_key in ("bg", "surface", "subtle"):
+                cr_m = wcag_contrast(t["muted"], t[bg_key])
+                lc_m = abs(apca_lc(t["muted"], t[bg_key]))
+                if cr_m < 4.5 or lc_m < 60.0:
+                    errors.append(f"palettes.jsonl:{pid}.{theme_key}: muted on {bg_key} CR={cr_m:.2f} |Lc|={lc_m:.1f}")
+            # Control border (WCAG 1.4.11): >= 3.0 on bg and surface (derived via _query_design._compute_border_control)
+            sys.dont_write_bytecode = True
+            scripts_str = str(ROOT / "skills" / "frontend-receipts" / "scripts")
+            if scripts_str not in sys.path:
+                sys.path.insert(0, scripts_str)
+            from _query_design import _compute_border_control
+            bctrl = _compute_border_control(t, dark=(theme_key == "dark"))
+            _, _, _, ok_bc = parse_color(bctrl)
+            if not ok_bc:
+                errors.append(f"palettes.jsonl:{pid}.{theme_key}.bctrl: out of sRGB gamut ({bctrl})")
+            for bg_key in ("bg", "surface"):
+                cr_bc = wcag_contrast(bctrl, t[bg_key])
+                if cr_bc < 3.0:
+                    errors.append(f"palettes.jsonl:{pid}.{theme_key}: bctrl on {bg_key} CR={cr_bc:.2f} < 3.0")
+            # Default status tokens emitted by _query_design.py: in-gamut sRGB + WCAG >= 4.5 + |APCA| >= 60
+            default_status = (
+                {"success": "oklch(0.46 0.12 152)", "warning": "oklch(0.49 0.11 68)", "danger": "oklch(0.49 0.18 25)", "info": "oklch(0.47 0.12 245)"}
+                if theme_key == "light"
+                else {"success": "oklch(0.82 0.14 152)", "warning": "oklch(0.84 0.13 75)", "danger": "oklch(0.82 0.1 24)", "info": "oklch(0.82 0.095 245)"}
+            )
+            for st_key, st_def in default_status.items():
+                st_val = t.get(st_key, st_def)
+                _, _, _, ok = parse_color(st_val)
+                if not ok:
+                    errors.append(f"palettes.jsonl:{pid}.{theme_key}.{st_key}: out of sRGB gamut ({st_val})")
+                for bg_key in ("bg", "surface", "subtle"):
+                    cr_s = wcag_contrast(st_val, t[bg_key])
+                    lc_s = abs(apca_lc(st_val, t[bg_key]))
+                    if cr_s < 4.5 or lc_s < 60.0:
+                        errors.append(f"palettes.jsonl:{pid}.{theme_key}.{st_key} on {bg_key}: CR={cr_s:.2f} |Lc|={lc_s:.1f}")
             # Accent button (on_accent on accent): WCAG >= 4.5 AND |APCA| >= 60
             cr_a = wcag_contrast(t["on_accent"], t["accent"])
             lc_a = abs(apca_lc(t["on_accent"], t["accent"]))
@@ -315,22 +348,31 @@ def main() -> int:
     if len(fam_ids) < 8 or len(concepts) < 120:
         errors.append(f"icons.jsonl coverage too small: families={len(fam_ids)}, concepts={len(concepts)}")
 
-    # 7. Data-Viz index (WCAG 3:1 + CVD separation)
+    # 7. Data-Viz index (WCAG 3:1 on canvas & subtle + CVD separation + chrome/delta APCA)
     dv = load_jsonl(DATA_DIR / "dataviz.jsonl")
     cat_palettes = [r for r in dv if r.get("kind") == "palette" and r.get("scale") == "categorical"]
     for cp in cat_palettes:
-        for theme_key, bg_hex in (("light", "#FFFFFF"), ("dark", "#101317")):
+        for theme_key, bg_hexes in (("light", ("#FFFFFF", "#F4F6F8")), ("dark", ("#101317", "#1A1C22"))):
             cols = cp[theme_key]
             for idx, c in enumerate(cols):
-                cr = wcag_contrast(c, bg_hex)
-                if cr < 3.0:
-                    errors.append(f"dataviz.jsonl:{cp['id']}.{theme_key}[{idx}] ({c}) CR={cr:.2f} < 3.0")
+                for bg_hex in bg_hexes:
+                    cr = wcag_contrast(c, bg_hex)
+                    if cr < 3.0:
+                        errors.append(f"dataviz.jsonl:{cp['id']}.{theme_key}[{idx}] ({c}) on {bg_hex} CR={cr:.2f} < 3.0")
             # Pairwise OKLab separation across normal + protan + deutan + tritan
             for mode in ("normal", "protan", "deutan", "tritan"):
                 labs = [srgb_to_oklab_from_lin(*simulate_cvd_lin(c, mode)) for c in cols]
                 min_d = min(oklab_dist(labs[i], labs[j]) for i in range(len(labs)) for j in range(i + 1, len(labs)))
                 if min_d < 0.055:
                     errors.append(f"dataviz.jsonl:{cp['id']}.{theme_key} {mode} min OKLab dist={min_d:.4f} < 0.055")
+    for ch in (r for r in dv if r.get("kind") == "chrome"):
+        for theme_key in ("light", "dark"):
+            surf = ch[theme_key]["surface"]
+            for dk, dv_col in (ch.get("delta", {}).get(theme_key) or {}).items():
+                cr = wcag_contrast(dv_col, surf)
+                lc = abs(apca_lc(dv_col, surf))
+                if cr < 4.5 or lc < 60.0:
+                    errors.append(f"dataviz.jsonl:{ch['id']}.delta.{theme_key}.{dk} ({dv_col}) on {surf} CR={cr:.2f} |Lc|={lc:.1f}")
 
     total_bytes = sum(p.stat().st_size for p in DATA_DIR.glob("*") if p.is_file())
     if total_bytes > 160_000:

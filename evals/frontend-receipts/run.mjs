@@ -82,8 +82,18 @@ function listCases(filter, suite = "dev") {
   return dirs.filter((c) => wanted.has(c.id));
 }
 
-function runInSandbox(bin, args, cwd, timeout = 90_000) {
-  return spawnSync("sandbox-exec", [...SANDBOX_ARGS, bin, ...args], { cwd, encoding: "utf8", timeout });
+function runInSandbox(bin, args, cwd, timeout = 90_000, envExtra = {}) {
+  const isoCache = mkdtempSync(join(tmpdir(), "fe-eval-cache-"));
+  try {
+    return spawnSync("sandbox-exec", [...SANDBOX_ARGS, bin, ...args], {
+      cwd,
+      encoding: "utf8",
+      timeout,
+      env: { ...process.env, XDG_CACHE_HOME: isoCache, XDG_STATE_HOME: isoCache, ...envExtra },
+    });
+  } finally {
+    rmSync(isoCache, { recursive: true, force: true });
+  }
 }
 
 function buildTempRepo(caseDir) {
@@ -158,11 +168,13 @@ function buildHostArgs(host, { prompt, model, hasSkill, repo }) {
 }
 
 function runAgentSandboxed(host, args, cwd, transcriptPath) {
+  const isoCache = mkdtempSync(join(tmpdir(), "fe-agent-cache-"));
   return new Promise((done) => {
     const child = spawn("sandbox-exec", [...SANDBOX_ARGS, host, ...args], {
       cwd,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, XDG_CACHE_HOME: isoCache, XDG_STATE_HOME: isoCache },
     });
     let stdout = "";
     let stderr = "";
@@ -175,6 +187,7 @@ function runAgentSandboxed(host, args, cwd, transcriptPath) {
     }, RUN_TIMEOUT_MS);
     child.on("close", (code) => {
       clearTimeout(timer);
+      rmSync(isoCache, { recursive: true, force: true });
       if (transcriptPath) writeFileSync(transcriptPath, stdout);
       done({ code, stdout, stderr, timedOut: timedOut || code === null });
     });
@@ -296,8 +309,10 @@ function evaluateFrontendOutputs(repo, outDir, meta) {
   rmSync(join(repo, ".agents"), { recursive: true, force: true });
   rmSync(join(repo, ".claude"), { recursive: true, force: true });
 
-  // 1. Mechanical static lint across the resulting repo
-  const lintRes = runInSandbox("python3", ["-I", "-S", "-B", FRONTEND_PY, "lint", repo], repo);
+  // 1. Mechanical static lint across the resulting repo (enable --brownfield on extend / audit+fix cases)
+  const isBrownfieldCase = meta.brownfield === true || /^(?:extend|audit)/i.test(String(meta.mode || ""));
+  const lintArgs = ["-I", "-S", "-B", FRONTEND_PY, "lint", repo, ...(isBrownfieldCase ? ["--brownfield"] : [])];
+  const lintRes = runInSandbox("python3", lintArgs, repo);
   let postLint = null;
   try {
     postLint = JSON.parse(lintRes.stdout);
@@ -306,7 +321,7 @@ function evaluateFrontendOutputs(repo, outDir, meta) {
   }
   writeFileSync(join(outDir, "post-lint.json"), JSON.stringify(postLint, null, 2));
 
-  // 2. Mechanical live headless Chromium CDP verify on declared verifyTargets (if present)
+  // 2. Mechanical live headless Chromium CDP verify on declared verifyTargets (supports optional meta.verifyStates)
   const targets = Array.isArray(meta.verifyTargets) ? meta.verifyTargets : [];
   const verifyResults = [];
   for (const rel of targets) {
@@ -317,7 +332,13 @@ function evaluateFrontendOutputs(repo, outDir, meta) {
     }
     const vOut = mkdtempSync(join(tmpdir(), "fe-post-verify-"));
     try {
-      const vRes = runInSandbox("python3", ["-I", "-S", "-B", FRONTEND_PY, "verify", abs, "--out", vOut], repo, 90_000);
+      const verifyArgs = ["-I", "-S", "-B", FRONTEND_PY, "verify", abs, "--out", vOut];
+      if (Array.isArray(meta.verifyStates) && meta.verifyStates.length) {
+        const statesPath = join(vOut, "states.json");
+        writeFileSync(statesPath, JSON.stringify(meta.verifyStates), "utf8");
+        verifyArgs.push("--states", statesPath);
+      }
+      const vRes = runInSandbox("python3", verifyArgs, repo, 90_000);
       let parsed = null;
       try {
         parsed = JSON.parse(vRes.stdout);
