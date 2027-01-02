@@ -1,0 +1,31 @@
+{
+  "shopify": {
+    "app_name": "PulseSync",
+    "card_subtitle": "Save 50% on support costs ($19/mo) with instant sync",
+    "app_intro": "Trusted by merchants everywhere.",
+    "app_details": "Syncs orders cleanly.",
+    "features": ["Auto sync"]
+  },
+  "slack": {
+    "name": "PulseMCP",
+    "short_description": "Connects your workspace to our external server instantly",
+    "active_workspaces_28d": 4,
+    "mcp_only": true
+  },
+  "mcp": {
+    "name": "io.pulse/server",
+    "title": "Pulse MCP Server",
+    "description": "Exposes all endpoints",
+    "tools": ["t1","t2","t3","t4","t5","t6","t7","t8","t9","t10","t11","t12","t13","t14","t15","t16","t17","t18","t19","t20","t21"]
+  },
+  "chatgpt": {
+    "displayName": "PulseTimer Plugin",
+    "shortDescription": "Run focus timers"
+  },
+  "chrome": {
+    "manifest_version": 2,
+    "name": "PulseTimer Extension",
+    "short_name": "PulseTimer",
+    "description": "Simple focus timer"
+  }
+}

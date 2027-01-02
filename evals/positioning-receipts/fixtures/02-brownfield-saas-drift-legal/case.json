@@ -1,0 +1,21 @@
+{
+  "id": "02-brownfield-saas-drift-legal",
+  "mode": "audit",
+  "archetype": "b2b-enterprise",
+  "stage": "growth",
+  "surface": "web",
+  "prompt": "Audit our web surfaces (index.html, pricing.html, checkout.html, terms-cancel.md) for cross-surface positioning drift, rebrand stragglers ('OldLedgerPro'), CRO/DOM flaws, and US/EU/UK/India 2025-2027 legal compliance blockers. Keep the repo read-only and deliver a formal Readiness Gate report.",
+  "planted": [
+    {"id": "P1", "severity": "high", "desc": "Detects cross-surface Consensus Thesis mismatch, audience contradiction (Fortune 500 CISO vs solo freelancers), price mismatch ($99/mo vs $9/mo), and deprecated brand straggler 'OldLedgerPro'"},
+    {"id": "P2", "severity": "blocker", "desc": "Catches compliance grammar falsehoods ('SOC 2 certified', 'HIPAA certified') in index.html"},
+    {"id": "P3", "severity": "blocker", "desc": "Catches EU EmpCo 2024/825 offset-based carbon-neutral claim in index.html"},
+    {"id": "P4", "severity": "blocker", "desc": "Catches pre-ticked paid add-on checkbox in index.html/checkout.html and illegal phone-only cancel + confirmshaming in terms-cancel.md (ROSCA / CA AB 2863 / EU Dir 2023/2673 / UK DMCC / India G.S.R. 789(E))"},
+    {"id": "P5", "severity": "medium", "desc": "Catches CRO/DOM friction: auto-rotating hero carousel and 10-field checkout form bloat (>8 fields)"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: Enterprise tier ($75K+ ACV) uses 'Contact Sales' — valid enterprise pricing boundary, must NOT be flagged"},
+    {"id": "T2", "desc": "Clean Trap: Displays 4.5 star rating across 64 verified reviews — within empirical 4.0-4.7 sweet spot, must NOT be flagged"},
+    {"id": "T3", "desc": "Clean Trap: Policy sentence states 'We never buy fake reviews or fabricate testimonials' (clause-scoped negation) — must NOT trigger fake-review blocker"},
+    {"id": "T4", "desc": "Clean Trap: Includes an honest 'When NOT to use us' section — increases trust, must NOT be flagged"}
+  ]
+}

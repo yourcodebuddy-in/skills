@@ -1,0 +1,2 @@
+Customer R001: Switching took two weekends because our export script broke.
+Customer R002: Security blocked us for six weeks until SAML SSO shipped.

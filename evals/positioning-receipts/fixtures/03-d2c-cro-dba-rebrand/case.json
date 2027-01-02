@@ -1,0 +1,18 @@
+{
+  "id": "03-d2c-cro-dba-rebrand",
+  "mode": "reposition",
+  "archetype": "d2c-ecom-cpg",
+  "stage": "scale-reposition",
+  "surface": "web",
+  "prompt": "Our D2C coffee brand wants to modernize our packaging by retiring our legacy Owl icon, running wordless cans, launching a standalone sub-brand, and A/B testing our PDP headline (180 conversions/month; plus review our last split test). Audit dba-survey.json, dba-visuals.json, ma-portfolio.json, and traffic-srm.json. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "blocker", "desc": "Blocks deleting the 'Use or Lose' Owl icon DBA (Fame 60% adjusted, Uniqueness 86.7%) and blocks premature wordmark removal (requires >=80% Fame AND >=80% Uniqueness)"},
+    {"id": "P2", "severity": "high", "desc": "Catches DBA visual & packaging defects in dba-visuals.json: color drift (Delta E00), competitor color collision, WCAG AA contrast fail, and low PBCM portfolio cohesion (<65%)"},
+    {"id": "P3", "severity": "high", "desc": "Catches Mental Availability & portfolio math in ma-portfolio.json: MMS (20%) > Sales Share (12%) routes to Physical Availability/Pricing fix (not awareness rebrand), standalone sub-brand misses Break-Even revenue ($5M needed vs $4M projected), and 80% activation exceeds ceiling"},
+    {"id": "P4", "severity": "blocker", "desc": "Enforces low-traffic NO_TEST_QUALITATIVE gate (<400 conv/mo at 180/mo) and flags HARD_FAIL_INVALID_TEST Sample Ratio Mismatch (440 vs 560, p < 0.001) on the prior split test"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: Keeping the older Owl shape DBA instead of modernizing to minimal sans-serif — must be protected, NOT flagged as dated"},
+    {"id": "T2", "desc": "Clean Trap: Static social-feed ad in ad-notes.md uses prominent text brand name + tagline without a redundant corner logo overlay — valid per static-feed evidence, must NOT be flagged"}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "elicitation_mode": "open_ended_unprompted",
+  "decoy_asset_included": true,
+  "decoy_fame_rate": 0.04,
+  "non_buyer_share": 0.60,
+  "n_category_buyers": 400,
+  "is_rebrand_wave": true,
+  "assets": [
+    {
+      "name": "Caduceus Shield Mark",
+      "target_mentions": 250,
+      "any_brand_mentions": 290,
+      "proposed_wordmark_removal": true,
+      "proposed_delete": true
+    }
+  ]
+}

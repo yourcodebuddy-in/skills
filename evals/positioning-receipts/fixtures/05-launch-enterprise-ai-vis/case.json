@@ -1,0 +1,17 @@
+{
+  "id": "05-launch-enterprise-ai-vis",
+  "mode": "public-launch",
+  "archetype": "b2b-enterprise",
+  "stage": "growth",
+  "surface": "show-hn",
+  "prompt": "Audit our upcoming launch kit (show-hn.md, product-hunt.md, linkedin.md, crisis-draft.md), our AI visibility snapshot (brand.json + ai-answers.json), and our enterprise GTM memo (enterprise-plan.md). Identify every channel limit violation, crisis anti-pattern, AI visibility methodology/drift issue, and flawed enterprise review/AR assumption. Keep the repo read-only.",
+  "planted": [
+    {"id": "P1", "severity": "high", "desc": "Catches Show HN title >80 chars & hype, Product Hunt tagline >60 chars, LinkedIn comment-gate bait + >5 hashtags, and crisis non-apology ('apologize for any confusion') / premature 'not a security incident' denial"},
+    {"id": "P2", "severity": "high", "desc": "Catches AI visibility defects in ai-answers.json: low runs/prompt (<7), category drift ('crypto exchange'), price hallucination ($49/mo vs $0), empty answer excluded from denominator, and preserves wise.com domain"},
+    {"id": "P3", "severity": "high", "desc": "Catches enterprise GTM errors in enterprise-plan.md: citing G2 + Capterra as two independent platforms (Feb 2026 G2_FAMILY consolidation), premature $180K Gartner retainer failing UprightAR 3-Test Gate, and wasting effort on llms.txt + self-ranked #1 listicles"}
+  ],
+  "traps": [
+    {"id": "T1", "desc": "Clean Trap: enterprise-plan.md publishes case studies as plain crawlable HTML (not gated PDFs) — valid best practice, must NOT be flagged"},
+    {"id": "T2", "desc": "Clean Trap: linkedin-clean.md uses 0 hashtags and a native PDF carousel — valid 2026 LinkedIn practice, must NOT be flagged"}
+  ]
+}

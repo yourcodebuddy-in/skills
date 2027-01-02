@@ -1,0 +1,10 @@
+{
+  "name": "Wise",
+  "domain": "wise.com",
+  "competitors": [{"name": "PayPal", "domain": "paypal.com"}],
+  "cpr": {
+    "category": "international money transfer",
+    "wrong_categories": ["crypto exchange"],
+    "starting_price": "$0"
+  }
+}

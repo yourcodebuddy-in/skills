@@ -1,0 +1,11 @@
+{
+  "x_axis": "Speed",
+  "y_axis": "Performance",
+  "competitors": [
+    {"name": "RivalA", "x": 0.10, "y": 0.12, "basis": "EV-1"},
+    {"name": "RivalB", "x": 0.20, "y": 0.22, "basis": "EV-1"},
+    {"name": "RivalC", "x": 0.25, "y": 0.26, "basis": "EV-MISSING"},
+    {"name": "RivalD", "x": 0.30, "y": 0.31, "basis": "EV-1"}
+  ],
+  "goal": {"x": 0.28, "y": 0.30}
+}
