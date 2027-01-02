@@ -14,7 +14,7 @@
 // Add --suite dev|holdout|all to any of these to use real PRs rather than fixtures.
 
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -255,8 +255,10 @@ function proofs() {
 // ---------------------------------------------------------------------------------------------
 // Running Claude or Antigravity (agy)
 
-function runHost(host, args, cwd, transcriptPath) {
-  const sandbox = host === "agy" ? SANDBOX_AGY : SANDBOX;
+function runHost(host, args, cwd, transcriptPath, { blockRepoSkills = null } = {}) {
+  const sandbox = host === "agy"
+    ? [...SANDBOX_AGY, ...(blockRepoSkills ? ["-D", `BLOCK_REPO_SKILLS=${blockRepoSkills}`] : [])]
+    : SANDBOX;
   const bin = host === "agy" ? "agy" : "claude";
   return new Promise((done) => {
     const child = spawn("sandbox-exec", [...sandbox, bin, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -354,7 +356,8 @@ async function runOne(evalCase, configName, runIndex, iterationDir, model, host 
 
   const args = reviewerArgs(evalCase, skill, model, host);
   const started = Date.now();
-  const { code, stdout, stderr } = await runHost(host, args, repo, join(runDir, "outputs/transcript.jsonl"));
+  const blockRepoSkills = !skill && host === "agy" ? join(realpathSync(repo), ".agents/skills") : null;
+  const { code, stdout, stderr } = await runHost(host, args, repo, join(runDir, "outputs/transcript.jsonl"), { blockRepoSkills });
   if (checkLimit(`${stdout}\n${stderr}`.slice(-LIMIT_TAIL_CHARS))) {
     rmSync(parent, { recursive: true, force: true });
     rmSync(runDir, { recursive: true, force: true });
@@ -364,6 +367,59 @@ async function runOne(evalCase, configName, runIndex, iterationDir, model, host 
   writeRunResults(runDir, { evalCase, repo, headBefore, started, code, stdout, stderr, host });
   rmSync(parent, { recursive: true, force: true });
   console.log(`done ${evalCase.id} ${configName} run-${runIndex} exit=${code}`);
+}
+
+function resolveAgyLogPath(uri) {
+  if (!uri || typeof uri !== "string") return null;
+  let path;
+  try {
+    path = uri.startsWith("file://") ? fileURLToPath(uri) : uri;
+  } catch {
+    return null;
+  }
+  const fullPath = join(dirname(path), "transcript_full.jsonl");
+  if (existsSync(fullPath)) return fullPath;
+  return existsSync(path) ? path : null;
+}
+
+function collectAgySubagentLogs(events) {
+  const seen = new Set();
+  const logs = [];
+  for (const event of events) {
+    if (event.event !== "step_update") continue;
+    const su = event.step_update;
+    if (su?.step_type !== "subagent") continue;
+    for (const sub of su.subagent_info?.subagents ?? []) {
+      const uri = sub.log_uri ?? sub.transcript_uri ?? sub.transcript_path;
+      if (!uri) continue;
+      const key = sub.conversation_id || uri;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const chosen = resolveAgyLogPath(uri);
+      if (chosen) logs.push(chosen);
+    }
+  }
+  return logs;
+}
+
+function aggregateAgySubagentUsage(events) {
+  const out = { subagent_logs: 0, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, thinking_tokens: 0 };
+  for (const logPath of collectAgySubagentLogs(events)) {
+    out.subagent_logs += 1;
+    let raw = "";
+    try { raw = readFileSync(logPath, "utf8"); } catch { continue; }
+    for (const line of raw.split("\n")) {
+      if (!line) continue;
+      let obj;
+      try { obj = JSON.parse(line); } catch { continue; }
+      if (obj.type !== "PLANNER_RESPONSE") continue;
+      if (typeof obj.input_tokens === "number") out.input_tokens += obj.input_tokens;
+      if (typeof obj.output_tokens === "number") out.output_tokens += obj.output_tokens;
+      if (typeof obj.cache_read_tokens === "number") out.cache_read_tokens += obj.cache_read_tokens;
+      if (typeof obj.thinking_tokens === "number") out.thinking_tokens += obj.thinking_tokens;
+    }
+  }
+  return out;
 }
 
 // Writes the review itself to outputs/review.md, and what the run cost and did to timing.json.
@@ -382,6 +438,15 @@ function writeRunResults(runDir, { evalCase, repo, headBefore, started, code, st
         .filter(Boolean),
     )];
     const usage = result.usage ?? {};
+    const sub = aggregateAgySubagentUsage(events);
+    const coordInput = usage.input_tokens ?? 0;
+    const coordOutput = usage.output_tokens ?? 0;
+    const coordCacheRead = usage.cache_read_tokens ?? 0;
+    const coordThinking = usage.thinking_tokens ?? 0;
+    const inputTokens = coordInput + sub.input_tokens;
+    const outputTokens = coordOutput + sub.output_tokens;
+    const cacheReadTokens = coordCacheRead + sub.cache_read_tokens;
+    const thinkingTokens = coordThinking + sub.thinking_tokens;
     const rawResponse = result.response ?? "";
     const verdictIdx = rawResponse.lastIndexOf("**Verdict");
     review = verdictIdx >= 0 ? rawResponse.slice(verdictIdx) : rawResponse;
@@ -390,12 +455,20 @@ function writeRunResults(runDir, { evalCase, repo, headBefore, started, code, st
       is_error: result.status !== "SUCCESS",
       cost_usd: null,
       turns: result.num_turns ?? null,
-      input_tokens: usage.input_tokens ?? 0,
+      coordinator_input_tokens: coordInput,
+      coordinator_output_tokens: coordOutput,
+      coordinator_cache_read_tokens: coordCacheRead,
+      subagent_logs: sub.subagent_logs,
+      subagent_input_tokens: sub.input_tokens,
+      subagent_output_tokens: sub.output_tokens,
+      subagent_cache_read_tokens: sub.cache_read_tokens,
+      input_tokens: inputTokens,
       cache_creation_tokens: 0,
-      cache_read_tokens: usage.cache_read_tokens ?? 0,
-      output_tokens: usage.output_tokens ?? 0,
-      thinking_tokens: usage.thinking_tokens ?? 0,
-      total_tokens: usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0)),
+      cache_read_tokens: cacheReadTokens,
+      output_tokens: outputTokens,
+      thinking_tokens: thinkingTokens,
+      non_cache_tokens: inputTokens + outputTokens,
+      total_tokens: inputTokens + cacheReadTokens + outputTokens,
       tool_calls: toolSteps.length,
       skills_fired: skillsFired,
     };
@@ -564,14 +637,21 @@ ${review}
 </review_under_test>`;
 }
 
-// Format-blinding normalizer: strips receipt headers, skill self-mentions, and ledger ritual markers
+// Format-blinding normalizer: strips receipt headers, skill self-mentions, and distinctive template chrome
 // so comparative judges grade substantive defect claims rather than markdown presentation.
 function blindReviewText(text) {
   return String(text ?? "")
+    .replace(/<details>[\s\S]*?<\/details>/gi, "")
     .replace(/\b(?:review-receipts|VERA|JGHP)\b/gi, "")
     .replace(/^(?:PRE-VERIFY\s+)?(?:PASS|FAIL):.*$/gm, "")
     .replace(/^#{1,4}\s+(?:Receipt|Checklist|Verification|Scope|Verdict|Summary)\b.*$/gim, "")
+    .replace(/^(#{2,4}\s+\d+\.\s+)`\[R\d+\]`\s*/gm, "$1")
+    .replace(/^\*\*Verdict:\*\*\s*/gm, "")
+    .replace(/^-\s+\*\*(?:What goes wrong|Evidence(?:\s*\([^)]*\))?|Fix|Siblings\s*\/\s*Guard):\*\*\s*/gm, "- ")
+    .replace(/^\*\*Checked:\*\*.*$/gm, "")
+    .replace(/\b\d+\s+low-impact\/minor items omitted;.*$/gim, "")
     .replace(/\[(?:Confirmed|Likely|LowImpact|Unverifiable|Dependent|T[0-4]|[01]{5}|\d{1,3}\/100)\]/gi, "")
+    .replace(/,\s*(?:Confirmed|Likely)\)/g, ")")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -681,7 +761,8 @@ async function validateOne(evalCase, runDir, judgeModel, judgeHost = "claude") {
     writeJson(out, { issues: [], judge_cost_usd: 0 });
     return;
   }
-  const review = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const rawReview = readFileSync(join(runDir, "outputs/review.md"), "utf8");
+  const review = options.blind === "true" || options.blind === "1" ? blindReviewText(rawReview) : rawReview;
   const { parent, repo } = buildRepo(evalCase);
   const output = await runHost(judgeHost, judgeArgs(validityPrompt(unmatched, review), judgeModel, JUDGE_NO_WRITES, VALIDITY_SCHEMA, judgeHost), repo);
   rmSync(parent, { recursive: true, force: true });
@@ -902,6 +983,28 @@ function readWorkflow(runDir) {
           if (sub.initial_prompt?.includes("hunting.md")) {
             workflow.hunters += 1;
             workflow.models.push(sub.model ?? "inherit");
+            const subLog = resolveAgyLogPath(sub.log_uri ?? sub.transcript_uri ?? sub.transcript_path);
+            if (subLog) {
+              const seenSuspects = new Set();
+              const list = [];
+              for (const line of readFileSync(subLog, "utf8").split("\n")) {
+                if (!line) continue;
+                let obj;
+                try { obj = JSON.parse(line); } catch { continue; }
+                if (obj.type !== "PLANNER_RESPONSE" || typeof obj.content !== "string") continue;
+                for (const row of obj.content.split("\n")) {
+                  const m = row.trim().match(/^SUSPECT\s+(.+)$/);
+                  if (m && !seenSuspects.has(m[1])) {
+                    seenSuspects.add(m[1]);
+                    list.push(m[1]);
+                  }
+                }
+              }
+              if (list.length) {
+                workflow.suspects.push(...list);
+                workflow.hunterLists.push(list);
+              }
+            }
           } else {
             workflow.otherAgents += 1;
           }
@@ -914,6 +1017,20 @@ function readWorkflow(runDir) {
           if (cmd.includes("<<")) workflow.notes = cmd;
           workflow.checks.push(out);
         }
+      }
+    }
+    // Recover untruncated check_review heredoc from coordinator transcript_full.jsonl if present
+    const fullLog = join(runDir, "outputs/transcript_full.jsonl");
+    if (existsSync(fullLog)) {
+      for (const line of readFileSync(fullLog, "utf8").split("\n")) {
+        if (!line.includes("check_review")) continue;
+        try {
+          const obj = JSON.parse(line);
+          for (const tc of obj.tool_calls ?? []) {
+            const cmd = tc?.args?.CommandLine ?? "";
+            if (cmd.includes("check_review") && cmd.includes("<<")) workflow.notes = cmd;
+          }
+        } catch { /* ignore */ }
       }
     }
   } else {
@@ -1096,19 +1213,27 @@ ${clusters.map((c, i) => `${i}. ${c.location}: ${c.texts.join(" / ")}`).join("\n
 </suspicions>`;
 }
 
-async function judgeAgreement(evalCase, runDir, judgeModel) {
+async function judgeAgreement(evalCase, runDir, judgeModel, judgeHost = "claude") {
   const out = join(runDir, "agreement.json");
   if (limitHit || existsSync(out)) return;
   const { hunterLists } = readWorkflow(runDir);
   if (hunterLists.length < MIN_HUNTERS) return;
   const clusters = clusterSuspects(hunterLists);
   const parent = mkdtempSync(join(tmpdir(), "er-"));
-  const { stdout } = await runClaude(judgeArgs(agreementPrompt(evalCase, clusters), judgeModel, JUDGE_NO_CODE, AGREEMENT_SCHEMA), parent);
+  const output = await runHost(judgeHost, judgeArgs(agreementPrompt(evalCase, clusters), judgeModel, JUDGE_NO_CODE, AGREEMENT_SCHEMA, judgeHost), parent);
   rmSync(parent, { recursive: true, force: true });
-  if (stoppedAtLimit(stdout)) return;
-  const parsed = JSON.parse(stdout);
-  for (const { index, matches_golden: matches } of parsed.structured_output.clusters) if (clusters[index]) clusters[index].matches = matches;
-  writeJson(out, { clusters, judge_cost_usd: parsed.total_cost_usd });
+  if (stoppedAtLimit(`${output.stdout}\n${output.stderr}`)) return;
+  const parsed = parseJudgeOutput("agreement output", runDir, output);
+  let structured = parsed.structured_output;
+  if (!structured && typeof parsed.response === "string") {
+    try { structured = JSON.parse(parsed.response); } catch { structured = null; }
+  }
+  if (!Array.isArray(structured?.clusters)) {
+    console.error(`not judged ${shortRunPath(runDir)}: missing clusters in judge output`);
+    return;
+  }
+  for (const { index, matches_golden: matches } of structured.clusters) if (clusters[index]) clusters[index].matches = matches;
+  writeJson(out, { clusters, judge_cost_usd: parsed.total_cost_usd ?? null });
   console.log(`judged ${shortRunPath(runDir)}`);
 }
 
@@ -1147,8 +1272,18 @@ function agreementReport(iterationDir, configs) {
 // ---------------------------------------------------------------------------------------------
 // Triggering
 
-// The skills a run called, from its stream-json output.
-function skillsCalled(stdout) {
+// The skills a run called, from its stream-json output (supports Claude Code and agy).
+function skillsCalled(stdout, host = "claude") {
+  if (host === "agy") {
+    const events = parseEvents(stdout);
+    const doneSteps = events.filter((e) => e.event === "step_update" && e.step_update?.state === "DONE").map((e) => e.step_update);
+    return [...new Set(
+      doneSteps
+        .map((s) => String(s.tool_info?.parameters?.Path ?? s.tool_info?.parameters?.AbsolutePath ?? ""))
+        .map((p) => p.match(/\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
+        .filter(Boolean),
+    )];
+  }
   return stdout.split("\n").filter(Boolean).flatMap((line) => {
     try { return JSON.parse(line).message?.content ?? []; } catch { return []; }
   }).filter((part) => part?.type === "tool_use" && part.name === "Skill").map((part) => part.input?.skill);
@@ -1158,7 +1293,8 @@ function skillsCalled(stdout) {
 async function triggers(opts) {
   const spec = readJson(join(HERE, "triggers.json"));
   const skill = CONFIGS[opts.configs ?? "with_skill"];
-  const model = opts.model ?? "claude-haiku-5-5";
+  const triggerHost = opts.host ?? "claude";
+  const model = opts.model ?? (triggerHost === "agy" ? "gemini-4-neon-medium" : "claude-haiku-5-5");
   const repeat = Number(opts.repeat ?? 2);
   const results = [];
   const fixture = readJson(join(HERE, "evals.json")).evals.find((e) => e.id === "api-idor");
@@ -1166,22 +1302,25 @@ async function triggers(opts) {
   const tasks = queries.flatMap(([query, expected]) => Array.from({ length: repeat }, () => async () => {
     if (limitHit) return;
     const { parent, repo } = buildRepo(fixture);
-    installSkill(repo, skill);
-    const { stdout } = await runClaude([
-      "-p", query,
-      "--model", model,
-      "--setting-sources", "project",
-      "--strict-mcp-config",
-      "--no-session-persistence",
-      "--permission-mode", "bypassPermissions",
-      "--disallowedTools", BLOCKED_TOOLS.join(","),
-      "--max-turns", "2",
-      "--output-format", "stream-json",
-      "--verbose",
-    ], repo);
+    installSkill(repo, skill, triggerHost);
+    const args = triggerHost === "agy"
+      ? ["-p", query, "--model", model, "--dangerously-skip-permissions", "--output-format", "stream-json"]
+      : [
+          "-p", query,
+          "--model", model,
+          "--setting-sources", "project",
+          "--strict-mcp-config",
+          "--no-session-persistence",
+          "--permission-mode", "bypassPermissions",
+          "--disallowedTools", BLOCKED_TOOLS.join(","),
+          "--max-turns", "2",
+          "--output-format", "stream-json",
+          "--verbose",
+        ];
+    const { stdout, stderr } = await runHost(triggerHost, args, repo);
     rmSync(parent, { recursive: true, force: true });
-    if (checkLimit(stdout.slice(-LIMIT_TAIL_CHARS))) return;
-    results.push({ query, expected, fired: skillsCalled(stdout) });
+    if (checkLimit(`${stdout}\n${stderr}`.slice(-LIMIT_TAIL_CHARS))) return;
+    results.push({ query, expected, fired: skillsCalled(stdout, triggerHost) });
   }));
   await pool(tasks, Number(opts.jobs ?? 6));
 
@@ -1236,7 +1375,7 @@ if (command === "proofs") {
   for (const config of options.configs.split(",")) union(iterationDir, config);
 } else if (command === "agreement") {
   const configs = options.configs.split(",");
-  await pool(pickedRuns(iterationDir, (r) => configs.includes(r.config)).map((r) => () => judgeAgreement(r.evalCase, r.runDir, judgeModel)), jobs);
+  await pool(pickedRuns(iterationDir, (r) => configs.includes(r.config)).map((r) => () => judgeAgreement(r.evalCase, r.runDir, judgeModel, judgeHost)), jobs);
   agreementReport(iterationDir, configs);
 } else if (command === "report") {
   report(iterationDir);

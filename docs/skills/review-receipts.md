@@ -36,8 +36,8 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 | Problem | What the skill does |
 | --- | --- |
 | Diff-only blind spots | `diff_context.py` extracts modified/exported symbol names and exact external `file:line` call sites, recent commits on touched files, sibling files, `<base>` rules, matching tests, fast check commands, import cycles, and new deps — and Step 1 runs safe fast static/unit checks before hunting |
-| Redundant passes & context rot | Risk-triaged routing (`EARLY_EXIT` for docs/config/tests, `CHEAP_LOCALIZED` for `<=50` prod lines, `FRONTIER_MANDATORY` for sensitive/hub/guard-removing/`>50` prod lines) with orthogonal Pass A (metadata-blind) + Pass B (shuffled-hunk scenario tracer) + Pass C Deep (`>150` prod lines / security) |
-| Over-dropping real bugs vs. nit spam | Independent verifier(s) (sharded at `<=3–4` candidates on CLI hosts) apply Asymmetric Proof Obligations (`CITE` vs. Anti-ALIBI & Read-Before-Refute `REFUTE`) and a 2D `T0–T4` impact tier + 5-bit `[01]{5}` VERA checklist (`T3`/`T4` surface as Must/Should fix; `T1`/`T2` go to `LowImpact`; unseen code becomes `Unverifiable`) |
+| Redundant passes & context rot | Risk-triaged routing (`EARLY_EXIT` for pure docs/styles only with 0 CI/manifest/suppression alerts, `CHEAP_LOCALIZED` for `<=50` prod lines, `FRONTIER_MANDATORY` for sensitive/hub/control-plane/CI/manifest/guard-removing/`>50` prod lines) with orthogonal Pass A (metadata-blind) + Pass B (shuffled-hunk scenario tracer) + Pass C Deep (`>150` prod lines / security) |
+| Over-dropping real bugs vs. nit spam | Independent verifier(s) (sharded at `<=6–8` candidates on CLI hosts) apply Asymmetric Proof Obligations (`CITE` vs. Anti-ALIBI & Read-Before-Refute `REFUTE`) and a 2D `T0–T4` impact tier + 5-bit `[01]{5}` VERA checklist (`T3`/`T4` surface as Must/Should fix; `T1`/`T2` go to `LowImpact`; unseen code becomes `Unverifiable`) |
 | Invented code or APIs | A script checks every cited line against the real file, and claims about an API must be checked rather than remembered |
 | Skipped steps | The same script rejects submitted notes if a changed file or suspicion isn't accounted for. It only helps when it runs: in testing of 1.0.0, runs reached its PASS on 27 of 35 PRs on Sonnet and 22 of 35 on Haiku |
 | Minor issues treated as deal breakers | Severity comes from one question: if this merged today and nobody touched it for a month, what exactly goes wrong, and for whom? |
@@ -49,23 +49,21 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 ## What to expect
 
-- **Far cleaner reports at nearly identical tokens (`2.1.1` on 35 unseen `fresh3` PRs, `agy` Neon):** **`97.5%` of findings (`79/81`) were real issues**, with **0.0% false alarms (`0/81`)**, **0 fabricated claims**, **0 nits**, and **1 inflated severity** — vs. **`69.0%` real issues**, `44` nits, `5` false alarms, and `7` inflated severities for `no_skill` — at **`80.8K` tokens/PR** vs. `78.6K` plain (`+2.8%`).
-- **Real tradeoffs:** wall time is **`2.8×` slower** than `no_skill` (`370s` vs `134s` per PR) and tighter filtering lowers key recall (`29/64 = 45.3%` vs `36/64 = 56.3%` plain and `31/64 = 48.4%` on `2.0.1`), with 1 of 35 PRs hitting the 15-min timeout.
+- **Far cleaner reports (`2.1.1` on 35 unseen `fresh3` PRs, `agy` Neon):** **`97.5%` of findings (`79/81`) were real issues**, with **0.0% false alarms (`0/81`)**, **0 fabricated claims**, **0 nits**, and **1 inflated severity** — vs. **`69.0%` real issues**, `44` nits, `5` false alarms, and `7` inflated severities for `no_skill`.
+- **Real tradeoffs:** including all subagent transcripts (corrected from the earlier coordinator-only `80.8K` readout), `2.1.1` used **`346.2K` non-cache tokens/PR** (`2,012.6K` incl. cache) vs. `no_skill`'s **`81.2K`** (`565.7K` incl. cache) — **`4.3×` non-cache / `3.6×` total tokens** — wall time was **`2.8×` slower** (`370s` vs `134s`), tighter filtering lowered key recall (`29/64 = 45.3%` vs `36/64 = 56.3%` plain and `31/64 = 48.4%` on `2.0.1`), and 1 of 35 PRs (`ModularPipelines`, 48K C# files) hit the 15-min timeout in Step 1 (`prescan.py && diff_context.py`, fixed in `2.2.0`).
 - **Earlier Claude Code baselines:** on the original Claude-keyed `fresh3` baseline (1.1.2), 73% of Sonnet's findings were real issues vs. 50% plain (`27/74` vs `34/74` key defects), with `7%` FA on Sonnet and `16%` on Haiku; on the 35-PR Opus-graded benchmark, it added ~8 F1 points to Sonnet and trailed the best published tools by ~13 points.
 
 ## Results
 
-The current version is **2.1.1** (building on `2.1.0`'s pre-Git hostile-repo scanning, 4-layer fix-diff guard, polyglot import & contract-seam extraction, Risk Triage, 2D `T0–T4` + 5-bit VERA verification, mechanical Anti-ALIBI & Read-Before-Refute checks, `hosts.md`/`solo-mode.md`, and `Find`/`Clear` checklists with imported-domain sibling discovery, structural `T3` calibration, and a No Memory-Only External Refutation rule).
+The current version is **2.2.0** (post-holdout engine, security, routing, checklist, and eval-harness hardening — not yet re-run on a new unseen PR sample). The latest measured real-PR baseline is frozen **2.1.1** on the 35 unseen `--suite fresh3` PRs across 12 languages (`agy` `gemini-4-neon-medium` worker, blind `gemini-4-neon-high` matching & code-validation judge, `100%` of unmatched findings code-validated, `repeat=1`, `64` key defects):
 
-On the 35 unseen `--suite fresh3` PRs across 12 languages (`agy` `gemini-4-neon-medium` worker, blind `gemini-4-neon-high` matching & code-validation judge, `100%` of unmatched findings code-validated, `repeat=1`, `64` key defects), **2.1.1** passed all 3 pre-registered bars in [FRESH-TEST-3-PLAN.md](../../evals/review-receipts/plans/FRESH-TEST-3-PLAN.md):
-
-| On 35 unseen `fresh3` PRs (`agy` Neon) | Known defects | Precision / Recall / F1 | Real issues | Nits | False alarms | Inflated sev | Mean tokens / time |
+| On 35 unseen `fresh3` PRs (`agy` Neon) | Known defects | Precision / Recall / F1 | Real issues | Nits | False alarms | Inflated sev | Non-cache / total incl. cache / time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `no_skill` (clean-room) | 36 / 64 | 21.1 / 56.3 / 30.6 | 118/171 (69.0%) | 44 | 5 (2.9%) | 7 | 78.6K / 134 s |
-| `v2.0.1` | 31 / 64 | 35.6 / 48.4 / 41.1 | 82/87 (94.3%) | 3 | 1 (1.1%) | 5 | 76.2K / 352 s |
-| **`2.1.1`** | **29 / 64** | **35.8 / 45.3 / 40.0** | **79/81 (97.5%)** | **0** | **0 (0.0%)** | **1** | **80.8K / 370 s** |
+| `no_skill` (clean-room) | 36 / 64 | 21.1 / 56.3 / 30.6 | 118/171 (69.0%) | 44 | 5 (2.9%) | 7 | 81.2K / 565.7K / 134 s |
+| `v2.0.1` | 31 / 64 | 35.6 / 48.4 / 41.1 | 82/87 (94.3%) | 3 | 1 (1.1%) | 5 | 319.8K / 2,199.1K / 352 s |
+| **`2.1.1`** | **29 / 64** | **35.8 / 45.3 / 40.0** | **79/81 (97.5%)** | **0** | **0 (0.0%)** | **1** | **346.2K / 2,012.6K / 370 s** |
 
-`2.1.1` matches raw `no_skill`'s token cost (`+2.8%`) while cutting nit/FA/OOS noise by `98%` and severity inflation by `7×`, and cuts FA/nits/severity inflation relative to `2.0.1`; key recall is slightly lower (`29/64` vs `31/64` on `2.0.1` and `36/64` plain), 1 PR hit the 15-min timeout, and both worker and judge are Neon models. All 51 unit tests and 32 fixture proofs pass.
+`2.1.1` cuts nit/FA/OOS noise by `98%` and severity inflation by `7×` vs. `no_skill` and cuts FA/nits/severity inflation relative to `2.0.1`, at `4.3×` non-cache tokens (`3.6×` incl. cache) and `2.8×` wall time once all subagents are counted; key recall is lower (`29/64` vs `31/64` on `2.0.1` and `36/64` plain), 1 PR hit the 15-min timeout in Step 1 (fixed in `2.2.0`), and both worker and judge are Neon models. Version `2.2.0` passes all unit/regression tests and 32 sandboxed fixture proofs.
 
 Earlier Claude Code benchmark results for **1.0.0–1.1.2** appear below; see [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the full tables and limits.
 
