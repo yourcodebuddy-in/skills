@@ -16,8 +16,8 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
 
   | Skill | Development data | Used for reporting, now spent |
   | --- | --- | --- |
-  | review-receipts | `--suite dev` and the fixtures | `--suite holdout`, `--suite fresh`, `--suite fresh2` |
-  | audit-receipts | `tenant-notes-api`, `billing-import-cli`, `shop-monorepo`, `expense-claims-monorepo`, `timesheet-invoicing-monorepo` | `clinic-booking-service` (0.1.0), `ticket-sales-service` (0.1.1), `gradebook-monorepo` (0.1.3), `library-loans-monorepo` (0.1.4) |
+  | review-receipts | `--suite dev` and the fixtures | `--suite holdout`, `--suite fresh`, `--suite fresh2`, `--suite fresh3` (2.1.1) |
+  | audit-receipts | `tenant-notes-api`, `billing-import-cli`, `shop-monorepo`, `expense-claims-monorepo`, `timesheet-invoicing-monorepo` | `clinic-booking-service` (0.1.0), `ticket-sales-service` (0.1.1), `gradebook-monorepo` (0.1.3), `library-loans-monorepo` (0.1.4), `parcel-dispatch-service` & `grant-review-monorepo` (0.3.1) |
   | seo-receipts | `saas-marketing-site`, `versioned-docs-portal`, `traffic-drop-postmortem`, `scale-saas-site` | `holdout-marketplace-150`, `holdout-docs-migration` (1.0.0) |
   | writing-receipts | `saas-copy-audit`, `blog-edit-fidelity`, `scripts-and-b2c-ads`, `exec-crisis-sow`, `empirical-docs-drift`, `academic-register-edit` | `holdout-launch-kit`, `holdout-docs-and-edit` (1.0.0); `holdout2-draft-launch`, `holdout2-repurpose-crisis`, `holdout2-multi-audit` (1.0.1) |
   | frontend-receipts | `01-greenfield-operate-saas`, `02-greenfield-persuade-launch`, `03-brownfield-design-system`, `04-planted-defect-audit-fix`, `05-dataviz-analytics-dashboard`, `06-i18n-rtl-testing-handoff` | `holdout-checkout-audit-fix`, `holdout-telemetry-console` (1.0.0) |
@@ -25,7 +25,7 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | ads-receipts | `01-ecom-double-count-stop` through `10-clean-do-not-touch-account` (`--suite dev`) | `holdout-01-uk-vat-refund-privacy`, `holdout-02-b2b-de-linkedin-microsoft`, `holdout-03-api-safety-tiktok-smartplus`, `holdout-04-clean-unseen-control` (1.0.0) |
   | video-receipts | `01-vfr-rotation-color-ingest` through `08-clean-trap-do-not-break` (`--suite dev`) | `holdout-01`..`holdout-04`, `holdout2-01`..`holdout2-03` (1.0.0) |
 
-  review-receipts' `--suite fresh3` is held out for its next comparison, under [its plan](evals/review-receipts/plans/FRESH-TEST-3-PLAN.md): read only its totals, never a review, key entry or per-PR result. Every other reporting set is spent, so a claim about audit-receipts needs a new sample, with its rules written before any run.
+  Every reporting set above is now spent (including `review-receipts`' `--suite fresh3` for 2.1.1 and `audit-receipts`' `parcel-dispatch-service` + `grant-review-monorepo` for 0.3.1), so any future release claim needs a new unseen sample with its rules written before any run.
 - **Run the checks after changing anything in `skills/`:**
 
   | Skill | Commands |

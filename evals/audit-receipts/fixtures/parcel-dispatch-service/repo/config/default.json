@@ -1,0 +1,11 @@
+{
+  "db_path": "./data/dispatch.db",
+  "spool_dir": "./data/spool",
+  "audit_log_path": "./data/audit.jsonl",
+  "host": "127.0.0.1",
+  "port": 8080,
+  "rate_limit_per_minute": 60,
+  "max_body_bytes": 1048576,
+  "webhook_secret": "",
+  "depot_tokens": {}
+}

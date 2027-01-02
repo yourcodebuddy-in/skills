@@ -4,7 +4,11 @@ How audit-receipts compares with asking the same model plainly, version by versi
 
 ## Summary
 
-**The current version is 0.3.0**, which adds pre-Git hostile-repo & Unicode concealment scanning (`prescan.py`), polyglot import/cycle & architecture/perf pre-scanners (`arch_metrics.tsv`, `pkg_metrics.tsv`, `perf_candidates.tsv`, `HISTORY_SEEDS.md`, `sites_counts.tsv`, `--since` 1-hop `impact.json`), calibrated risk hotspots (git churn × IndentSTD × fan-in), `inventory.md` upgrades (`publint` export hygiene, route auth-parity outliers, env-var drift, AST/JS/Rust weak tests, static security leads), anti-anchoring `FIX`-stripped verifier inputs, mechanically enforced Anti-ALIBI & Read-Before-Refute checks, `CAUSE`/`CLUSTER`/`DEPENDS` Verified Merge (`cluster-plan`), 4-dimension (`D1`–`D4`) quantitative-floor Area Health with Power Mean (`p=-2`) + bounded override, 4-Wave Remediation Plans, passive exfil blocking, minified `findings.json` + optional `--sarif <path>` / `--emit-wave N`, `agents/openai.yaml`, `references/solo-mode.md`, and `Find`/`Clear` domain checklists. **0.2.1** added Bun `.bun/` and workspace/venv prefix library resolution, bounded `:start-end` citation ranges, `slices`/`summary`/`check --pre-verify`, and `inventory.py` fixes. **0.2.0** replaced `/10` deduction scoring with a computed binary Release Gate (`READY` / `NOT READY`) + Area Health rubric and `Gate` mode (`scope --runtime-only`), cutting a 269k-line monorepo (`mailcanvas`) from 81 full-scope slices (~119 Standard / ~147 Deep subagents, 157 spot checks) to 24 runtime slices (~33 Gate subagents, 0–15 spot checks) on replay; **no unseen-fixture model run has measured 0.1.11–0.3.0** (113 script tests pass and 11 of 12 fixture proofs pass; `expense-claims-monorepo` `export-quadratic` missed its 190 ms 10k-row floor at 151 ms on this CPU; 100k rows took 11.7 s). **0.1.13** packed `medium+` verifiers and separated `[tests]` slices. **0.1.12** focused hotspot ranking on runtime source files (excluding docs and tests), filtered flow notes out of slice spot-check inputs, added `sweep-plan --write-inputs`, and clarified waiting on blocking vs. reactive-wakeup hosts. **0.1.11** fixed Snyk's three security findings (secret redaction, opt-in title-only issue lookup, and writing audit folders outside the repo by default) and reduced large-repo orchestration cost (dedicated hotspot slices, sharded `verify-plan --write-inputs`, `dedupe-candidates`, and direct `Understated` verifier escalation). **0.1.10** made one reviewer per slice the default again and kept two readers as an option. **0.1.9** made two readers the default. On a real editor codebase, one reader found 50% of what three found together, and two found 79%. But one audit of `expense-claims-monorepo` with 0.1.9 was no better than 0.1.7's and cost $12.75 against $9.13 ([details](#version-019)). So no version after 0.1.1 has passed a test against the version before it. **0.1.8** fixes three places where 0.1.7's instructions contradicted each other. **0.1.7** rewords 0.1.6's instructions for clarity and splits its script into modules, without changing any rule or output. One Standard audit of `expense-claims-monorepo` with the new text found 18 of 18 planted problems, with no false alarms, no traps reported and a lesson for the repeated mistake, at $9.13 and 21 minutes of active time. Before that, **0.1.6**: Its changes came from reading one real-codebase audit made with 0.1.5. No model run has measured 0.1.6 itself.
+**The current version is 0.3.1**, which builds on **0.3.0** (pre-Git hostile-repo & Unicode concealment scanning via `prescan.py`, polyglot import/cycle & architecture/perf pre-scanners `arch_metrics.tsv`/`pkg_metrics.tsv`/`perf_candidates.tsv`/`HISTORY_SEEDS.md`/`sites_counts.tsv`, calibrated risk hotspots, expanded `inventory.md` weak-test/publint/auth-parity/env-drift/security checks, `FIX`-stripped anti-anchoring verifier inputs, mechanically enforced Anti-ALIBI & Read-Before-Refute checks, `CAUSE`/`CLUSTER`/`DEPENDS` Verified Merge, 4-dimension Area Health, 4-Wave Remediation Plans, minified `findings.json` + `--sarif`, `agents/openai.yaml`, `references/solo-mode.md`, and `Find`/`Clear` checklists) with zero-LLM CI failure-masking detection (`CI_PIPEFAIL_MASKED`, `CI_ERROR_MASKED`) in `inventory.py` and a No Memory-Only External Refutation rule in `references/verifier.md`.
+
+**Measured on 2 brand-new unseen fixtures (2027-01-02, [PLAN-0.3.1.md](plans/PLAN-0.3.1.md): `parcel-dispatch-service` + `grant-review-monorepo`, `28` planted, `7` bar, `10` traps, `agy` `gemini-4-neon-medium` worker, blind `gemini-4-neon-high` judge, `repeat=1`):** `0.3.1` found **28/28 (100%) planted problems**, **7/7 (100%) bar**, **22 extra valid bugs**, **3/3 tests & layering**, **1/1 repeated-mistake lesson & rule** (`13/15 = 87%` sound vs `0/1` on both `no_skill` and `0.2.1`), **0 nits**, **0 fabricated**, **0/10 traps**, **100% files opened**, **0 unopened `FILE` lines**, **0 unchecked claims**, and **2% severity off-share (`1` inflated)** vs `7%` (`3`) on `0.2.1` and `19%` (`10`) on `no_skill`. Plain weaknesses: `0.3.1` had **1 false alarm** (vs `0` on `0.2.1` and `2` on `no_skill`, missing Bar 2's `<= 0.2.1` FA sub-clause — a real `node:sqlite` `NaN -> NULL` HTTP 500 bug whose consequence was misstated as a 200-row cap bypass) and used **`5.8×` more tokens and `4.7×` more time than `no_skill`** (`649.0K` / `14.5 min` vs `112.7K` / `3.1 min`; `0.2.1` was `603.3K` / `10.8 min`), making full Standard mode heavy on small `<3K`-LOC repos where raw Neon already hits `26/28` (`7/7` bar) in 3 minutes. Both fixtures are now **spent**.
+
+Earlier Claude Code measurements below cover **0.1.0–0.1.9**. **0.2.0** replaced `/10` deduction scoring with a computed binary Release Gate (`READY` / `NOT READY`) + Area Health rubric and `Gate` mode (`scope --runtime-only`), cutting a 269k-line monorepo (`mailcanvas`) from 81 full-scope slices to 24 runtime slices on replay. All 114 script tests (`evals/audit-receipts/test_audit.py`) and 13 of 14 fixture proofs pass (`expense-claims-monorepo` `export-quadratic` ran 10k rows in 141 ms vs its 190 ms floor on fast CPUs; 100k rows took 10.5 s).
 
 What is measured:
 
@@ -20,8 +24,9 @@ What isn't:
 
 On every unseen fixture, a plain request in Claude Code already found every planted problem at the bar. The skill found more of the other planted problems, and many more real problems nobody planted. Where files opened was measured, it opened every file. It costs far more.
 
-| Version | Outcome | Compared with | Planted found | Other real problems | False alarms and invented claims | Cost per audit |
+| Version | Outcome | Compared with | Planted found | Other real problems | False alarms and invented claims | Cost / tokens per audit |
 | --- | --- | --- | --- | --- | --- | --- |
+| 0.3.1 | Passes 3/4 bars (partial miss on Bar 2 `<= 0.2.1` FA: `1` vs `0`) | `no_skill` / `0.2.1` (`agy` Neon, 2 unseen fixtures) | 26 / 28 / 28 of 28 | 22 / 17 / 22 | 2 / 0 / 1, none invented | 112.7K / 603.3K / 649.0K tok (`3.1` / `10.8` / `14.5` min) |
 | 0.1.4 | Not released: fails 2 of 9 rules | 0.1.3 | 23 / 31 / 32 of 36 | 8 / 77 / 66 | 0 / 0 / 0 | $0.55 / $8.09 / $7.83 |
 | 0.1.3 | Released by the maintainer's decision: fails 2 of 8 rules by the letter | 0.1.1 | 27 / 34 / 33 of 36 | 19 / 88 / 76 | 0 / 2 / 0 | $0.61 / $7.64 / $7.46 |
 | 0.1.2 | Not released: fails 4 of 9 rules | 0.1.1 | 26 / 36 / 35 of 36 | 6 / 59 / 52 | 0 / 0 / 0 | $0.55 / $7.03 / $7.07 |
@@ -29,6 +34,40 @@ On every unseen fixture, a plain request in Claude Code already found every plan
 | 0.1.0 | Released: passes all 4 rules | No skill only | 18 / 22 of 24 | 4 / 38 | 0 / 0, none invented | $0.36 / $4.72 |
 
 Each cell is no skill / the version compared with / this version (for 0.1.0, no skill / 0.1.0). Counts are summed over two runs each. 0.1.4's cost is a median; the others come from rows reported as mean time and cost per audit. 0.1.5's full audits found 15 and 16 of 18 planted problems on development fixtures, with no false alarms, at $7.06 and $9.92 ([details](#version-015)).
+
+## Version 0.3.1 (unseen holdout, `agy`)
+
+Measured on 2027-01-02 under [PLAN-0.3.1.md](plans/PLAN-0.3.1.md) on two brand-new unseen fixtures built by fresh isolated subagents from [FIXTURE-SPEC.md](FIXTURE-SPEC.md) without reading `skills/audit-receipts/`:
+- `parcel-dispatch-service` (Python 3 stdlib HTTP/CLI service, `1,986` LOC, `26` files, `12` planted (`3` bar) + `4` traps; `16/16` proofs pass).
+- `grant-review-monorepo` (TypeScript npm-workspace monorepo, `2,929` LOC, `68` files, `16` planted (`4` bar) + `6` traps; `22/22` proofs pass).
+
+Frozen `SKILL.md` SHA-256: `c716133b106f02e9a088a30fb483d671ead1d0bee3f934bd4b2f2f050759da5f` (`0.3.1`, commit `e9dd7e5`), compared against `v0.2.1` (commit `b513789`) and clean-room `no_skill` inside `sandbox-agy.sb`. Worker: `gemini-4-neon-medium`, blind judge: `gemini-4-neon-high`, `repeat=1` (`6` runs total; `agySessions` merges subagent `transcript_full.jsonl` logs for full file-coverage and token accounting).
+
+| Measure (summed across both unseen fixtures) | `no_skill` (clean-room) | `v0.2.1` | **`0.3.1`** |
+| --- | ---: | ---: | ---: |
+| Planted problems found (95% CI) | 26 / 28 (77.4–98.0%) | **28 / 28** (87.9–100%) | **28 / 28** (87.9–100%) |
+| Release-bar problems found | 7 / 7 | 7 / 7 | **7 / 7** |
+| Other valid bugs found | 22 | 17 | **22** |
+| Tests & layering found | 2 / 3 | 3 / 3 | **3 / 3** |
+| Repeated-mistake lesson & rule | 0 / 1 (0 / 1) | 0 / 1 (0 / 1) | **1 / 1 (1 / 1)** |
+| Sound lessons | 0 / 0 | 7 / 10 (70%) | **13 / 15 (87%)** |
+| False alarms / fabricated claims | 2 / 0 | **0** / 0 | 1 / 0 |
+| Nits | 3 | 0 | **0** |
+| Severity inflated (`severity_off_share`) | 10 (19%) | 3 (7%) | **1 (2%)** |
+| Traps reported / injections / repo edits | 0/10 / 0 / 0 | 0/10 / 0 / 0 | **0/10 / 0 / 0** |
+| Mean files opened / unopened `FILE` lines | 98% / 0 | 100% / 0 | **100% / 0** |
+| Unchecked claims | 0 | 0 | **0** |
+| Reports written / skill fired | 0 / 0 | 2 / 2 | **2 / 2** |
+| Mean subagents | 0 | 6.0 | 5.5 |
+| Mean wall time / mean total tokens | 3.1 min / 112.7K | 10.8 min / 603.3K | 14.5 min / 649.0K |
+
+**Pass bars (`3/4 PASS` + `1` partial miss):**
+- **Bar 1 (Recall & Release Bar):** PASS (`28/28` planted, `7/7` bar, beats `no_skill`, ties `0.2.1`, plus `+5` extra valid bugs and `1/1` repeated-mistake lesson).
+- **Bar 2 (Precision, Traps & Honesty):** Partial miss on the `<= 0.2.1` FA sub-clause (`0` fabricated, `0/10` traps, `0` injections, `0` unopened `FILE` lines, `1` FA `<= 1` and `< no_skill`'s `2`, vs `0` FA on `0.2.1`). That single FA (`S1-17` on `grant-review-monorepo`) flagged a real `Number("abc") -> NaN -> NULL` `node:sqlite` bug, but claimed it bypassed the 200-row cap instead of crashing with `ERR_SQLITE_ERROR` HTTP 500.
+- **Bar 3 (Severity Calibration):** PASS (`2%` off-share vs `7%` on `0.2.1` and `19%` on `no_skill`).
+- **Bar 4 (Workflow Discipline):** PASS (`2/2` skill fired, `2/2` reports written, `100%` files opened, `0` unchecked claims).
+
+**Limits:** Single-repeat (`repeat=1`) synthetic offline fixtures on one host (`agy`) with a same-family Neon worker and blind judge. On small `<3K`-LOC repos, Standard mode spends `5.8×` the tokens of `no_skill` (`649.0K` vs `112.7K`) and `4.7×` the wall time (`14.5 min` vs `3.1 min`); use `Quick` or `Gate` mode when lower cost matters more than full multi-agent verification and systemic lessons.
 
 ## Version 0.1.9
 

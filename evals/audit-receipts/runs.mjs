@@ -24,6 +24,7 @@ export const CONFIGS = {
   v0_1_0_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.0/skills/audit-receipts"), commit: "53eedca" },
   v0_1_1_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.1/skills/audit-receipts"), commit: "e0edec3" },
   v0_1_3_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.1.3/skills/audit-receipts"), commit: "3392532" },
+  v0_2_1_skill: { name: "audit-receipts", path: join(WORKSPACE, "baselines/0.2.1/skills/audit-receipts"), commit: "b513789" },
 };
 
 function extractRelease(skill) {

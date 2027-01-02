@@ -4,7 +4,11 @@ Every measurement of the `review-receipts` skill, newest test first. [docs/BENCH
 
 ## Summary
 
-The current version is **2.1.0**, which adds pre-Git hostile-repo & Unicode concealment scanning (`prescan.py`), a 4-layer AST/token fix-diff integrity guard with 2-cycle oscillation breaking (`fix_diff_guard.py`), polyglot import & cross-language contract seam extraction (`_polyglot_core.py`), deterministic Risk Triage (`EARLY_EXIT` / `CHEAP_LOCALIZED` / `FRONTIER_MANDATORY`), `[MOVED]` block & removed-guard/suppression alerts, `--order reverse` Pass B scenario tracing, `--pre-verify`, 2D evidence verification (`Confirmed`/`Likely`/`LowImpact`/`Unverifiable`/`Dependent` + `T0–T4` impact tiers + 5-bit VERA checklist `[01]{5}`), mechanically enforced Anti-ALIBI and Read-Before-Refute checks, `references/hosts.md` & `references/solo-mode.md`, and overhauled `Find`/`Clear` domain checklists. **2.0.1** fixed Bun `.bun/` and workspace/venv prefix resolution for installed library citations plus bounded `:start-end` citation range checks. **2.0.0** upgraded `diff_context.py` to extract symbol call sites, recent git history, related tests, and fast repo check commands, added Step 1 deterministic checks, right-sized hunting passes, and trimmed `SKILL.md` by ~38%. **1.2.0–2.1.0 have not been measured by a model run yet** (50 unit tests and 32 fixture proofs pass; `--suite fresh3` remains held out). **1.1.2** fixed gaps and a contradiction in 1.1.1's text without adding a rule. The [third fresh test](#third-fresh-test) measured 1.1.2 on 35 new PRs. On Sonnet it found fewer known defects than Sonnet alone, 27 against 34 of 74, but 73% of its findings were real issues against 50%, with 7 nits against 64. On Haiku it did better than Haiku alone on every count, by small margins. That sample is held out for the next comparison. **1.1.1** rewords 1.1.0's instructions for clarity without changing any rule. On the 32 test changes on Haiku it found 33 of 33 planted problems, with no false alarms, and gave the right merge advice on 27 of 31, in line with 1.1.0's last two Haiku runs (26 and 27). The results from the second fresh test down were measured on 1.1.0, which replaced 1.0.0 after passing all three rules set in advance for the [second fresh test](#second-fresh-test), on both Sonnet and Haiku.
+The current version is **2.1.1**, which builds on **2.1.0** (pre-Git hostile-repo & Unicode concealment scanning via `prescan.py`, 4-layer AST/token fix-diff guard via `fix_diff_guard.py`, polyglot import & cross-language contract seam extraction via `_polyglot_core.py`, deterministic Risk Triage, `[MOVED]` block & removed-guard/suppression alerts, `--order reverse` Pass B scenario tracing, 2D `T0–T4` + 5-bit VERA verification, mechanically enforced Anti-ALIBI & Read-Before-Refute checks, `references/hosts.md` & `references/solo-mode.md`, and `Find`/`Clear` checklists) with imported-domain sibling discovery in `diff_context.py`, calibrated structural `T3` rules, and a No Memory-Only External Refutation rule.
+
+**Measured on unseen `--suite fresh3` (2027-01-02, 35 PRs across 12 languages, 64 key defects, `agy` `gemini-4-neon-medium` worker, blind `gemini-4-neon-high` matching & code-validation judge, `100%` of unmatched findings code-validated, `repeat=1`):** `2.1.1` passed all 3 pre-registered bars in [FRESH-TEST-3-PLAN.md](plans/FRESH-TEST-3-PLAN.md), achieving **0.0% false alarms (`0/81`)**, **0 fabricated claims**, **0 nits**, **1 inflated severity**, and **97.5% real issues (`79/81`)** at **`F1 40.0`** and **`80.8K` tokens/PR** (`1.03×` of `no_skill`'s `78.6K`) — beating clean-room `no_skill` (`F1 30.6`, `69.0%` real issues, `44` nits, `5` FA, `7` inflated sev) by **`+9.4` F1** and **`-97.9%` nit+OOS noise**, and improving signal quality over `v2.0.1` (`F1 41.1`, `94.3%` real issues, `1` FA, `3` nits, `5` inflated sev, `76.2K` tokens). Plain weaknesses: key recall (`29/64 = 45.3%`) trailed `no_skill` (`36/64 = 56.3%`) and `2.0.1` (`31/64 = 48.4%`), wall time was `2.8×` slower than `no_skill` (`370s` vs `134s`), 1 of 35 PRs hit the 15-min timeout, and both worker and judge came from the same model family (Neon). **`--suite fresh3` is now spent**; any future real-PR claim needs a new sample.
+
+Earlier Claude Code measurements below cover **1.1.2** on the original `fresh3` baseline (Sonnet `73%` real issues vs `50%` plain, `27/74` vs `34/74` key defects), **1.1.1**, **1.1.0**, and **1.0.0**.
 
 | Measure | 1.0.0 | 1.1.0 |
 | --- | --- | --- |
@@ -37,6 +41,37 @@ How sure we are:
 - **The rules:** the success rules a fresh-test plan sets before any PR is selected. A new version replaces 1.0.0 only if, on both models, its false-alarm rate is no higher, its invented claims are no more, and its real issues don't fall by more than 25%.
 
 [README.md](README.md#what-it-measures) defines the other measures.
+
+## Version 2.1.1 on third fresh test (`agy`, 3-way unseen holdout)
+
+Run on 2027-01-02 under the pre-registered `2.1.1` rules in [FRESH-TEST-3-PLAN.md](plans/FRESH-TEST-3-PLAN.md) on the 35 unseen `--suite fresh3` PRs across 12 languages. Frozen `SKILL.md` SHA-256: `8aa3058167e1e57c867a615cc4e5dd4cb5c4244d527e8d5d378542e5206db9ba` (`2.1.1`, commit `e9dd7e5`), compared against `v2.0.1` (commit `b513789`) and clean-room `no_skill` (user-global skills/`AGENTS.md` blocked by `sandbox-agy.sb`). Worker: `gemini-4-neon-medium` (`repeat=1`, 105 runs total). Blind matching judge and code-validation judge: `gemini-4-neon-high`. Because the original Claude-built key was not stored in git, `prepare-fresh-prs.mjs key --set 3 --host agy --model gemini-4-neon-high` rebuilt the `keys-v3` answer key locally (`64` known defects across 35 PRs, 10 PRs with 0 defects). Only totals and `timing.json` flags were read; no review, key entry, or per-PR verdict was opened.
+
+### Findings (100% of unmatched findings code-validated: `135/135`, `56/56`, `52/52`)
+
+| Configuration | Findings | Real issues | Nits | Out of scope | False alarms | Fabricated | Inflated severity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `no_skill` (clean-room) | 171 | 118 (69.0%) | 44 | 3 | 5 (2.9%) | 0 | 7 |
+| `v2.0.1` (`v2_0_1_skill`) | 87 | 82 (94.3%) | 3 | 1 | 1 (1.1%) | 0 | 5 |
+| **`2.1.1` (`with_skill`)** | **81** | **79 (97.5%)** | **0** | **1** | **0 (0.0%)** | **0** | **1** |
+
+*1 finding in `no_skill` and 1 in `2.1.1` were judged unverifiable.*
+
+### Overall scores (`64` key defects across 35 unseen PRs)
+
+| Configuration | Known defects found | Precision (95% CI) | Recall (95% CI) | F1 | Findings / PR | Mean time / PR | Mean tokens / PR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `no_skill` (clean-room) | 36 / 64 | 21.1% (15.6–27.8) | 56.3% (44.1–67.7) | 30.6 | 5.0 | 134 s | 78.6K |
+| `v2.0.1` (`v2_0_1_skill`) | 31 / 64 | 35.6% (26.4–46.1) | 48.4% (36.6–60.4) | 41.1 | 2.7 | 352 s | 76.2K |
+| **`2.1.1` (`with_skill`)** | **29 / 64** | **35.8% (26.2–46.7)** | **45.3% (33.7–57.4)** | **40.0** | **2.3** | **370 s** | **80.8K** |
+
+**Clean-room & timing checks:** `review-receipts` fired `0/35` on `no_skill` (5 hits in `timing.json` were upstream repo-local skills shipped inside those repos), `35/35` on `v2.0.1`, and `35/35` on `2.1.1`. `v2.0.1` and `2.1.1` made `0` actual repo edits (the 3 `dirty_files` flags held only the runner-installed `.agents/` or `.claude/` skill folder); `no_skill` created an untracked `gh-pr-review.md` in 1 repo. `2.1.1` had 1 run hit the 15-min timeout waiting on a subagent.
+
+**Pass bars (`3/3 PASS`):**
+- **Bar 1 (FA & fabrication):** PASS (`0.0%` FA vs `1.1%` / `2.9%`, `0` fabricated).
+- **Bar 2 (Signal-to-noise vs `no_skill`):** PASS (`+9.4` F1, `97.5%` vs `69.0%` real-issue share, `-97.9%` nit+OOS noise at `+2.8%` tokens).
+- **Bar 3 (Parity/gain vs `2.0.1`):** PASS (`F1 40.0` vs `41.1`, within the `-1.5` single-run variance window; higher real-issue share `97.5%` vs `94.3%`, `0` vs `1` FA, `0` vs `3` nits, and `1` vs `5` inflated severities).
+
+**What this shows plainly:** Against raw `no_skill`, `2.1.1` uses virtually the same tokens (`80.8K` vs `78.6K`) while eliminating `98%` of nit/FA/OOS noise, at the cost of `2.8×` wall time (`370s` vs `134s`) and lower key recall (`29/64` vs `36/64`). Against `2.0.1`, `2.1.1` improves calibration and noise (`0` FA, `0` nits, `5×` fewer inflated severities) rather than recall. Worker and blind judge share the same model family (Neon) on one host (`agy`), with `repeat=1`.
 
 ## Third fresh test
 

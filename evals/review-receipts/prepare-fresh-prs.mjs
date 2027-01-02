@@ -29,6 +29,9 @@ const SUITE = join(ROOT, `workspace/review-receipts/cache/fresh-prs${SUFFIX}.jso
 // fresh-prs<suffix>-<name>.json, so the original key and suite stay as they were.
 const KEY_FLAG = process.argv.indexOf("--key-dir");
 const KEY_DIR = KEY_FLAG > 0 ? process.argv[KEY_FLAG + 1] : "keys";
+const HOST_FLAG = process.argv.indexOf("--host");
+const KEY_HOST = HOST_FLAG > 0 ? process.argv[HOST_FLAG + 1] : "claude";
+const MODEL_FLAG = process.argv.indexOf("--model");
 const KEYED_SUITE = KEY_DIR === "keys" ? SUITE : SUITE.replace(/\.json$/, `-${KEY_DIR}.json`);
 const SEEDS = { 1: "fresh-2026-11-07", 2: "fresh-2-2026-11-08", 3: "fresh-3-2026-11-30" };
 const SNAPSHOTS = join(ROOT, "workspace/review-receipts/cache/snapshots");
@@ -431,33 +434,52 @@ async function buildKey() {
         }
         const reviewed = run("git", ["diff", "main", "feature", "--"], join(SNAPSHOTS, pr.id));
         const cwd = mkdtempSync(join(tmpdir(), "er-key-"));
-        const result = spawnSync("sandbox-exec", [
-          "-f", join(HERE, "sandbox.sb"),
-          "-D", `HOME=${homedir()}`,
-          "claude",
-          "-p", keyPrompt(pr, reviewed.slice(0, MAX_PATCH_CHARS), patches.slice(0, MAX_PATCH_CHARS)),
-          "--model", JUDGE_MODEL,
-          "--setting-sources", "",
-          "--strict-mcp-config",
-          "--disable-slash-commands",
-          "--no-session-persistence",
-          "--permission-mode", "bypassPermissions",
-          "--disallowedTools", "Bash,Read,Write,Edit,Grep,Glob,Agent,Task,WebSearch,WebFetch",
-          "--json-schema", JSON.stringify(KEY_SCHEMA),
-          "--output-format", "json",
-        ], { cwd, encoding: "utf8", maxBuffer: 1 << 28, input: "" });
+        const promptText = keyPrompt(pr, reviewed.slice(0, MAX_PATCH_CHARS), patches.slice(0, MAX_PATCH_CHARS));
+        const keyModel = MODEL_FLAG > 0 ? process.argv[MODEL_FLAG + 1] : (KEY_HOST === "agy" ? "gemini-4-neon-high" : JUDGE_MODEL);
+        const cmdArgs = KEY_HOST === "agy"
+          ? [
+              "-f", join(HERE, "sandbox-agy.sb"),
+              "-D", `HOME=${homedir()}`,
+              "agy",
+              "-p", promptText,
+              "--model", keyModel,
+              "--disable-slash-commands",
+              "--dangerously-skip-permissions",
+              "--json-schema", JSON.stringify(KEY_SCHEMA),
+              "--output-format", "json",
+            ]
+          : [
+              "-f", join(HERE, "sandbox.sb"),
+              "-D", `HOME=${homedir()}`,
+              "claude",
+              "-p", promptText,
+              "--model", keyModel,
+              "--setting-sources", "",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--no-session-persistence",
+              "--permission-mode", "bypassPermissions",
+              "--disallowedTools", "Bash,Read,Write,Edit,Grep,Glob,Agent,Task,WebSearch,WebFetch",
+              "--json-schema", JSON.stringify(KEY_SCHEMA),
+              "--output-format", "json",
+            ];
+        const result = spawnSync("sandbox-exec", cmdArgs, { cwd, encoding: "utf8", maxBuffer: 1 << 28, input: "" });
         rmSync(cwd, { recursive: true, force: true });
-        if (/hit your .*limit|usage_limit_reached/i.test(result.stdout)) {
+        if (/hit your .*limit|usage_limit_reached|quota.*exceeded/i.test(`${result.stdout}\n${result.stderr}`)) {
           console.error("Usage limit reached. Rerun after it resets.");
           process.exit(1);
         }
         let parsed;
         try { parsed = JSON.parse(result.stdout); } catch { parsed = {}; }
-        if (!parsed.structured_output) {
+        let structured = parsed.structured_output;
+        if (!structured && typeof parsed.response === "string") {
+          try { structured = JSON.parse(parsed.response); } catch { structured = null; }
+        }
+        if (!structured?.defects) {
           failures.push(pr.id);
           continue;
         }
-        key = { defects: parsed.structured_output.defects, cost: parsed.total_cost_usd ?? 0 };
+        key = { defects: structured.defects, cost: parsed.total_cost_usd ?? 0 };
       }
       mkdirSync(dirname(keyPath), { recursive: true });
       writeFileSync(keyPath, `${JSON.stringify(key, null, 2)}\n`);
