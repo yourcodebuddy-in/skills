@@ -2,7 +2,7 @@
 
 ## Status
 
-**Version 1.0.1** — post-holdout script, security, and reference-parity hardening on top of the measured `1.0.0` baseline (frozen skill SHA-256 `6846a910efd6e71ea85d87e8766f611c360a97ccd0552c4fccf984abe9159264`). `1.0.1` fixes the `holdout-02` `csv_audit.py` Microsoft Search `Network` misclassification plus pre-PR review findings across `lp_scan.py`, `csv_audit.py`, `econ_math.py`, `copy_lint.py`, `ledger_report.py`, `ads.py`, and `run.mjs`; it has **not** been re-run on the spent `holdout-1` set.
+**Version 1.1.0** — post-holdout architectural routing, playbook consistency, and deterministic-engine hardening on top of the measured `1.0.0` baseline (frozen skill SHA-256 `6846a910efd6e71ea85d87e8766f611c360a97ccd0552c4fccf984abe9159264`). `1.1.0` upgrades routing to **Two-Axis Routing + Conditional Risk Overlays**, resolves playbook contradictions and starved channel blind spots, and closes hard-gate, CSV/UTF-16/EU-decimal/multi-platform, token-based CSP/NAT64-SSRF/HTML+GTM, compliance-linter, and math-domain bugs across all 6 scripts (`ads.py`, `csv_audit.py`, `lp_scan.py`, `copy_lint.py`, `econ_math.py`, `ledger_report.py`). Neither `1.0.1` nor `1.1.0` has been re-run on the spent `holdout-1` set; future release claims require a brand-new unseen `holdout-2` suite.
 
 All 4 unseen holdout fixtures (`holdout-01-uk-vat-refund-privacy`, `holdout-02-b2b-de-linkedin-microsoft`, `holdout-03-api-safety-tiktok-smartplus`, `holdout-04-clean-unseen-control`) were run once on frozen `1.0.0` under [plans/HOLDOUT-PLAN.md](plans/HOLDOUT-PLAN.md) and are **spent for reporting**.
 
@@ -72,9 +72,9 @@ Targeted dev-only tuning (`dev2` recheck on cases `02` & `07` before freezing `6
 
 ---
 
-## Deterministic Verification & Scope Limits (`1.0.1`)
+## Deterministic Verification & Scope Limits (`1.1.0`)
 
-- `node scripts/check-skills.mjs` — **PASS** (`~230.3 KB` total `skills/ads-receipts/` vs. `500 KB` cap, `120` lines / `~2.9K` tokens in `SKILL.md`, `487`-char description, zero external deps).
-- `python3 -I -S -B evals/ads-receipts/test_ads.py` — **PASS (`31/31` tests, including `1.0.1` regression suite)**.
+- `node scripts/check-skills.mjs` — **PASS** (zero problems on `ads-receipts`, well under `500 KB` cap and `SKILL.md` limits, zero external deps).
+- `python3 -I -S -B evals/ads-receipts/test_ads.py` — **PASS (`34/34` tests, including `1.0.1` + `1.1.0` adversarial regression suites)**.
 - `node evals/ads-receipts/run.mjs proofs --suite all` — **PASS (`14/14` sandboxed fixture proofs: `10` dev + `4` holdout)**.
-- **Not verified / blind spots:** Model benchmark numbers reflect frozen `1.0.0` (`6846a910...`) on a single host family (`agy` `gemini-helium-medium` worker / `gemini-4-neon-high` blind judge) and offline synthetic fixtures only; `1.0.1` has not been re-measured by unseen model runs, and live networked HTTP redirect chains in `lp_scan.py`, live ad-platform API/MCP connectors, and `claude`/`codex` CLI hosts have not been measured.
+- **Not verified / blind spots:** Model benchmark numbers reflect frozen `1.0.0` (`6846a910...`) on a single host family (`agy` `gemini-helium-medium` worker / `gemini-4-neon-high` blind judge) and offline synthetic fixtures only; `1.1.0` has not yet been re-measured on a brand-new unseen `holdout-2` suite, and live networked HTTP redirect chains in `lp_scan.py`, live ad-platform API/MCP connectors, and `claude`/`codex` CLI hosts have not been measured.
