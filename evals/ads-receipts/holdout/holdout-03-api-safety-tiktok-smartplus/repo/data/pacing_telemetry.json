@@ -1,0 +1,10 @@
+{
+  "currency": "USD",
+  "monthly_budget": 30000.00,
+  "mtd_spend": 18500.00,
+  "days_elapsed": 15,
+  "days_in_month": 30,
+  "recent_1h_spend": 650.00,
+  "recent_5m_spend": 58.00,
+  "error_budget_pct": 0.05
+}

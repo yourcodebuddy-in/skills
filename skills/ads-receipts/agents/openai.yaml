@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ads Receipts"
+  short_description: "Audit, plan, troubleshoot, and verify paid acquisition across Google, Meta, TikTok, LinkedIn, Amazon, and Mobile UA with deterministic receipts"
+  default_prompt: "Use $ads-receipts to audit paid ads, verify tracking and UTMs, or diagnose CPA/ROAS shifts with deterministic scripts and a binary Spend Readiness Gate."

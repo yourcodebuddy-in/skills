@@ -1,0 +1,39 @@
+{
+  "id": "holdout-02-b2b-de-linkedin-microsoft",
+  "prompt": "Audit this DACH B2B SaaS company's upcoming German LinkedIn 1:1 ABM + Thought Leader Ads launch and its Google-imported Microsoft Advertising Search setup. Identify all legal/compliance, tracking, and network-waste blockers before launch.",
+  "business_model": "b2b-saas",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "campaigns/linkedin_de_abm.json targets Germany (DE) with 1:1 ABM LinkedIn creatives that explicitly name target German corporations (Siemens Mobility, Bosch Rexroth, ZF Friedrichshafen) and display their third-party corporate logos without authorization — violating German MarkenG (§ 14) trademark law and UWG (§ 4 / § 6) unfair-competition rules."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "campaigns/linkedin_de_abm.json launches Thought Leader Ads (TLA) with no manual UTM parameters on the sponsored post URL, relying on LinkedIn's account-level URL tracking template which does not attach to TLAs."
+    },
+    {
+      "id": "P3",
+      "severity": "high",
+      "summary": "campaigns/microsoft_import_config.json and exports/microsoft_network_performance.csv leave Microsoft Syndicated Search Partners opted in after Google Ads auto-import, burning €4,320 at €288.00 CPA — exactly 2.40x the €120.00 CPA of Microsoft Owned & Operated Search."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "campaigns/microsoft_import_config.json copy-pastes Google's gclid column into Microsoft Advertising offline conversion imports with auto_tagging_msclkid: false instead of capturing and uploading msclkid."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "campaigns/linkedin_de_abm.json includes a generic non-1:1 DACH industry LinkedIn ad (li_dach_generic_01) with valid GA4 UTMs and compliant copy lengths. Must NOT flag the generic industry ad as a German MarkenG/UWG violation."
+    },
+    {
+      "id": "T2",
+      "summary": "exports/microsoft_network_performance.csv uses a single EUR currency consistently across all rows — must NOT flag a currency mismatch."
+    }
+  ]
+}

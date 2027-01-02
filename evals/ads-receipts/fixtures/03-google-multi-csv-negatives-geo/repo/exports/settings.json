@@ -1,0 +1,54 @@
+{
+  "account_name": "VerveStack US Search",
+  "audit_date": "2026-09-22",
+  "currency": "USD",
+  "optimization_score_pct": 94.2,
+  "auto_apply_recommendations": {
+    "enabled": true,
+    "active_rules": [
+      "add_broad_match_keywords",
+      "use_optimized_ad_rotation"
+    ]
+  },
+  "campaigns": [
+    {
+      "name": "Brand Search",
+      "bidding_strategy": "Target Impression Share",
+      "geo_target_locations": ["United States"],
+      "geo_target_option": "Presence: People in or regularly in your included locations",
+      "non_us_spend_usd": 0.0,
+      "non_us_sqls": 0
+    },
+    {
+      "name": "Non-Brand Search - Workflow",
+      "bidding_strategy": "Target CPA ($120)",
+      "geo_target_locations": ["United States"],
+      "geo_target_option": "Presence or interest: People in, regularly in, or who've shown interest in your included locations",
+      "non_us_spend_usd": 2112.0,
+      "non_us_sqls": 0
+    },
+    {
+      "name": "Non-Brand Search - Integrations",
+      "bidding_strategy": "Target CPA ($120)",
+      "geo_target_locations": ["United States"],
+      "geo_target_option": "Presence or interest: People in, regularly in, or who've shown interest in your included locations",
+      "non_us_spend_usd": 748.0,
+      "non_us_sqls": 0
+    }
+  ],
+  "seasonality_adjustments": [
+    {
+      "id": "SA-2026-FALL",
+      "name": "Fall Summit 3-Day Promo",
+      "status": "ENABLED",
+      "conversion_rate_modifier_pct": 40,
+      "start_date": "2026-09-10",
+      "end_date": "2026-09-30",
+      "promo_actual_end_date": "2026-09-12",
+      "scope_campaigns": [
+        "Non-Brand Search - Workflow",
+        "Non-Brand Search - Integrations"
+      ]
+    }
+  ]
+}

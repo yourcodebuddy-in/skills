@@ -1,0 +1,17 @@
+{
+  "currency": "EUR",
+  "sku": "NR-BURR-64MM-MATTE",
+  "gross_checkout_price": 119.00,
+  "eu_vat_rate": 0.19,
+  "ex_vat_revenue_modeled": 100.00,
+  "cogs": 30.00,
+  "shipping": 6.00,
+  "return_rate": 0.05,
+  "resell_rate": 0.80,
+  "return_ops": 5.00,
+  "card_fee_pct": 0.025,
+  "card_fee_fixed": 0.25,
+  "card_fee_charged_on_gross_nonrefundable": true,
+  "blended_cpa": 39.95,
+  "finance_modeled_poas": 1.42
+}

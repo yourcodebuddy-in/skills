@@ -1,0 +1,3 @@
+experiment_id,experiment_name,variant,planned_split_ratio,visitors,leads,conversion_rate_pct
+EXP-B,Demo Form Landing Page,Control (A),0.50,5400,135,2.50
+EXP-B,Demo Form Landing Page,Variant (B),0.50,4600,207,4.50

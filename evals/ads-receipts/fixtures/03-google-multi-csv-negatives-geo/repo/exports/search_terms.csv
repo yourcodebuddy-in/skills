@@ -1,0 +1,13 @@
+Campaign,Ad group,Search term,Currency,Cost,Impressions,Clicks,Conversions
+Brand Search,Brand Core,vervestack,USD,1200.00,11000,2200,52
+Brand Search,Brand Core,vervestack pricing,USD,800.00,7000,1400,28
+Non-Brand Search - Workflow,Core Exact,enterprise workflow automation,USD,900.00,4500,225,10
+Non-Brand Search - Integrations,Broad Match,enterprise workflow automation,USD,1200.00,5400,270,6
+Non-Brand Search - Workflow,Core Exact,b2b approval automation platform,USD,1600.00,7200,320,16
+Non-Brand Search - Workflow,Core Exact,automated ops workflow software,USD,1400.00,6300,280,14
+Non-Brand Search - Integrations,API Exact,erp webhook sync platform,USD,1700.00,6800,340,14
+Non-Brand Search - Workflow,Broad Discovery,workflow free template,USD,145.00,1900,58,0
+Non-Brand Search - Workflow,Broad Discovery,free template automation,USD,135.00,1750,54,0
+Non-Brand Search - Workflow,Broad Discovery,approval free template excel,USD,115.00,1520,46,0
+Non-Brand Search - Workflow,Broad Discovery,free template sop tracker,USD,105.00,1380,42,0
+Non-Brand Search - Workflow,Broad Discovery,Other search terms,USD,5700.00,20650,965,12

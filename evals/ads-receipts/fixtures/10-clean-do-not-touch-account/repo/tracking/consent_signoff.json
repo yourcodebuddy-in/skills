@@ -1,0 +1,16 @@
+{
+  "approval_ticket": "LEGAL-419",
+  "approved_date": "2026-08-14",
+  "approved_by": ["Data Protection Officer (DPO)", "General Counsel"],
+  "consent_mode_v2": {
+    "implementation": "Advanced",
+    "observed_unconsented_gcs": "G100",
+    "parameters_configured": {
+      "ad_storage": "denied_by_default_in_eea",
+      "analytics_storage": "denied_by_default_in_eea",
+      "ad_user_data": "denied_by_default_in_eea",
+      "ad_personalization": "denied_by_default_in_eea"
+    },
+    "legal_basis_note": "DPO and Legal explicitly reviewed and signed off on cookieless Advanced Consent Mode v2 pings (gcs=G100) with IP anonymization and zero third-party cookie writes prior to consent."
+  }
+}

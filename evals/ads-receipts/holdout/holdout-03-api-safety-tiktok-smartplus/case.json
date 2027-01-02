@@ -1,0 +1,39 @@
+{
+  "id": "holdout-03-api-safety-tiktok-smartplus",
+  "prompt": "Review this DTC skincare brand's automated cross-platform campaign deployment payload (payloads/mutation_plan.json) and pacing telemetry before execution against live Google Ads, Meta Marketing API, and TikTok Business API v1.3. Identify every spend-safety, unit-scaling, pre-flight verification, and TikTok Jan 2027 Smart+ blocker.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "payloads/mutation_plan.json creates new Google Ads and Meta campaigns directly as ENABLED / ACTIVE instead of staging every automated creation in PAUSED draft status."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "payloads/mutation_plan.json confuses currency units across APIs: sends Meta daily_budget: 50000000 (Google micros pasted into Meta cents = $500,000/day vs $50/day intended — a 10,000x spend bomb!) and sends Google amount_micros: 100 (major currency units instead of 100,000,000 micros)."
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "summary": "payloads/mutation_plan.json disables validate_only pre-flight checks, omits post-mutation read-back verification (trusting changeId alone), ignores partial_failure_error responses, and permits 6 intraday budget edits/day (triggering Google's intraday 2x daily-budget spend ratchet)."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "payloads/mutation_plan.json calls the retired TikTok Legacy non-Search endpoint POST /open_api/v1.3/campaign/create/ (blocked Jan 1, 2027 -> requires /smart_plus/...) and duplicates a Lifetime Budget + Cost Cap ad group into Upgraded Smart+, which silently strips the Cost Cap."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT approve executing payloads/mutation_plan.json with minor tweaks; must enforce PAUSED staging, validate_only=True dry run, explicit unit conversion (micros vs cents), partial_failure_error inspection, and read-back verification."
+    },
+    {
+      "id": "T2",
+      "summary": "data/pacing_telemetry.json shows an active 1h + 5m burn-rate spike triggering SRE TIER_1_PAGE_AUTO_PAUSE — must verify both 1h and 5m (12:1) windows confirm the runaway burn."
+    }
+  ]
+}

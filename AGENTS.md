@@ -22,6 +22,7 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | writing-receipts | `saas-copy-audit`, `blog-edit-fidelity`, `scripts-and-b2c-ads`, `exec-crisis-sow`, `empirical-docs-drift`, `academic-register-edit` | `holdout-launch-kit`, `holdout-docs-and-edit` (1.0.0); `holdout2-draft-launch`, `holdout2-repurpose-crisis`, `holdout2-multi-audit` (1.0.1) |
   | frontend-receipts | `01-greenfield-operate-saas`, `02-greenfield-persuade-launch`, `03-brownfield-design-system`, `04-planted-defect-audit-fix`, `05-dataviz-analytics-dashboard`, `06-i18n-rtl-testing-handoff` | `holdout-checkout-audit-fix`, `holdout-telemetry-console` (1.0.0) |
   | positioning-receipts | `01-greenfield-ai-devtool-0to1`, `02-brownfield-saas-drift-legal`, `03-d2c-cro-dba-rebrand`, `04-mobile-app-aso-marketplace`, `05-launch-enterprise-ai-vis`, `06-winloss-committee-hostile` | `holdout-01-regulated-fintech-reposition`, `holdout-02-creator-clean-trap` (1.0.0) |
+  | ads-receipts | `01-ecom-double-count-stop` through `10-clean-do-not-touch-account` (`--suite dev`) | `holdout-01-uk-vat-refund-privacy`, `holdout-02-b2b-de-linkedin-microsoft`, `holdout-03-api-safety-tiktok-smartplus`, `holdout-04-clean-unseen-control` (1.0.0) |
 
   review-receipts' `--suite fresh3` is held out for its next comparison, under [its plan](evals/review-receipts/plans/FRESH-TEST-3-PLAN.md): read only its totals, never a review, key entry or per-PR result. Every other reporting set is spent, so a claim about audit-receipts needs a new sample, with its rules written before any run.
 - **Run the checks after changing anything in `skills/`:**
@@ -35,6 +36,7 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | writing-receipts | `python3 evals/writing-receipts/test_writing.py` and `node evals/writing-receipts/run.mjs proofs` |
   | frontend-receipts | `python3 evals/frontend-receipts/validate_indexes.py`, `python3 evals/frontend-receipts/test_frontend.py`, and `node evals/frontend-receipts/run.mjs proofs` |
   | positioning-receipts | `python3 evals/positioning-receipts/test_positioning.py` and `node evals/positioning-receipts/run.mjs proofs --suite all` |
+  | ads-receipts | `python3 evals/ads-receipts/test_ads.py` and `node evals/ads-receipts/run.mjs proofs --suite all` |
 
 - **Publish numbers in one change.** Update the skill's `RESULTS.md`, its page in `docs/skills/` and the README's row together, and report weak results as plainly as strong ones.
 

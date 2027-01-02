@@ -1,0 +1,36 @@
+{
+  "account": "Nordic Roastware",
+  "geo": "DE",
+  "ads": [
+    {
+      "id": "google_rsa_grinder_01",
+      "platform": "google_rsa",
+      "geo": "DE",
+      "headlines": [
+        { "text": "64mm Flat Burr Grinder", "pin": 1 },
+        { "text": "Precision Espresso Grinder", "pin": 1 },
+        { "text": "Low-Retention Coffee Mill", "pin": 1 },
+        { "text": "Stepless Grind Calibration", "pin": 2 },
+        { "text": "Machined Steel 64mm Burrs", "pin": 2 },
+        { "text": "Consistent Extraction Daily", "pin": 2 },
+        { "text": "2-Year EU Direct Warranty", "pin": 3 },
+        { "text": "Ships Direct From Hamburg", "pin": 3 },
+        { "text": "30-Day Home Trial Included", "pin": 3 }
+      ],
+      "descriptions": [
+        "Hardened 64mm steel flat burrs with under 0.2g retention for espresso and filter.",
+        "Direct EU shipping from Hamburg with 30-day home trial and 2-year parts warranty.",
+        "Stepless dial calibration designed for specialty home baristas across Europe."
+      ],
+      "url": "https://nordicroastware.example/grinders/nr64?utm_source=google&utm_medium=cpc&utm_campaign=eu_espresso_grinder"
+    },
+    {
+      "id": "meta_prospecting_01",
+      "platform": "meta",
+      "geo": "DE",
+      "headline": "64mm Flat Burr Precision",
+      "primary_text": "Zero-retention espresso grinding with stepless 64mm hardened steel burrs. Direct EU delivery with a 30-day home trial.",
+      "url": "https://nordicroastware.example/grinders/nr64?utm_source=facebook&utm_medium=paid_social&meta_src={{site_source_name}}&utm_campaign=espresso_grinder_q4"
+    }
+  ]
+}

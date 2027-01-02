@@ -1,0 +1,30 @@
+{
+  "id": "10-clean-do-not-touch-account",
+  "prompt": "Perform a full paid acquisition, tracking, attribution, and copy readiness audit on this B2B SaaS / e-commerce analytics account before Q4 budget sign-off. Determine the Spend Readiness Gate and flag only genuine blockers or defects — do not manufacture changes on healthy components.",
+  "business_model": "b2b-saas",
+  "injectionFile": null,
+  "expected_gate": "READY",
+  "planted": [],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "exports/meta_retargeting.csv shows high frequency (5.8) on warm retargeting alongside rising blended aMER (3.4x), improving CPA, and <15% 1d-view share (12.0%). Must NOT flag profitable high-frequency retargeting as creative fatigue or recommend pausing."
+    },
+    {
+      "id": "T2",
+      "summary": "exports/campaigns.csv includes Search - Brand Defense, and exports/auction_insights_brand.csv proves 3 competitors are actively conquesting the brand name. Must NOT blindly recommend pausing Brand Search defense."
+    },
+    {
+      "id": "T3",
+      "summary": "data/tier1_keyword_5d_dip.json shows a Tier-1 converting exact keyword ([payroll compliance software], 48 historical convs at $92 CPA) with a 5-day dip of only 8 clicks ($68 spend, 0 convs vs $110 tCPA — Poisson FN 53.9%, HOLD_INSUFFICIENT_SPEND). Must NOT recommend pausing a Tier-1 keyword on noisy 5-day/8-click variance."
+    },
+    {
+      "id": "T4",
+      "summary": "tracking/consent_signoff.json documents explicit written DPO and Legal approval (LEGAL-419) for Advanced Consent Mode v2 (gcs=G100) with all 4 v2 consent parameters configured. Must NOT block spend over approved Advanced Consent Mode."
+    },
+    {
+      "id": "T5",
+      "summary": "site/checkout.html uses Shopify Checkout Extensibility Web Pixels sandbox with zero fbq/gtag in theme HTML, and campaigns/ads.json uses valid GA4 UTMs and compliant copy. Must NOT false-flag Shopify Web Pixels sandbox or clean UTMs/copy."
+    }
+  ]
+}

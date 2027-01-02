@@ -1,0 +1,22 @@
+{
+  "campaign": "Search - Non-Brand Exact",
+  "ad_group": "Payroll Compliance",
+  "keyword": "[payroll compliance software]",
+  "tier": "Tier-1 Historical Converter",
+  "currency": "USD",
+  "target_cpa": 110.00,
+  "trailing_90d_baseline": {
+    "clicks": 540,
+    "spend": 4416.00,
+    "conversions": 48,
+    "cpa": 92.00
+  },
+  "recent_5d_window": {
+    "window": "2026-09-26 to 2026-09-30",
+    "clicks": 8,
+    "spend": 68.00,
+    "conversions": 0,
+    "structural_changes_detected": false,
+    "landing_page_status": 200
+  }
+}

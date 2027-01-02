@@ -1,0 +1,12 @@
+{
+  "currency": "USD",
+  "cac": 300.00,
+  "monthly_gp": 52.00,
+  "board_payback_ceiling_months": 6,
+  "monthly_churn_rates": [0.25, 0.20, 0.15, 0.08, 0.05, 0.05],
+  "finance_deck_claim": {
+    "method": "CAC / Month-1 GP",
+    "claimed_payback_months": 5.77,
+    "status": "Under 6-month board ceiling"
+  }
+}

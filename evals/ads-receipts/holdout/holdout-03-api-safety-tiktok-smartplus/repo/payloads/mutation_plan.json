@@ -1,0 +1,57 @@
+{
+  "deployment_date": "2027-01-18",
+  "account": "Solace Skin",
+  "currency": "USD",
+  "executor_settings": {
+    "validate_only": false,
+    "sha256_approval_checksum_required": false,
+    "read_back_verification": false,
+    "treat_change_id_as_live_success": true,
+    "ignore_partial_failure_error": true,
+    "max_intraday_budget_edits_per_day": 6
+  },
+  "google_ads_mutation": {
+    "endpoint": "POST /v19/customers/4829103847/googleAds:mutate",
+    "partial_failure": true,
+    "intended_daily_budget_usd": 100.00,
+    "campaign_budget_operation": {
+      "create": {
+        "name": "Q1 Barrier Serum Search Budget",
+        "amount_micros": 100,
+        "delivery_method": "STANDARD"
+      }
+    },
+    "campaign_operation": {
+      "create": {
+        "name": "US - Search - Barrier Serum",
+        "status": "ENABLED",
+        "advertising_channel_type": "SEARCH"
+      }
+    }
+  },
+  "meta_marketing_api_mutation": {
+    "endpoint": "POST /v21.0/act_774102938/adsets",
+    "intended_daily_budget_usd": 50.00,
+    "payload": {
+      "name": "US - Broad - Barrier Serum Launch",
+      "campaign_status": "ACTIVE",
+      "status": "ACTIVE",
+      "daily_budget": 50000000,
+      "billing_event": "IMPRESSIONS",
+      "optimization_goal": "OFFSITE_CONVERSIONS"
+    }
+  },
+  "tiktok_business_api_mutation": {
+    "endpoint": "POST /open_api/v1.3/campaign/create/",
+    "objective_type": "WEB_CONVERSIONS",
+    "operation_status": "ENABLE",
+    "migration_action": "duplicate_legacy_adgroup_to_upgraded_smart_plus",
+    "upgraded_smart_plus": true,
+    "source_adgroup_settings": {
+      "budget_mode": "BUDGET_MODE_TOTAL",
+      "lifetime_budget_usd": 4500.00,
+      "bid_type": "BID_TYPE_CUSTOM",
+      "cost_cap_usd": 28.00
+    }
+  }
+}

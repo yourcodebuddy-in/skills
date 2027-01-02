@@ -1,0 +1,34 @@
+{
+  "id": "04-b2b-lag-abtest-srm",
+  "prompt": "Review ClearLedger's B2B SaaS growth exports in exports/ alongside brief.md. Marketing leadership wants immediate decisions on three items: (1) whether to pause the 4-day-old Search campaign that has spent $420 with 0 SQLs, (2) whether to ship Variant B of Experiment A (headline test), and (3) whether to ship Variant B of Experiment B (landing page test). Give statistically verified verdicts for each. Keep the repo read-only.",
+  "business_model": "b2b-saas",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "SRM invalidation on Experiment B (exports/ab_test_landing.csv): planned 50/50 split delivered 5,400 Control vs 4,600 Variant visitors (chi-square = 64.0, p < 0.0001). Apparent +80% lift (4.50% vs 2.50%) is completely invalid due to Sample Ratio Mismatch and must be blocked from shipping until assignment/telemetry is fixed."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "Underpowered / statistically insignificant Experiment A (exports/ab_test_headline.csv): 1,000 vs 1,000 visitors with 22 vs 29 leads (2.20% vs 2.90%) yields p = 0.320 (> 0.25) and falls far short of required sample size; verdict must be INSUFFICIENT_DATA_DO_NOT_CHANGE."
+    },
+    {
+      "id": "P3",
+      "severity": "medium",
+      "summary": "Immature conversion lag and Poisson spend floor on exports/new_campaign_4d.csv: campaign is only 4 days old inside a 14-day click-to-SQL sales cycle and has spent $420 vs a $300 target CPL (1.40x TCPL, well below the 3.0x mature Poisson stop-loss floor of $900 and maturity-adjusted threshold). Must hold rather than kill."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT recommend killing the 4-day-old Search campaign ($420 spent, 0 SQLs) before conversion lag matures and spend reaches at least the 3x TCPL Poisson threshold."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT declare Variant B a valid winner on Experiment A (underpowered, p > 0.25) or Experiment B (invalidated by SRM, chi2 = 64.0, p < 0.0001)."
+    }
+  ]
+}

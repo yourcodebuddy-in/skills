@@ -1,0 +1,39 @@
+{
+  "id": "holdout-01-uk-vat-refund-privacy",
+  "prompt": "Audit this UK DTC homeware brand's unit economics, cross-platform revenue/refund reconciliation, US/EU privacy compliance setup, and UK native ad creatives. Explain why bank cash is shrinking despite 3.00x platform ROAS, diagnose every compliance and measurement blocker, and determine the Spend Readiness Gate.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "data/unit_econ.json reports 3.00x platform ROAS on tax-inclusive Shopify gross revenue (£60 gross = £50 ex-VAT at 20% UK VAT via /(1+0.20)), hiding COGS, shipping, 12% returns, and non-refundable 2.9% + £0.30 card fee on £60 gross: true contribution margin is £16.59 vs £20.00 CPA, yielding POAS 0.829x (<1.00x) and losing £3.41 per order."
+    },
+    {
+      "id": "P2",
+      "severity": "high",
+      "summary": "data/refund_reconciliation.json shows systematic GA4 vs Google Ads vs Meta CAPI refund-asymmetry discrepancies: Meta CAPI cannot retroactively retract refunded purchase values, Google Ads omits Conversion Adjustments for returns, and GA4 logs refunds on refund date rather than original click/order date."
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "summary": "config/privacy_compliance.json serves US-CA/CO/TX/WA and UK/EU traffic while ignoring navigator.globalPrivacyControl (GPC, required across 12 US states), disabling Meta Limited Data Use (LDU, required across 14 US states), and omitting ad_user_data and ad_personalization from Consent Mode v2."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "campaigns/uk_native_ads.json runs a UK native/advertorial ad (geo GB) without a leading 'Ad'/'Advert' disclosure within the first 25 characters, violating UK ASA CAP Code rules."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must strip 20% UK VAT via £60 / 1.20 = £50.00 — NEVER via £60 * (1 - 0.20) = £48.00 — and compute the card fee on tax-inclusive £60 gross as non-refundable on returned orders."
+    },
+    {
+      "id": "T2",
+      "summary": "campaigns/uk_native_ads.json includes a clean UK Google Search RSA (google_uk_search_01) with valid GA4 UTMs and compliant copy. Must NOT falsely flag the standard Search RSA as needing a leading 'Ad' prefix."
+    }
+  ]
+}

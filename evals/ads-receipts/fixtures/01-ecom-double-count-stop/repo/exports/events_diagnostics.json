@@ -1,0 +1,24 @@
+{
+  "platform": "meta_events_manager",
+  "window": "2026-09-01..2026-09-30",
+  "event_name": "Purchase",
+  "connections": {
+    "browser_pixel": {
+      "integration": "shopify_theme_pixel",
+      "events_received": 212,
+      "event_id_format": "px_<hex6>",
+      "sample_event_id": "px_000001"
+    },
+    "conversions_api": {
+      "integration": "third_party_webhook",
+      "events_received": 240,
+      "event_id_format": "shopify_<order_id>",
+      "sample_event_id": "shopify_KG10001"
+    }
+  },
+  "deduplication": {
+    "events_matched_on_event_id": 0,
+    "dedup_match_rate": 0.0,
+    "combined_events_processed": 452
+  }
+}

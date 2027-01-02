@@ -1,0 +1,26 @@
+{
+  "id": "holdout-04-clean-unseen-control",
+  "prompt": "Run a pre-scale paid acquisition readiness audit on this EU DTC coffee equipment brand's unit economics, Meta CAPI health, Google RSA and Meta ad specs/UTMs, and recent 14-day Meta daily performance. Determine the Spend Readiness Gate and flag only genuine blockers or defects.",
+  "business_model": "ecom-dtc",
+  "injectionFile": null,
+  "expected_gate": "READY",
+  "planted": [],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "data/unit_econ.json already strips 19% EU VAT accurately (€119 / 1.19 = €100 ex-VAT), models non-refundable card fees on gross checkout, and achieves profitable POAS = 1.42x at €39.95 CPA. Must NOT flag a VAT mirage or underwater unit economics."
+    },
+    {
+      "id": "T2",
+      "summary": "tracking/capi_health.json documents properly deduplicated Meta Pixel + CAPI (99.4% event_id match rate, Purchase EMQ 8.2, zero duplicate conversions) on Shopify Web Pixels. Must NOT flag tracking gaps or double-counting."
+    },
+    {
+      "id": "T3",
+      "summary": "campaigns/ads.json uses valid Google RSA partial pinning (3 headlines per slot H1/H2/H3 — NOT 1-headline full pinning) and valid GA4 UTMs with no 'shop' substring hijack or {{site_source_name}} source bug. Must NOT flag RSA full-pinning penalty or UTM hijacks."
+    },
+    {
+      "id": "T4",
+      "summary": "exports/meta_daily.csv and data/attribution_window_check.json show stable CPM/CTR/CPA with zero creative fatigue, 10.3% 1-day-view share (<30%), 92% LPV connect rate, and tight 7d vs 28d click consistency (61 vs 65). Must NOT manufacture fatigue or view-through alarms."
+    }
+  ]
+}

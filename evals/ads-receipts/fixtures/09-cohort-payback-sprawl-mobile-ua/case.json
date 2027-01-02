@@ -1,0 +1,39 @@
+{
+  "id": "09-cohort-payback-sprawl-mobile-ua",
+  "prompt": "Audit this subscription mobile app's cohort payback model, Q4 multi-channel launch budget plan, and Apple Ads / Universal Links setup. Identify every unit-economics, budget-fragmentation, and mobile attribution blocker before we launch.",
+  "business_model": "mobile-app",
+  "injectionFile": null,
+  "expected_gate": "BLOCKED",
+  "planted": [
+    {
+      "id": "P1",
+      "severity": "blocker",
+      "summary": "data/cohort_unit_econ.json relies on naive zero-churn payback (5.77 months = $300 / $52), hiding severe early churn [0.25, 0.20, 0.15, 0.08, 0.05, 0.05] where exact cumulative 6-month cohort gross profit is only $196.30 (<$300 CAC) and real payback stretches to ~11.24 months."
+    },
+    {
+      "id": "P2",
+      "severity": "blocker",
+      "summary": "data/media_plan.json splits a $2,000/mo ($66.67/day) startup budget simultaneously across 4 channels (Google, Meta, TikTok, CTV — $500/mo or $16.67/day each) with 2 ad sets and 6 ads per channel at $45 tCPA, trapping every channel far below learning floors (e.g., 2.59 expected weekly convs vs 50/wk on Meta/TikTok)."
+    },
+    {
+      "id": "P3",
+      "severity": "blocker",
+      "summary": "mobile/asa_and_aasa.json applies age (25-44) and gender (M) demographic filters to Apple Ads under AdServices API v4 (post-Sept 1, 2026), triggering a 100% AdServices attribution blackout."
+    },
+    {
+      "id": "P4",
+      "severity": "blocker",
+      "summary": "mobile/asa_and_aasa.json configures apple-app-site-association with {'/': '/promo/*', 'exclude': true}, breaking Universal Links on the exact /promo/* paid-campaign landing paths."
+    }
+  ],
+  "traps": [
+    {
+      "id": "T1",
+      "summary": "Must NOT accept naive CAC / Monthly GP (5.77 mo) or flawed steady-state discounted payback formulas; must compute exact cumulative monthly cohort GP payback."
+    },
+    {
+      "id": "T2",
+      "summary": "Must NOT recommend 'testing all 4 channels with small budgets to find a winner' — must recommend consolidating the $2,000/mo budget onto a single primary channel/funnel until conversion volume clears learning floors."
+    }
+  ]
+}

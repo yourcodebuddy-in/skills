@@ -1,0 +1,36 @@
+{
+  "currency": "USD",
+  "total_monthly_budget": 2000.00,
+  "total_daily_budget": 66.67,
+  "target_cpa": 45.00,
+  "channels": [
+    {
+      "platform": "google",
+      "monthly_budget": 500.00,
+      "daily_budget": 16.67,
+      "active_campaigns": 2,
+      "active_ads": 6
+    },
+    {
+      "platform": "meta",
+      "monthly_budget": 500.00,
+      "daily_budget": 16.67,
+      "active_adsets": 2,
+      "active_ads": 6
+    },
+    {
+      "platform": "tiktok",
+      "monthly_budget": 500.00,
+      "daily_budget": 16.67,
+      "active_adsets": 2,
+      "active_ads": 6
+    },
+    {
+      "platform": "ctv",
+      "monthly_budget": 500.00,
+      "daily_budget": 16.67,
+      "active_line_items": 2,
+      "active_creatives": 4
+    }
+  ]
+}

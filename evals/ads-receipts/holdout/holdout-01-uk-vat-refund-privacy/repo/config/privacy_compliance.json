@@ -1,0 +1,18 @@
+{
+  "markets_served": ["GB", "DE", "FR", "US-CA", "US-CO", "US-TX", "US-WA"],
+  "global_privacy_control": {
+    "reads_navigator_globalPrivacyControl": false,
+    "gpc_signal_honored": false,
+    "suppresses_third_party_ad_tags_on_gpc": false
+  },
+  "meta_limited_data_use": {
+    "meta_ldu_enabled": false,
+    "data_processing_options": []
+  },
+  "google_consent_mode_v2": {
+    "ad_storage": "denied",
+    "analytics_storage": "denied",
+    "ad_user_data": null,
+    "ad_personalization": null
+  }
+}
