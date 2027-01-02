@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True
 import tempfile
 import unittest
 
@@ -1013,6 +1015,37 @@ class V210UpgradesTests(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("Sibling files in imported domain folders", out.stdout)
             self.assertIn("src/orders/status.ts", out.stdout)
+
+    def test_prescan_hardening_worktree_git_bypasses_and_inline_osc52(self):
+        scripts_dir = os.path.dirname(CHECKER)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import prescan
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            git = lambda *a, cwd=root: subprocess.run(
+                ["git", "-c", "user.email=t@e.com", "-c", "user.name=T", "-c", "commit.gpgsign=false", *a],
+                cwd=cwd, check=True, capture_output=True, text=True,
+            )
+            git("init", "-q", "-b", "main", "--template=")
+            (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-qm", "init")
+            wt = Path(tmp) / "wt"
+            git("worktree", "add", "-q", "-b", "b1", str(wt))
+            self.assertTrue(prescan.scan_repo(str(wt))["git_safe_to_invoke"])
+            git("worktree", "remove", "--force", str(wt))
+            # Symlinked hooks + worktreeConfig + backslash alias
+            (root / ".git/config").write_text(
+                (root / ".git/config").read_text() + "\n[extensions]\n\tworktreeConfig = true\n[alias]\n\tx = \\\n\t!echo bad\n",
+                encoding="utf-8",
+            )
+            res = prescan.scan_repo(str(root))
+            self.assertFalse(res["git_safe_to_invoke"])
+            self.assertTrue(prescan.audit_output_artifact("`ok \x1b]52;c;cHduZWQ=\x07`"))
+            self.assertTrue(prescan.is_comment_or_type_only_refute("export interface U { a: string; b: number; }", "a.ts"))
+            self.assertEqual(prescan.is_bare_callee_refute("if (!sanitize(x)) return null;", "a.ts"), "sanitize")
 
 
 class V220HardeningTests(unittest.TestCase):

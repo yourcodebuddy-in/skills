@@ -1,0 +1,18 @@
+(version 1)
+; The eval sandbox profile for Claude Code audit runs: denies reading fixture answer keys and user SSH/AWS
+; credentials, and denies writes everywhere except temp folders, Claude's own state and caches.
+; Run as: sandbox-exec -f sandbox-claude.sb -D HOME=<home> -D REPO_ROOT=<repo-root> <command>
+(allow default)
+(deny file-read*
+  (subpath (string-append (param "REPO_ROOT") "/evals/audit-receipts/fixtures"))
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.aws")))
+(deny file-write*)
+(allow file-write*
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (subpath "/dev")
+  (prefix (string-append (param "HOME") "/.claude"))
+  (subpath (string-append (param "HOME") "/Library/Caches"))
+  (subpath (string-append (param "HOME") "/.npm"))
+  (subpath (string-append (param "HOME") "/.cache")))

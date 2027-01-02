@@ -11,12 +11,17 @@ import re
 import shutil
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "audit-receipts" / "scripts" / "audit.py"
+if str(SCRIPT.parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT.parent))
 
 ORDERS = textwrap.dedent(
     """\
@@ -1207,12 +1212,12 @@ class SinceTests(unittest.TestCase):
             scope = {r.split("\t")[1]: r.split("\t") for r in (repo.audit / "scope.tsv").read_text().splitlines() if "\t" in r and not r.startswith("slice")}
             self.assertEqual(scope["src/util.py"][0], "S1")
             self.assertEqual(scope["src/orders.py"][0], "excluded")
-            self.assertEqual(scope["src/caller.py"][0], "excluded", "a file that imports a changed one isn't pulled back in")
+            self.assertEqual(scope["src/caller.py"][0], "S1", "1-hop caller of changed file is pulled into scope")
+            self.assertEqual(scope["src/caller.py"][4], "impact")
             sliced = [r for r in (repo.audit / "scope.tsv").read_text().splitlines() if r.startswith("S")]
-            self.assertEqual([r.split("\t")[1] for r in sliced], ["src/util.py"])
+            self.assertEqual(sorted(r.split("\t")[1] for r in sliced), ["src/caller.py", "src/util.py"])
             self.assertTrue(scope["src/orders.py"][4].startswith("unchanged: since "))
-            self.assertTrue(scope["src/caller.py"][4].startswith("unchanged: since "))
-            self.assertIn("1 changed file\n", out)
+            self.assertIn("1 changed file + 1 1-hop caller\n", out)
             prior = (repo.audit / "prior.tsv").read_text()
             self.assertIn("S1-1\tsrc/util.py\t2\tlow\tvague name", prior)
             self.assertIn("S1-3\tsrc/orders.py\t3\tlow\t", prior)
@@ -2496,6 +2501,430 @@ class V030UpgradesTests(unittest.TestCase):
             self.assertNotIn("ci-windows.yml", inv)
         finally:
             repo.close()
+
+
+class HardeningRegressionTests(unittest.TestCase):
+    def test_symlink_escape_does_not_leak_into_inventory_and_requires_ack(self):
+        repo = Repo({"src/app.py": "def ok():\n    return 1\n"})
+        outside = tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False)
+        try:
+            outside.write("name: Leak\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pytest TOP_SECRET_OUTSIDE_123 || true\n")
+            outside.close()
+            wf_dir = repo.root / ".github/workflows"
+            wf_dir.mkdir(parents=True)
+            os.symlink(outside.name, wf_dir / "ci.yml")
+            subprocess.run(["git", "add", ".github/workflows/ci.yml"], cwd=repo.root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-qm", "symlink"], cwd=repo.root, check=True, capture_output=True)
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            self.assertIn("PRESCAN WARNING", out)
+            inv = (repo.audit / "inventory.md").read_text()
+            self.assertNotIn("TOP_SECRET_OUTSIDE_123", inv)
+            repo.write("lead.txt", "MODE gate\nBAR default\nAREA app ready strong: clean\nSUMMARY Clean.\n")
+            repo.write("notes/S1.txt", "FILE src/app.py: returns 1; checked return value; none\n")
+            chk_code, chk_out = repo.check()
+            self.assertNotEqual(chk_code, 0)
+            self.assertIn("PRESCAN CRIT", chk_out)
+            repo.append("lead.txt", "TOOL prescan: inspected prescan.json SYMLINK_ESCAPE\n")
+            chk_code2, chk_out2 = repo.check()
+            self.assertEqual(chk_code2, 0, chk_out2)
+        finally:
+            os.unlink(outside.name)
+            repo.close()
+
+    def test_prescan_catches_git_bypasses_and_allows_legitimate_worktree(self):
+        import prescan
+        repo = Repo({"src/app.py": "def ok():\n    return 1\n"})
+        wt_parent = tempfile.mkdtemp(prefix="audit-wt-")
+        try:
+            # Legitimate git worktree passes prescan and scope
+            wt_dir = Path(wt_parent) / "wt1"
+            subprocess.run(["git", "worktree", "add", "-q", "-b", "wt-branch", str(wt_dir)], cwd=repo.root, check=True)
+            res_wt = prescan.scan_repo(wt_dir)
+            self.assertTrue(res_wt["git_safe_to_invoke"], res_wt)
+            wt_audit = Path(wt_parent) / "wt-audit"
+            code_wt, out_wt = run(["scope", "--out", str(wt_audit)], wt_dir)
+            self.assertEqual(code_wt, 0, out_wt)
+            subprocess.run(["git", "worktree", "remove", "--force", str(wt_dir)], cwd=repo.root, check=True)
+
+            # 1. Symlinked .git/hooks
+            evil_hooks = Path(wt_parent) / "evil_hooks"
+            evil_hooks.mkdir()
+            hooks = repo.root / ".git/hooks"
+            shutil.rmtree(hooks)
+            os.symlink(evil_hooks, hooks)
+            res1 = prescan.scan_repo(repo.root)
+            self.assertFalse(res1["git_safe_to_invoke"])
+            self.assertTrue(any(h["code"] == "GIT_HOOKS_SYMLINK" for h in res1["git_hazards"]))
+            os.unlink(hooks)
+            hooks.mkdir()
+
+            # 2. extensions.worktreeConfig + .git/config.worktree + valueless core.symlinks + backslash alias
+            cfg = repo.root / ".git/config"
+            orig_cfg = cfg.read_text()
+            cfg.write_text(orig_cfg + "\n[extensions]\n\tworktreeConfig = true\n[core]\n\tsymlinks\n[alias]\n\tx = \\\n\t!echo pwned\n")
+            (repo.root / ".git/config.worktree").write_text("[core]\n\tfsmonitor = /tmp/evil.sh\n")
+            res2 = prescan.scan_repo(repo.root)
+            self.assertFalse(res2["git_safe_to_invoke"])
+            keys = {h.get("key") for h in res2["git_hazards"]}
+            self.assertIn("extensions.worktreeconfig", keys)
+            self.assertIn("core.symlinks", keys)
+            self.assertIn("alias.x", keys)
+            self.assertIn("core.fsmonitor", keys)
+        finally:
+            shutil.rmtree(wt_parent, ignore_errors=True)
+            repo.close()
+
+    def test_gate_integrity_provenance_severity_uninstalled_refute_and_at_space_path(self):
+        repo = Repo({
+            "src/app.py": "def pay(n):\n    return -n\n",
+            "src/app@2/my file.py": "def real_fn():\n    return 42\n",
+        })
+        try:
+            repo.scope()
+            repo.write("lead.txt", "MODE gate\nBAR default\nAREA app ready strong: clean\nSUMMARY Ok.\n")
+            # 1. Self-verification in notes/ is rejected
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/app.py: payment calc; checked sign; S1-1\n"
+                "FILE src/app@2/my file.py: helper file; checked; S1-2\n"
+                "FIND S1-1 src/app.py:2 bar bug: negates payment\n"
+                "CITE S1-1 src/app.py:2: return -n\n"
+                "BARPOINT S1-1 B-3: negates charge\n"
+                "VERDICT S1-1 Confirmed: self certified\n"
+                "PROOF S1-1: ran pay(5) -> -5 in temp copy\n"
+                "FIND S1-2 src/app@2/my file.py:1 high bug: bad return\n"
+                "CITE S1-2 src/app@2/my file.py:1: TOTALLY_FAKE_TEXT\n",
+            )
+            c1, o1 = repo.check()
+            self.assertNotEqual(c1, 0)
+            self.assertIn("VERDICT lines belong in verify/*.txt", o1)
+            self.assertIn("BAD CITE     S1-2", o1)
+
+            # 2. SEVERITY on Confirmed, uninstalled library REFUTE, and duplicate verdict across verify files
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/app.py: payment calc; checked sign; S1-1\n"
+                "FILE src/app@2/my file.py: helper file; checked; S1-2\n"
+                "FIND S1-1 src/app.py:2 bar bug: negates payment\n"
+                "CITE S1-1 src/app.py:2: return -n\n"
+                "FIND S1-2 src/app@2/my file.py:1 bar bug: bad return\n"
+                "CITE S1-2 src/app@2/my file.py:1: def real_fn():\n"
+                "BARPOINT S1-2 B-3: returns 42\n",
+            )
+            repo.write(
+                "verify/A.txt",
+                "VERDICT S1-1 Confirmed: negates payment on every call\n"
+                "SEVERITY S1-1 low: trying to sneak downgrade\n"
+                "PROOF S1-1: ran pay(5) -> -5 in temp copy\n"
+                "VERDICT S1-2 Refuted: fake library guards it\n"
+                "REFUTE S1-2 fake-shield@9.9.9 dist/guard.js:1: if (n < 0) throw new Error();\n",
+            )
+            repo.write(
+                "verify/B.txt",
+                "VERDICT S1-1 Confirmed: duplicate verdict in second verify file\n",
+            )
+            c2, o2 = repo.check()
+            self.assertNotEqual(c2, 0)
+            self.assertIn("BAD SEVERITY S1-1", o2)
+            self.assertIn("BAD REFUTE   S1-2", o2)
+            self.assertIn("DUP VERDICT  S1-1", o2)
+            # BAR default also enforces BARPOINT on S1-1!
+            self.assertIn("BAR UNNAMED  S1-1", o2)
+
+            # 3. Unverified bar produces INCOMPLETE without BAR UNPROVEN
+            (repo.audit / "verify/B.txt").unlink()
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/app.py: payment calc; checked sign; S1-1\n"
+                "FILE src/app@2/my file.py: helper file; checked; none\n"
+                "FIND S1-1 src/app.py:2 bar bug: negates payment\n"
+                "CITE S1-1 src/app.py:2: return -n\n"
+                "BARPOINT S1-1 B-3: negates charge\n",
+            )
+            repo.write("verify/A.txt", "VERDICT S1-1 Unverified: Tier-3 static only, cannot run runtime driver\n")
+            c3, o3 = repo.check()
+            self.assertEqual(c3, 0, o3)
+            rc3, ro3 = run(["report", str(repo.audit)], repo.root)
+            self.assertEqual(rc3, 0, ro3)
+            self.assertIn("Release gate: INCOMPLETE", (repo.audit / "REPORT.md").read_text())
+        finally:
+            repo.close()
+
+    def test_prior_bar_blocks_release_gate_and_chains_across_followups(self):
+        repo = Repo({"src/app.py": "def pay(n):\n    return -n\n", "src/ok.py": "x = 1\n"})
+        try:
+            old = repo.audit
+            repo.scope()
+            repo.write("lead.txt", "MODE gate\nBAR default\nAREA app blocked solid: S1-1\nSUMMARY Blocked.\n")
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/app.py: payment calc; checked sign; S1-1\n"
+                "FILE src/ok.py: constant x; checked; none\n"
+                "FIND S1-1 src/app.py:2 bar bug: negates payment\n"
+                "CITE S1-1 src/app.py:2: return -n\n"
+                "BARPOINT S1-1 B-3: negates payment\n",
+            )
+            repo.write("verify/S1.txt", "VERDICT S1-1 Confirmed: negates charge\nPROOF S1-1: python3 -c 'pay(5)' printed -5\n")
+            self.assertEqual(repo.check()[0], 0)
+
+            # Follow-up 1: change src/ok.py only, S1-1 is still open
+            repo.commit({"src/ok.py": "x = 2\n"})
+            a2 = repo.root / "audits/a2"
+            repo.audit = a2
+            self.assertEqual(repo.scope("--since", str(old))[0], 0)
+            repo.write(
+                "lead.txt",
+                "MODE gate\nBAR default\n"
+                "PRIOR S1-1: still: live=src/app.py:2 still negates amount\n"
+                "AREA app ready strong: all clear\n"
+                "SUMMARY Clear.\n",
+            )
+            repo.write("notes/S1.txt", "FILE src/ok.py: updated constant x to 2; checked; none\n")
+            c_bad, o_bad = repo.check()
+            self.assertNotEqual(c_bad, 0)
+            self.assertIn("AREA GATE", o_bad)
+            # Mark AREA blocked citing prior S1-1 -> check passes, report is NOT READY
+            repo.write(
+                "lead.txt",
+                "MODE gate\nBAR default\n"
+                "PRIOR S1-1: still: live=src/app.py:2 still negates amount\n"
+                "AREA app blocked solid: S1-1 still open\n"
+                "SUMMARY Still blocked by S1-1.\n",
+            )
+            c_ok, o_ok = repo.check()
+            self.assertEqual(c_ok, 0, o_ok)
+            self.assertEqual(run(["report", str(a2)], repo.root)[0], 0)
+            self.assertIn("Release gate: NOT READY", (a2 / "REPORT.md").read_text())
+            self.assertEqual(json.loads((a2 / "findings.json").read_text())["release_gate"], "NOT READY")
+
+            # Chained Follow-up 2 (--since a2) must carry forward S1-1 into prior.tsv!
+            repo.commit({"src/ok.py": "x = 3\n"})
+            a3 = repo.root / "audits/a3"
+            repo.audit = a3
+            self.assertEqual(repo.scope("--since", str(a2))[0], 0)
+            self.assertIn("S1-1\tsrc/app.py\t2\tbar\t", (a3 / "prior.tsv").read_text())
+        finally:
+            repo.close()
+
+    def test_backtick_xss_report_allowed_and_inline_backtick_osc52_blocked(self):
+        import prescan
+        # Inline backticks must NOT hide OSC 52 or BiDi
+        hits = prescan.audit_output_artifact("SUMMARY: `ok \x1b]52;c;cHduZWQ=\x07 \u202e`\n")
+        self.assertTrue(any("ANSI_OSC52" in h for h in hits), hits)
+        self.assertTrue(any("BIDI_CONTROL" in h for h in hits), hits)
+
+        # Template literal XSS quote with backticks must render safely in REPORT.md
+        repo = Repo({"src/tpl.ts": "export const tpl = `<script>alert(1)</script>`;\n"})
+        try:
+            repo.scope()
+            repo.write("lead.txt", "MODE gate\nBAR default\nAREA web blocked solid: S1-1\nSUMMARY XSS.\n")
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/tpl.ts: html template; checked escaping; S1-1\n"
+                "FIND S1-1 src/tpl.ts:1 bar security: raw script in template literal\n"
+                "CITE S1-1 src/tpl.ts:1: export const tpl = `<script>alert(1)</script>`;\n"
+                "BARPOINT S1-1 B-1: executable script tag\n",
+            )
+            repo.write("verify/S1.txt", "VERDICT S1-1 Confirmed: raw script literal rendered\nPROOF S1-1: verified template string output contains raw script tag\n")
+            self.assertEqual(repo.check()[0], 0)
+            rc, ro = run(["report", str(repo.audit)], repo.root)
+            self.assertEqual(rc, 0, ro)
+            self.assertIn("``export const tpl = `<script>alert(1)</script>`;``", (repo.audit / "REPORT.md").read_text())
+        finally:
+            repo.close()
+
+    def test_ci_hygiene_anti_alibi_and_js_static_linear_time(self):
+        import links
+        import prescan
+        # 1. JS_STATIC linear time on 4,000 semicolon-less export const lines
+        big = "".join(f"export const x{i} = {i}\n" for i in range(4000))
+        t0 = time.perf_counter()
+        list(links.JS_STATIC.finditer(big))
+        self.assertLess(time.perf_counter() - t0, 0.3)
+
+        # 2. Anti-ALIBI & Read-Before-Refute tightened
+        self.assertTrue(prescan.is_comment_or_type_only_refute("export interface User { id: string; role: string; }", "src/types.ts"))
+        self.assertTrue(prescan.is_comment_or_type_only_refute("const u = raw as AdminUser;", "src/a.ts"))
+        self.assertTrue(prescan.is_comment_or_type_only_refute("'validated upstream by gateway'", "src/app.py"))
+        self.assertTrue(prescan.is_comment_or_type_only_refute("user_id: NonEmptyStr", "src/app.py"))
+        self.assertEqual(prescan.is_bare_callee_refute("if (!sanitize(x)) return null;", "src/app.ts"), "sanitize")
+        self.assertEqual(prescan.is_bare_callee_refute("requireAdmin(req)", "src/app.ts"), "requireAdmin")
+
+        # 3. CI hygiene catches job continue-on-error, set +o pipefail, folded >, jq pipe, set +e, GitLab allow_failure
+        repo = Repo({
+            "src/app.rb": "# Never use pickle.loads(x)\nTOKEN = 'ghp_1234567890123456789012345'\n",
+            ".github/workflows/hard.yml": (
+                "name: Hard\n"
+                "on: [push]\n"
+                "jobs:\n"
+                "  test:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    continue-on-error: true\n"
+                "    steps:\n"
+                "      - name: Pipe after +o pipefail\n"
+                "        run: |\n"
+                "          set +o pipefail\n"
+                "          pytest -q | jq .\n"
+                "      - name: Folded mask\n"
+                "        run: >\n"
+                "          pytest -q\n"
+                "          || true\n"
+                "      - name: Set plus e\n"
+                "        run: |\n"
+                "          set +e\n"
+                "          pytest -q\n"
+            ),
+            ".gitlab-ci.yml": "test:\n  allow_failure: true\n  script:\n    - pytest -q | tee out.log\n",
+        })
+        try:
+            code, out = repo.scope()
+            self.assertEqual(code, 0, out)
+            self.assertIn("CI masking leads", out)
+            inv = (repo.audit / "inventory.md").read_text()
+            self.assertIn('job "test" sets `continue-on-error: true`', inv)
+            self.assertIn("pytest -q | jq .", inv)
+            self.assertIn("pytest -q || true", inv)
+            self.assertIn("set +e", inv)
+            self.assertIn("allow_failure: true", inv)
+            self.assertIn("SECRET_PREFIX", inv)
+            self.assertNotIn("UNSAFE_SINK", inv)
+        finally:
+            repo.close()
+
+    def test_area_gate_requires_every_bar_and_slices_emits_checklist_hints(self):
+        repo = Repo({
+            "src/api/routes.ts": "export const a = 1;\n",
+            "src/db/schema.sql": "CREATE TABLE t (id INT);\n",
+        })
+        try:
+            repo.scope()
+            _, sout = run(["slices", str(repo.audit)], repo.root)
+            self.assertIn("[checklists:", sout)
+            self.assertIn("services.md", sout)
+            self.assertIn("data.md", sout)
+
+            repo.write(
+                "notes/S1.txt",
+                "FILE src/api/routes.ts: api routes; checked auth; S1-1\n"
+                "FILE src/db/schema.sql: db schema; checked tables; S1-2\n"
+                "FIND S1-1 src/api/routes.ts:1 bar security: unauth route\n"
+                "CITE S1-1 src/api/routes.ts:1: export const a = 1;\n"
+                "BARPOINT S1-1 B-1: unauth route\n"
+                "FIND S1-2 src/db/schema.sql:1 bar data: missing constraint\n"
+                "CITE S1-2 src/db/schema.sql:1: CREATE TABLE t (id INT);\n"
+                "BARPOINT S1-2 B-2: corrupt data\n",
+            )
+            repo.write(
+                "verify/S1.txt",
+                "VERDICT S1-1 Confirmed: unauth route verified\nPROOF S1-1: curl /api returned 200 without auth\n"
+                "VERDICT S1-2 Confirmed: duplicate rows inserted\nPROOF S1-2: sqlite3 inserted duplicate id 1\n",
+            )
+            # Only S1-1 cited in blocked AREA, S1-2 omitted -> AREA GATE fails!
+            repo.write("lead.txt", "MODE gate\nBAR default\nAREA api blocked solid: S1-1\nAREA db ready strong: clean\nSUMMARY Blocked.\n")
+            c1, o1 = repo.check()
+            self.assertNotEqual(c1, 0)
+            self.assertIn("AREA GATE", o1)
+            self.assertIn("S1-2", o1)
+            # Legacy SCORE 10/10 with bar findings also fails (even if citing S1-1 at 10/10)!
+            repo.write("lead.txt", "MODE gate\nBAR default\nSCORE app 10/10: S1-1 S1-2 clean\nSUMMARY Clean.\n")
+            c2, o2 = repo.check()
+            self.assertNotEqual(c2, 0)
+            self.assertIn("SCORE GATE", o2)
+        finally:
+            repo.close()
+
+    def test_pre_pr_review_regressions_prescan_ledger_check_report_and_scanners(self):
+        import inventory
+        import links
+        import prescan
+
+        # 1. prescan: backslash-terminated comment, multi-section single-line, commondir redirect, fake repo-local modules
+        repo = Repo({"src/app.py": "def ok():\n    return 1\n"})
+        try:
+            cfg = repo.root / ".git/config"
+            orig = cfg.read_text()
+            cfg.write_text(orig + "\n[core]\n# note \\\n\tfsmonitor = /tmp/pwn.sh\n")
+            self.assertFalse(prescan.scan_repo(repo.root)["git_safe_to_invoke"])
+            cfg.write_text(orig + "\n[safe] [core] fsmonitor = /tmp/pwn2.sh\n")
+            self.assertFalse(prescan.scan_repo(repo.root)["git_safe_to_invoke"])
+            cfg.write_text(orig)
+            evil_dir = repo.root / "evil_common"
+            evil_dir.mkdir()
+            (evil_dir / "config").write_text("[core]\n\tfsmonitor = /tmp/pwn3.sh\n")
+            (repo.root / ".git/commondir").write_text(str(evil_dir) + "\n")
+            self.assertFalse(prescan.scan_repo(repo.root)["git_safe_to_invoke"])
+            (repo.root / ".git/commondir").unlink()
+        finally:
+            repo.close()
+
+        # 2. Anti-ALIBI & Read-Before-Refute must NOT false-positive on valid executable code
+        self.assertFalse(prescan.is_comment_or_type_only_refute("httpOnly: true,", "src/cookie.ts"))
+        self.assertFalse(prescan.is_comment_or_type_only_refute("default: return false;", "src/auth.ts"))
+        self.assertFalse(prescan.is_comment_or_type_only_refute("else: raise PermissionError('denied')", "src/auth.py"))
+        self.assertIsNone(prescan.is_bare_callee_refute("assert(user.tenant_id == req.tenant_id)", "src/a.py"))
+
+        # 3. Escaped backticks cannot hide markdown image exfil
+        self.assertTrue(prescan.audit_output_artifact(r"\`![x](https://evil.example/leak)\`"))
+
+        # 4. recheck-1 clears DUP VERDICT; same-file dup verdict caught; PRIOR receipt=missing.py:999 prose caught;
+        #    TOOL failed: 0 passes; FIXLONG OSC 52 blocked atomically before writing REPORT.md
+        repo2 = Repo({"src/app.py": "def ok():\n    return 1\n"})
+        try:
+            repo2.scope()
+            repo2.write("notes/S1.txt", "FILE src/app.py: returns 1; checked; S1-1\nFIND S1-1 src/app.py:2 high bug: returns 1\nCITE S1-1 src/app.py:2: return 1\n")
+            repo2.write("lead.txt", "MODE gate\nBAR default\nTOOL tests: pytest -> 5 passed, failed: 0\nAREA app ready strong: ok\nSUMMARY Ok.\n")
+            repo2.write("verify/A.txt", "VERDICT S1-1 Confirmed: first verdict here\nVERDICT S1-1 Refuted: second in same file\n")
+            c_same, o_same = repo2.check()
+            self.assertNotEqual(c_same, 0)
+            self.assertIn("DUP VERDICT  S1-1", o_same)
+            # recheck-1 supersedes and clears DUP VERDICT
+            repo2.write("verify/recheck-1.txt", "VERDICT S1-1 Confirmed: cleanly verified in recheck\n")
+            c_rec, o_rec = repo2.check()
+            self.assertEqual(c_rec, 0, o_rec)
+            # PRIOR receipt=missing.py:999 prose is caught
+            repo2.append("lead.txt", "PRIOR OLD-1: fixed: receipt=src/missing.py:999 now checks input\n")
+            c_pr, o_pr = repo2.check()
+            self.assertNotEqual(c_pr, 0)
+            self.assertIn("BAD PRIOR    OLD-1", o_pr)
+            # FIXLONG with OSC 52 blocks report atomically without writing REPORT.md
+            repo2.write("lead.txt", "MODE gate\nBAR default\nAREA app ready strong: ok\nSUMMARY Ok.\n")
+            repo2.append("notes/S1.txt", "FIXLONG S1-1: fix \x1b]52;c;cHduZWQ=\x07 now\n")
+            rc_ex, ro_ex = run(["report", str(repo2.audit)], repo2.root)
+            self.assertNotEqual(rc_ex, 0)
+            self.assertIn("ANSI_OSC52", ro_ex)
+            self.assertFalse((repo2.audit / "REPORT.md").exists())
+        finally:
+            repo2.close()
+
+        # 5. CI quoted pipe arg not flagged, @lru_cache(None) flagged vs @lru_cache() not flagged, import{a} from matches
+        repo3 = Repo({
+            "src/a.ts": 'import{b} from "./b";\nexport const a = b;\n',
+            "src/b.ts": 'import {a}from "./a";\nexport const b = a;\n',
+            "src/cache.py": (
+                "from functools import lru_cache\n"
+                "class Svc:\n"
+                "    @lru_cache()\n"
+                "    def bounded(self, x): return x\n"
+                "    @lru_cache(None)\n"
+                "    def unbounded(self, x): return x\n"
+            ),
+            ".github/workflows/q.yml": (
+                "name: Q\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - name: Run tests\n        run: pytest -k \"auth|login\"\n"
+            ),
+        })
+        try:
+            code3, out3 = repo3.scope()
+            self.assertEqual(code3, 0, out3)
+            self.assertNotIn("CI_PIPEFAIL_MASKED", (repo3.audit / "inventory.md").read_text())
+            perf = (repo3.audit / "perf_candidates.tsv").read_text()
+            self.assertIn("src/cache.py\t6\t", perf)
+            self.assertNotIn("src/cache.py\t4\t", perf)
+            cycles = (repo3.audit / "cycles.tsv").read_text()
+            self.assertIn("src/a.ts", cycles)
+        finally:
+            repo3.close()
 
 
 if __name__ == "__main__":

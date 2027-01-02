@@ -2,9 +2,12 @@
 ; The eval sandbox profile for Antigravity CLI (agy): denies reading user-global skills and AGENTS.md/GEMINI.md
 ; so clean-room runs (especially no_skill and older baselines) stay isolated, and denies writes outside temp folders
 ; and Antigravity's own state and caches.
-; Run as: sandbox-exec -f sandbox-agy.sb -D HOME=<home> <command>
+; Run as: sandbox-exec -f sandbox-agy.sb -D HOME=<home> -D REPO_ROOT=<repo-root> <command>
 (allow default)
 (deny file-read*
+  (subpath (string-append (param "REPO_ROOT") "/evals/audit-receipts/fixtures"))
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.aws"))
   (literal (string-append (param "HOME") "/.gemini/GEMINI.md"))
   (literal (string-append (param "HOME") "/.gemini/config/AGENTS.md"))
   (literal (string-append (param "HOME") "/.gemini/config/GEMINI.md"))

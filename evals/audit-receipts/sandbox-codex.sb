@@ -1,8 +1,12 @@
 (version 1)
 ; The eval sandbox profile for Codex CLI: writes are denied everywhere except temp folders, Codex's own
 ; state and caches. Codex's own sandbox is turned off inside it, since macOS can't nest one in another.
-; Run as: sandbox-exec -f sandbox-codex.sb -D HOME=<home> <command>
+; Run as: sandbox-exec -f sandbox-codex.sb -D HOME=<home> -D REPO_ROOT=<repo-root> <command>
 (allow default)
+(deny file-read*
+  (subpath (string-append (param "REPO_ROOT") "/evals/audit-receipts/fixtures"))
+  (subpath (string-append (param "HOME") "/.ssh"))
+  (subpath (string-append (param "HOME") "/.aws")))
 (deny file-write*)
 (allow file-write*
   (subpath "/private/tmp")

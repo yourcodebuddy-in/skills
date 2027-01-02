@@ -57,11 +57,31 @@ export function filesLineRangesOpened(results, files, repo) {
   return exposure;
 }
 
+// Extract external --out audit folders from unescaped command strings and outputs across all hosts.
+function extractAuditDirs(commands, results) {
+  const dirs = new Set();
+  for (const text of commands) {
+    for (const m of String(text).matchAll(/audit\.py\s+scope\b[^\n]*?--out\s+(?:"([^"]+)"|'([^']+)'|([^\s'"]+))/g)) {
+      const target = m[1] || m[2] || m[3];
+      if (target) dirs.add(target);
+    }
+  }
+  for (const m of String(results).matchAll(/wrote\s+(\/[^\s]+?)\/(?:scope\.tsv|REPORT\.md)\b/g)) dirs.add(m[1]);
+  return [...dirs];
+}
+
 // Claude Code's stream-json, reduced to what runOne records.
 export function claudeRun(events, files, repo) {
   const result = events.findLast((event) => event.type === "result") ?? {};
   const mainParts = events.filter((event) => event.type === "assistant" && !event.parent_tool_use_id).flatMap((event) => event.message?.content ?? []);
   const toolUses = events.filter((event) => event.type === "assistant").flatMap((event) => event.message?.content ?? []).filter((part) => part.type === "tool_use");
+  const allParts = events.filter((event) => event.type === "assistant" || event.type === "user").flatMap((event) => event.message?.content ?? []);
+  const toolUseParts = allParts.filter((part) => part.type === "tool_use");
+  const inputs = toolUseParts.map((part) => JSON.stringify(part.input ?? {}));
+  const rawCommands = toolUseParts.map((part) => textOf(part.input ?? {}));
+  const resultsText = allParts.filter((part) => part.type === "tool_result")
+    .map((part) => (typeof part.content === "string" ? part.content : (part.content ?? []).map((item) => item.text ?? "").join("\n")))
+    .join("\n");
   const usage = result.usage ?? {};
   const tokens = {
     input_tokens: usage.input_tokens ?? 0,
@@ -69,6 +89,8 @@ export function claudeRun(events, files, repo) {
     cache_read_tokens: usage.cache_read_input_tokens ?? 0,
     output_tokens: usage.output_tokens ?? 0,
   };
+  const gross = tokens.input_tokens + tokens.cache_creation_tokens + tokens.cache_read_tokens + tokens.output_tokens;
+  const uncached = tokens.input_tokens + tokens.cache_creation_tokens + tokens.output_tokens;
   // The answer is the main agent's last long message; an audit folder's report is graded with it.
   const texts = mainParts.filter((part) => part.type === "text").map((part) => part.text);
   return {
@@ -76,12 +98,13 @@ export function claudeRun(events, files, repo) {
     isError: result.is_error ?? true,
     costUsd: result.total_cost_usd ?? null,
     turns: result.num_turns ?? null,
-    tokens: { ...tokens, total_tokens: tokens.input_tokens + tokens.cache_creation_tokens + tokens.cache_read_tokens + tokens.output_tokens },
+    tokens: { ...tokens, uncached_tokens: uncached, gross_tokens: gross, total_tokens: gross },
     toolCalls: toolUses.length,
     subagents: toolUses.filter((tool) => tool.name === "Agent" || tool.name === "Task").length,
     skillsFired: toolUses.filter((tool) => tool.name === "Skill").map((tool) => tool.input?.skill),
-    opened: claudeFilesOpened(events, files, repo),
-    lineRanges: claudeLineRangesOpened(events, files, repo),
+    auditDirs: extractAuditDirs(rawCommands, resultsText),
+    opened: filesNamedOrShown(inputs, resultsText, files, repo),
+    lineRanges: filesLineRangesOpened(resultsText, files, repo),
   };
 }
 
@@ -171,6 +194,11 @@ export function codexRun(events, sessions, files, repo) {
     .filter(Boolean);
   const usage = sumUsage(totals.length ? totals : events.filter((event) => event.type === "turn.completed").map((event) => event.usage ?? {}));
   const cached = usage.cached_input_tokens ?? 0;
+  const uncachedIn = (usage.input_tokens ?? 0) - cached;
+  const cacheCreate = usage.cache_write_input_tokens ?? 0;
+  const outputTok = usage.output_tokens ?? 0;
+  const gross = (usage.input_tokens ?? 0) + cacheCreate + outputTok;
+  const uncached = uncachedIn + cacheCreate + outputTok;
   return {
     // As for Claude Code, the main agent's last long message.
     answer: messages.findLast((text) => text.length > 400) ?? messages.at(-1) ?? "",
@@ -181,17 +209,20 @@ export function codexRun(events, sessions, files, repo) {
     model: payloads.find((p) => p.type === "thread_settings_applied")?.thread_settings?.model ?? null,
     // Codex counts cached input inside input_tokens and reasoning inside output_tokens; split as for Claude Code.
     tokens: {
-      input_tokens: (usage.input_tokens ?? 0) - cached,
-      cache_creation_tokens: usage.cache_write_input_tokens ?? 0,
+      input_tokens: uncachedIn,
+      cache_creation_tokens: cacheCreate,
       cache_read_tokens: cached,
-      output_tokens: usage.output_tokens ?? 0,
+      output_tokens: outputTok,
       reasoning_tokens: usage.reasoning_output_tokens ?? 0,
-      total_tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+      uncached_tokens: uncached,
+      gross_tokens: gross,
+      total_tokens: gross,
     },
     toolCalls: calls.length || streamCommands.length,
     // One session file per thread: the main one and one per subagent.
     subagents: Math.max(0, sessions.length - 1),
     skillsFired: inputs.some((text) => text.includes("skills/audit-receipts/SKILL.md")) ? ["audit-receipts"] : [],
+    auditDirs: extractAuditDirs(inputs, results),
     opened: filesNamedOrShown(inputs, results, files, repo),
     lineRanges: filesLineRangesOpened(results, files, repo),
     sessionFiles: sessions.length,
@@ -217,33 +248,45 @@ export function textOf(value) {
 export function agySessions(events, outDir) {
   const seen = new Set();
   const sessions = [];
+  const collectUri = (cid, uri) => {
+    if (!uri) return;
+    const key = cid || uri;
+    if (seen.has(key)) return;
+    seen.add(key);
+    let path;
+    try {
+      path = uri.startsWith("file://") ? fileURLToPath(uri) : uri;
+    } catch {
+      return;
+    }
+    const fullPath = join(dirname(path), "transcript_full.jsonl");
+    const chosen = existsSync(fullPath) ? fullPath : path;
+    if (!existsSync(chosen)) return;
+    const text = readFileSync(chosen, "utf8");
+    if (outDir) {
+      mkdirSync(outDir, { recursive: true });
+      const safeName = String(cid || `sub-${sessions.length + 1}`).replace(/[^a-zA-Z0-9._-]/g, "_");
+      writeFileSync(join(outDir, `${safeName}.jsonl`), text);
+    }
+    const parsed = parseEvents(text);
+    sessions.push(parsed);
+    // Recursively follow nested subagent log_uri links if any subagent delegated further.
+    for (const line of parsed) {
+      const subs = [
+        ...(line.subagent_info?.subagents ?? []),
+        ...(line.step_update?.subagent_info?.subagents ?? []),
+      ];
+      for (const nested of subs) {
+        collectUri(nested.conversation_id, nested.log_uri);
+      }
+    }
+  };
   for (const event of events) {
     if (event.event !== "step_update") continue;
     const su = event.step_update;
     if (su?.step_type !== "subagent") continue;
     for (const sub of su.subagent_info?.subagents ?? []) {
-      const cid = sub.conversation_id;
-      const uri = sub.log_uri;
-      if (!uri) continue;
-      const key = cid || uri;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let path;
-      try {
-        path = uri.startsWith("file://") ? fileURLToPath(uri) : uri;
-      } catch {
-        continue;
-      }
-      const fullPath = join(dirname(path), "transcript_full.jsonl");
-      const chosen = existsSync(fullPath) ? fullPath : path;
-      if (!existsSync(chosen)) continue;
-      const text = readFileSync(chosen, "utf8");
-      if (outDir) {
-        mkdirSync(outDir, { recursive: true });
-        const safeName = String(cid || `sub-${sessions.length + 1}`).replace(/[^a-zA-Z0-9._-]/g, "_");
-        writeFileSync(join(outDir, `${safeName}.jsonl`), text);
-      }
-      sessions.push(parseEvents(text));
+      collectUri(sub.conversation_id, sub.log_uri);
     }
   }
   return sessions;
@@ -276,14 +319,11 @@ export function agyRun(events, files, repo, sessions = []) {
       .map((p) => p.match(/\/skills\/([^/]+)\/SKILL\.md$/)?.[1])
       .filter(Boolean),
   )];
-  const auditDirs = [...new Set([
-    ...toolSteps
-      .map((s) => String(s.tool_info?.parameters?.CommandLine ?? ""))
-      .flatMap((cmd) => [...cmd.matchAll(/audit\.py\s+scope\b[^\n]*?--out\s+['"]?([^\s'"]+)/g)].map((m) => m[1])),
-    ...toolSteps
-      .map((s) => String(s.tool_info?.output ?? ""))
-      .flatMap((out) => [...out.matchAll(/wrote\s+(\/[^\s]+?)\/(?:scope\.tsv|REPORT\.md)\b/g)].map((m) => m[1])),
-  ])];
+  const rawCommands = [
+    ...toolSteps.map((s) => textOf(s.tool_info?.parameters ?? {})),
+    ...subToolCalls.map((tc) => textOf(tc.args ?? {})),
+  ];
+  const auditDirs = extractAuditDirs(rawCommands, results);
   const usage = result.usage ?? {};
   const subUsage = subLines.reduce(
     (acc, line) => {
@@ -291,13 +331,17 @@ export function agyRun(events, files, repo, sessions = []) {
       acc.input += line.input_tokens ?? 0;
       acc.cache += line.cache_read_tokens ?? 0;
       acc.output += line.output_tokens ?? 0;
+      acc.thinking += line.thinking_tokens ?? 0;
       return acc;
     },
-    { input: 0, cache: 0, output: 0 },
+    { input: 0, cache: 0, output: 0, thinking: 0 },
   );
   const inputTokens = (usage.input_tokens ?? 0) + subUsage.input;
   const cacheReadTokens = (usage.cache_read_tokens ?? 0) + subUsage.cache;
   const outputTokens = (usage.output_tokens ?? 0) + subUsage.output;
+  const thinkingTokens = (usage.thinking_tokens ?? 0) + subUsage.thinking;
+  const uncachedTokens = inputTokens + outputTokens + thinkingTokens;
+  const grossTokens = inputTokens + cacheReadTokens + outputTokens + thinkingTokens;
   return {
     answer: result.response ?? "",
     isError: result.status !== "SUCCESS",
@@ -309,8 +353,10 @@ export function agyRun(events, files, repo, sessions = []) {
       cache_creation_tokens: 0,
       cache_read_tokens: cacheReadTokens,
       output_tokens: outputTokens,
-      thinking_tokens: usage.thinking_tokens ?? 0,
-      total_tokens: (usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0))) + subUsage.input + subUsage.output,
+      thinking_tokens: thinkingTokens,
+      uncached_tokens: uncachedTokens,
+      gross_tokens: grossTokens,
+      total_tokens: grossTokens,
     },
     toolCalls: toolSteps.length + subToolCalls.length,
     subagents,

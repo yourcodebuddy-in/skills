@@ -48,6 +48,7 @@ DANGEROUS_GIT_EXACT = frozenset({
     "protocol.allow",
     "http.extraheader",
     "http.proxy",
+    "extensions.worktreeconfig",
 })
 
 # Dangerous .git/config (section, key) patterns for any subsection (including empty `[filter ""]`)
@@ -168,7 +169,24 @@ INLINE_CODE_RE = re.compile(r"(`+)([^`\n]+?)\1")
 
 # Anti-ALIBI & Read-Before-Refute helpers
 TS_TYPE_ONLY_STMT_RE = re.compile(
-    r"^\s*(?:export\s+)?(?:type\s+\w+(?:\s*<[^>]*>)?\s*=|interface\s+\w+|(?:import|export)\s+type\b|declare\s+(?:const|let|var|function|class|type|interface|module|namespace)\b)"
+    r"^\s*(?:export\s+)?(?:"
+    r"type\s+\w+(?:\s*<[^>]*>)?\s*="
+    r"|interface\s+\w+"
+    r"|(?:import|export)\s+type\b"
+    r"|declare\s+(?:const|let|var|function|class|type|interface|module|namespace)\b"
+    r"|(?:readonly|public|private|protected)\s+\w+\??\s*:\s*[^=,{}]+$"
+    r"|(?:(?:const|let|var)\s+\w+\s*=\s*)?[\w.$\[\]?]+\s+(?:as|satisfies)\s+[^=;{}]+$"
+    r")"
+)
+PY_TYPE_ONLY_STMT_RE = re.compile(
+    r"^\s*(?:"
+    r"(?!(?:else|try|except|finally|match|case|default)\b)[A-Za-z_][A-Za-z0-9_.]*\s*:\s*[^=\n]+$"
+    r"|(?:[A-Za-z_][A-Za-z0-9_.]*\s*=\s*)?(?:typing\.)?(?:cast|assert_type)\s*\([^)]*\)$"
+    r"|if\s+(?:typing\.)?TYPE_CHECKING\s*:.*$"
+    r")"
+)
+PY_STANDALONE_STR_RE = re.compile(
+    r"""(?m)^[ \t]*(?:[rRbBuUfF]{0,2})(?:'[^'\n\\]*(?:\\.[^'\n\\]*)*'|"[^"\n\\]*(?:\\.[^"\n\\]*)*")[ \t]*$"""
 )
 BARE_CALL_RE = re.compile(
     r"^\s*(?:return\s+(?:await\s+)?|await\s+|yield\s+|(?:(?:const|let|var|val)\s+)?[\w.$\[\]]+\s*:?=\s*(?:await\s+)?)?"
@@ -182,12 +200,14 @@ GUARD_IF_CALL_RE = re.compile(
 GUARD_CALLEE_HINTS = (
     "sanitiz", "escap", "validat", "check", "verify", "auth", "guard", "clean", "filter", "allow",
     "permit", "encode", "safe", "secure", "norm", "require", "ensure", "assert", "enforce", "parse",
+    "tenant", "admin", "role", "perm", "policy", "acl", "rbac", "protect", "restrict",
 )
 STDLIB_EXEMPT_FUNCS = frozenset({
     "encodeuricomponent", "encodeuri", "decodeuricomponent", "decodeuri",
     "timingsafeequal", "compare_digest", "safeparse", "b64encode", "b64decode",
     "quote", "quote_plus", "urlencode",
     "is_relative_to", "realpath", "normpath", "abspath",
+    "assert", "isinstance", "issubclass",
 })
 STDLIB_QUALIFIED_EXEMPT = frozenset({
     "html.escape", "re.escape", "urllib.parse.quote", "unicodedata.normalize",
@@ -327,16 +347,16 @@ def _strip_git_config_comment(line):
     return line
 
 
-def parse_git_config_risks(config_path):
+def parse_git_config_risks(config_path, label=".git/config"):
     """Raw-parse a .git/config file without invoking git; returns list of hazard dicts."""
     hazards = []
     try:
         st = os.lstat(config_path)
         if not stat.S_ISREG(st.st_mode):
-            hazards.append({"code": "GIT_CONFIG_NOT_REGULAR", "line": 0, "key": ".git/config", "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_CONFIG_NOT_REGULAR", "line": 0, "path": label, "key": label, "severity": "CRITICAL"})
             return hazards
         if st.st_size > MAX_SCAN_BYTES:
-            hazards.append({"code": "GIT_CONFIG_OVERSIZED", "line": 0, "key": ".git/config", "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_CONFIG_OVERSIZED", "line": 0, "path": label, "key": label, "severity": "CRITICAL"})
             return hazards
         raw = Path(config_path).read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
     except OSError:
@@ -367,14 +387,15 @@ def parse_git_config_risks(config_path):
         stripped = line.strip()
         if not stripped:
             continue
-        m = sec_re.match(stripped)
-        if m:
+        while True:
+            m = sec_re.match(stripped)
+            if not m:
+                break
             section = m.group(1).lower()
             subsection = m.group(2) if m.group(2) is not None else m.group(3)
-            rest = m.group(4).strip()
-            if not rest:
-                continue
-            stripped = rest
+            stripped = m.group(4).strip()
+        if not stripped:
+            continue
         if "=" in stripped:
             key, val = stripped.split("=", 1)
             key_l = key.strip().lower()
@@ -387,15 +408,15 @@ def parse_git_config_risks(config_path):
             val_s = "true"
         full_key = f"{section}.{key_l}"
         if subsection is not None and (section, key_l) in DANGEROUS_GIT_SUBSECTION:
-            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": f'{section}."{subsection}".{key_l}', "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "path": label, "key": f'{section}."{subsection}".{key_l}', "severity": "CRITICAL"})
         elif full_key in DANGEROUS_GIT_EXACT:
-            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": full_key, "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "path": label, "key": full_key, "severity": "CRITICAL"})
         elif section == "pager" and val_s.strip("'\"").strip().lower() not in ("true", "false", "0", "1", "yes", "no", "on", "off", ""):
-            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "key": full_key, "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_CONFIG_HAZARD", "line": lineno, "path": label, "key": full_key, "severity": "CRITICAL"})
         elif section == "alias" and val_s.lstrip("'\"").startswith("!"):
-            hazards.append({"code": "GIT_ALIAS_SHELL", "line": lineno, "key": f"alias.{key_l}", "severity": "CRITICAL"})
+            hazards.append({"code": "GIT_ALIAS_SHELL", "line": lineno, "path": label, "key": f"alias.{key_l}", "severity": "CRITICAL"})
         elif section == "remote" and key_l == "url" and re.search(r"://[^/@\s]+:[^/@\s]+@", val_s):
-            hazards.append({"code": "GIT_REMOTE_CREDS", "line": lineno, "key": "remote.url", "severity": "HIGH"})
+            hazards.append({"code": "GIT_REMOTE_CREDS", "line": lineno, "path": label, "key": "remote.url", "severity": "HIGH"})
     return hazards
 
 
@@ -503,16 +524,43 @@ def scan_text_concealment(text, is_code=True):
 
 
 def _scan_git_dir(git_dir, label_prefix, git_hazards, seen_dirs):
-    """Scan a gitdir (or commondir) for hostile config, config.worktree, and hooks."""
+    """Scan a gitdir (and any commondir target) for hostile config, config.worktree, and hooks."""
     real_gd = os.path.realpath(git_dir)
     if real_gd in seen_dirs:
         return
     seen_dirs.add(real_gd)
+    gpath = Path(real_gd)
     for cfg_name in ("config", "config.worktree"):
-        cfg_path = git_dir / cfg_name
+        cfg_path = gpath / cfg_name
         if os.path.lexists(cfg_path):
-            git_hazards.extend(parse_git_config_risks(cfg_path))
-    hooks_dir = git_dir / "hooks"
+            git_hazards.extend(parse_git_config_risks(cfg_path, label=f"{label_prefix}/{cfg_name}"))
+    # Follow commondir pointers recursively so attacker-placed commondir redirects cannot hide hostile config/hooks.
+    commondir_file = gpath / "commondir"
+    if os.path.lexists(commondir_file):
+        if os.path.islink(commondir_file):
+            git_hazards.append({"code": "GIT_COMMONDIR_SYMLINK", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+        elif commondir_file.is_file():
+            try:
+                st = os.lstat(commondir_file)
+                if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > 4096:
+                    git_hazards.append({"code": "GIT_COMMONDIR_HAZARD", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+                else:
+                    cd_raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
+                    if not cd_raw or "\n" in cd_raw or "\x00" in cd_raw:
+                        git_hazards.append({"code": "GIT_COMMONDIR_HAZARD", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+                    else:
+                        cd_path = Path(cd_raw)
+                        if not cd_path.is_absolute():
+                            cd_path = gpath / cd_path
+                        if cd_path.is_dir():
+                            _scan_git_dir(cd_path, f"{label_prefix}/commondir", git_hazards, seen_dirs)
+                        else:
+                            git_hazards.append({"code": "GIT_COMMONDIR_HAZARD", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+            except OSError:
+                git_hazards.append({"code": "GIT_COMMONDIR_HAZARD", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+        else:
+            git_hazards.append({"code": "GIT_COMMONDIR_HAZARD", "path": f"{label_prefix}/commondir", "severity": "CRITICAL"})
+    hooks_dir = gpath / "hooks"
     if os.path.lexists(hooks_dir):
         if os.path.islink(hooks_dir):
             git_hazards.append({"code": "GIT_HOOKS_SYMLINK", "path": f"{label_prefix}/hooks", "severity": "CRITICAL"})
@@ -529,58 +577,95 @@ def _scan_git_dir(git_dir, label_prefix, git_hazards, seen_dirs):
                 pass
 
 
-def _resolve_dot_git(root, git_hazards):
+def _parse_gitmodules_paths(gitmodules_path):
+    """Extract declared submodule paths from a .gitmodules file without invoking git (handles inline headers)."""
+    paths = set()
+    if not gitmodules_path.is_file() or gitmodules_path.is_symlink():
+        return paths
+    try:
+        if gitmodules_path.stat().st_size > MAX_SCAN_BYTES:
+            return paths
+        raw = gitmodules_path.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff")
+    except OSError:
+        return paths
+    in_sub = False
+    sec_re = re.compile(r'^\[\s*([A-Za-z0-9-]+)(?:\s+"((?:\\.|[^"\\])*)"|\.([^\s\]]*))?\s*\](.*)$')
+    for raw_line in raw.splitlines():
+        stripped = _strip_git_config_comment(raw_line).strip()
+        if not stripped:
+            continue
+        while True:
+            m = sec_re.match(stripped)
+            if not m:
+                break
+            in_sub = m.group(1).lower() == "submodule"
+            stripped = m.group(4).strip()
+        if not stripped:
+            continue
+        if in_sub and "=" in stripped:
+            k, v = stripped.split("=", 1)
+            if k.strip().lower() == "path":
+                val = v.strip().strip('"').strip("'").replace("\\", "/").strip("/")
+                if val and ".." not in Path(val).parts:
+                    paths.add(val)
+    return paths
+
+
+def _resolve_gitdir_file(dot_git_file):
+    """Parse a regular `.git` file containing `gitdir: <path>` and return its resolved Path, or None."""
+    try:
+        st = os.lstat(dot_git_file)
+        if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > 4096:
+            return None
+        raw = Path(dot_git_file).read_text(encoding="utf-8", errors="replace").strip()
+        m = re.fullmatch(r"gitdir:\s*(.+)", raw)
+        if not m:
+            return None
+        target = Path(m.group(1).strip())
+        if not target.is_absolute():
+            target = Path(dot_git_file).parent / target
+        resolved = Path(os.path.realpath(target))
+        return resolved if resolved.is_dir() else None
+    except OSError:
+        return None
+
+
+def _resolve_dot_git(root, git_hazards, seen_dirs=None, allowed_module_roots=None):
     """Inspect root/.git supporting standard repos as well as git worktrees and submodules."""
+    if seen_dirs is None:
+        seen_dirs = set()
+    if allowed_module_roots is None:
+        allowed_module_roots = set()
     dot_git = root / ".git"
     if not os.path.lexists(dot_git):
         return
     if os.path.islink(dot_git):
         git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
         return
-    seen_dirs = set()
     if os.path.isdir(dot_git):
-        _scan_git_dir(dot_git, ".git", git_hazards, seen_dirs)
+        real_dg = Path(os.path.realpath(dot_git))
+        allowed_module_roots.add(os.path.realpath(real_dg / "modules"))
+        _scan_git_dir(real_dg, ".git", git_hazards, seen_dirs)
         return
     if os.path.isfile(dot_git):
-        try:
-            st = os.lstat(dot_git)
-            if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > 4096:
-                git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
-                return
-            raw = dot_git.read_text(encoding="utf-8", errors="replace").strip()
-        except OSError:
+        target = _resolve_gitdir_file(dot_git)
+        if target is None:
             git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
             return
-        m = re.fullmatch(r"gitdir:\s*(.+)", raw)
-        if not m:
-            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
-            return
-        target = Path(m.group(1).strip())
-        if not target.is_absolute():
-            target = (root / target)
-        try:
-            if not target.is_dir():
-                git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
-                return
-        except OSError:
-            git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
-            return
+        allowed_module_roots.add(os.path.realpath(target / "modules"))
         _scan_git_dir(target, ".git(worktree)", git_hazards, seen_dirs)
         commondir_file = target / "commondir"
-        if os.path.lexists(commondir_file):
-            if os.path.islink(commondir_file):
-                git_hazards.append({"code": "GIT_COMMONDIR_SYMLINK", "path": ".git(worktree)/commondir", "severity": "CRITICAL"})
-            elif commondir_file.is_file():
-                try:
-                    cd_raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
-                    if cd_raw:
-                        cd_path = Path(cd_raw)
-                        if not cd_path.is_absolute():
-                            cd_path = target / cd_path
-                        if cd_path.is_dir():
-                            _scan_git_dir(cd_path, ".git(commondir)", git_hazards, seen_dirs)
-                except OSError:
-                    pass
+        if commondir_file.is_file() and not commondir_file.is_symlink():
+            try:
+                cd_raw = commondir_file.read_text(encoding="utf-8", errors="replace").strip()
+                if cd_raw:
+                    cd_path = Path(cd_raw)
+                    if not cd_path.is_absolute():
+                        cd_path = target / cd_path
+                    if cd_path.is_dir():
+                        allowed_module_roots.add(os.path.realpath(cd_path / "modules"))
+            except OSError:
+                pass
         return
     git_hazards.append({"code": "ROOT_DOTGIT_NOT_DIR", "path": ".git", "severity": "CRITICAL"})
 
@@ -595,10 +680,13 @@ def scan_repo(repo_path, max_files=10_000):
     auto_exec = []
     scanned_files = 0
     truncated = False
+    seen_git_dirs = set()
+    allowed_module_roots = set()
 
-    _resolve_dot_git(root, git_hazards)
+    _resolve_dot_git(root, git_hazards, seen_dirs=seen_git_dirs, allowed_module_roots=allowed_module_roots)
 
     gitmodules = root / ".gitmodules"
+    declared_submodules = _parse_gitmodules_paths(gitmodules)
     if gitmodules.is_file() and not gitmodules.is_symlink():
         try:
             if gitmodules.stat().st_size <= MAX_SCAN_BYTES:
@@ -650,7 +738,25 @@ def scan_repo(repo_path, max_files=10_000):
             rel = f"{rel_dir}/{fn}" if rel_dir else fn
             full = os.path.join(dirpath, fn)
             if fn == ".git" and rel_dir:
-                git_hazards.append({"code": "NESTED_DOTGIT_POINTER", "path": rel, "severity": "CRITICAL"})
+                is_valid_sub = False
+                if rel_dir in declared_submodules and not os.path.islink(full) and allowed_module_roots:
+                    sub_gd = _resolve_gitdir_file(Path(full))
+                    if sub_gd is not None:
+                        for mod_root in list(allowed_module_roots):
+                            try:
+                                if os.path.isdir(mod_root) and os.path.commonpath([mod_root, str(sub_gd)]) == mod_root:
+                                    is_valid_sub = True
+                                    break
+                            except ValueError:
+                                continue
+                    if is_valid_sub:
+                        _scan_git_dir(sub_gd, rel, git_hazards, seen_git_dirs)
+                        allowed_module_roots.add(os.path.realpath(sub_gd / "modules"))
+                        nested_gm = Path(dirpath) / ".gitmodules"
+                        for sub_p in _parse_gitmodules_paths(nested_gm):
+                            declared_submodules.add(f"{rel_dir}/{sub_p}")
+                if not is_valid_sub:
+                    git_hazards.append({"code": "NESTED_DOTGIT_POINTER", "path": rel, "severity": "CRITICAL"})
                 continue
             if fn.startswith("-") or len(fn) > 120:
                 fs_hazards.append({"code": "SUSPICIOUS_FILENAME", "path": rel, "severity": "MEDIUM"})
@@ -738,6 +844,7 @@ def _strip_comments_for_alibi(quote, path=""):
         # Single-line unclosed docstring opener or closer line
         txt = re.sub(r'(?m)^\s*(?:[rRuUfFbB]{0,2}(?:"""|\'\'\')[^\n]*|[^\n]*(?:"""|\'\'\'))\s*$', "", txt)
         txt = re.sub(r"(?m)#[^\n]*", "", txt)
+        txt = PY_STANDALONE_STR_RE.sub("", txt)
     else:
         txt = re.sub(r"/\*[\s\S]*?\*/", "", txt)
         # Unclosed single-line block comment opener (`/* safe`) or closer (`safe */`)
@@ -751,15 +858,60 @@ def _strip_comments_for_alibi(quote, path=""):
     return txt.strip()
 
 
+def _split_top_level_semicolons(text):
+    """Split text on semicolons at bracket depth 0 (outside strings), keeping interfaces/types intact."""
+    parts = []
+    buf = []
+    depth = 0
+    quote = None
+    esc = False
+    for ch in text:
+        if esc:
+            buf.append(ch)
+            esc = False
+            continue
+        if quote:
+            buf.append(ch)
+            if ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            buf.append(ch)
+        elif ch in "{([":
+            depth += 1
+            buf.append(ch)
+        elif ch in "})]":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif ch == ";" and depth == 0:
+            part = "".join(buf).strip()
+            if part:
+                parts.append(part)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def is_comment_or_type_only_refute(quote, path=""):
-    """Anti-ALIBI gate: True if a REFUTE quote contains only comments, docstrings, or TS type-only declarations."""
+    """Anti-ALIBI gate: True if a REFUTE quote contains only comments, docstrings, or type-only declarations/casts."""
     stripped = _strip_comments_for_alibi(quote, path)
     if not stripped:
         return True
     ext = posixpath.splitext(path.lower())[1]
     if ext in (".ts", ".tsx", ".mts", ".cts", ".d.ts"):
-        stmts = [s.strip() for s in stripped.split(";") if s.strip()]
+        stmts = _split_top_level_semicolons(stripped)
         if stmts and all(TS_TYPE_ONLY_STMT_RE.match(s) for s in stmts):
+            return True
+    if ext == ".py":
+        py_lines = [ln.strip() for ln in stripped.splitlines() if ln.strip()]
+        if py_lines and all(PY_TYPE_ONLY_STMT_RE.match(ln) for ln in py_lines):
             return True
     return False
 
@@ -874,7 +1026,8 @@ def audit_output_artifact(text, ignore_code_spans=True):
         issues.append("EXFIL_RAW_HTML: Raw HTML media/script/link tags are forbidden in reports")
     if REMOTE_SCHEMA_RE.search(scan_md):
         issues.append('EXFIL_REMOTE_SCHEMA: Remote "$schema" URLs are forbidden in reports')
-    for hit in scan_text_concealment(scan_md, is_code=False):
+    # Concealment (OSC 52, BiDi, Unicode tags, zero-width fillers) is checked on unstripped text so backticks cannot hide it.
+    for hit in scan_text_concealment(text, is_code=False):
         if hit["code"] != "OFFSCREEN_PADDING":
             issues.append(f"EXFIL_{hit['code']}: {hit['detail']}")
     return issues
