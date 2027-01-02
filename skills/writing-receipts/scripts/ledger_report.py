@@ -390,6 +390,8 @@ def parse_ledger(ledger_path: Path) -> tuple[dict[str, Any], list[str]]:
         errors.append("NO COVERAGE")
     if not data["dimensions"]:
         errors.append("NO DIMENSION")
+    elif all(d["rating"] == "NOT_ASSESSED" for d in data["dimensions"]):
+        errors.append("NO ASSESSED DIMENSION: at least one DIMENSION must be assessed (not all NOT_ASSESSED)")
 
     blocker_ids = []
     for f in data["findings"]:
@@ -448,7 +450,7 @@ def render_report(audit_dir: Path) -> Path:
     gate = "BLOCKED" if (blockers or failing_dims) else "READY"
 
     lines: list[str] = [
-        f"# Writing Receipts Report — `{data['target']}`",
+        f"# Writing Receipts Report — {_code_span(data['target'])}",
         "",
         f"**Publish Readiness Gate:** `{gate}`  ",
         f"**Mode:** `{data['mode']}` | **Surface:** `{data['surface']}`  ",
@@ -483,7 +485,7 @@ def render_report(audit_dir: Path) -> Path:
         lines.append("✓ Pass — zero defects reported in scope.")
     else:
         for f in sorted_findings:
-            lines.append(f"### [{f['severity'].upper()}] {f['id']} — `{f['location']}` (`{f['provenance']}`)")
+            lines.append(f"### [{f['severity'].upper()}] {f['id']} — {_code_span(f['location'])} (`{f['provenance']}`)")
             lines.append(f"- **Issue:** {f['message']}")
             lines.append(f"- **Receipt:** {f['receipt']}")
             if f["fix"]:

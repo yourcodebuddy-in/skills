@@ -26,21 +26,47 @@ Read [docs/BENCHMARKING.md](docs/BENCHMARKING.md) first, and judge a change by m
   | video-receipts | `01-vfr-rotation-color-ingest` through `08-clean-trap-do-not-break` (`--suite dev`) | `holdout-01`..`holdout-04`, `holdout2-01`..`holdout2-03` (1.0.0) |
 
   Every reporting set above is now spent (including `review-receipts`' `--suite fresh3` for 2.1.1 and `audit-receipts`' `parcel-dispatch-service` + `grant-review-monorepo` for 0.3.1), so any future release claim needs a new unseen sample with its rules written before any run.
-- **Run the checks after changing anything in `skills/`:**
+- **Run the unified verification command after changing anything in `skills/`, `scripts/`, or `evals/`:**
+
+  ```sh
+  node scripts/verify-all.mjs          # Full local check (macOS: includes sandbox-exec proofs)
+  node scripts/verify-all.mjs --ci     # CI check (check-skills + sync-shared + shared safety + all unit tests)
+  ```
+
+  Individual per-skill commands remain available when iterating on a single skill:
 
   | Skill | Commands |
   | --- | --- |
-  | Every skill | `node scripts/check-skills.mjs` |
+  | Every skill | `node scripts/check-skills.mjs` and `node scripts/sync-shared.mjs --check` |
+  | Shared safety & contracts | `python3 evals/_shared/test_shared_safety.py` |
   | review-receipts | `python3 evals/review-receipts/test_check_review.py` and `node evals/review-receipts/run.mjs proofs` |
   | audit-receipts | `python3 evals/audit-receipts/test_audit.py` and `node evals/audit-receipts/run.mjs proofs` |
   | seo-receipts | `python3 evals/seo-receipts/test_seo.py` and `node evals/seo-receipts/run.mjs proofs` |
-  | writing-receipts | `python3 evals/writing-receipts/test_writing.py` and `node evals/writing-receipts/run.mjs proofs` |
-  | frontend-receipts | `python3 evals/frontend-receipts/validate_indexes.py`, `python3 evals/frontend-receipts/test_frontend.py`, and `node evals/frontend-receipts/run.mjs proofs` |
+  | writing-receipts | `python3 evals/writing-receipts/test_writing.py` and `node evals/writing-receipts/run.mjs proofs --suite all` |
+  | frontend-receipts | `python3 evals/frontend-receipts/validate_indexes.py`, `python3 evals/frontend-receipts/test_frontend.py`, and `node evals/frontend-receipts/run.mjs proofs --suite all` |
   | positioning-receipts | `python3 evals/positioning-receipts/test_positioning.py` and `node evals/positioning-receipts/run.mjs proofs --suite all` |
   | ads-receipts | `python3 evals/ads-receipts/test_ads.py` and `node evals/ads-receipts/run.mjs proofs --suite all` |
   | video-receipts | `python3 evals/video-receipts/test_video.py` and `node evals/video-receipts/run.mjs proofs --suite all` |
 
 - **Publish numbers in one change.** Update the skill's `RESULTS.md`, its page in `docs/skills/` and the README's row together, and report weak results as plainly as strong ones.
+
+## Rule → Enforcement table
+
+Prefer mechanical enforcement over prose warnings. Keep this table current when shifting a repeated failure mode left:
+
+| Standing rule | Layer | Enforced by |
+| --- | --- | --- |
+| Skill folder limits, frontmatter, standalone links, no cross-skill refs, no `__pycache__`/`tests`/`evals` inside `skills/` | Lint / CI | `node scripts/check-skills.mjs` (`.github/workflows/ci.yml`) |
+| Every `references/*.md` file reachable from `SKILL.md` (zero orphaned playbooks) | Lint / CI | `scripts/check-skills.mjs` (`checkReferenceReachability`) |
+| Every `scripts/<cli> <subcmd>` documented in `SKILL.md` exists in `scripts/` | Lint / CI | `scripts/check-skills.mjs` (`checkCliSubcommands`) |
+| No `shell=True`, raw `urllib.request.urlopen()`, or obvious ReDoS regexes in `skills/*/scripts/*.py` | Lint / CI | `scripts/check-skills.mjs` (`checkScriptSafety`) |
+| No leaked personal local paths (`/Users/...`, `C:\Users\...`) in `skills/` | Lint / CI | `scripts/check-skills.mjs` (`checkPrivatePaths`) |
+| `SKILL.md` `metadata.version` matches `CHANGELOG.md` (`## <name> <version>`) and every skill has `run.mjs`, `test_*.py`, `sandbox*.sb`, `RESULTS.md`, `docs/skills/<name>.md`, README row | Lint / CI | `scripts/check-skills.mjs` (`checkRepoEntries`) |
+| Shared safety helpers (`scripts/shared/_net_safety.py`, `_io_safety.py`) stay byte-identical across synced skills | Architecture / CI | `node scripts/sync-shared.mjs --check`, `scripts/check-skills.mjs` (`checkVendoredParity`) |
+| SSRF (IPv4/IPv6/NAT64/redirects/DNS pinning), symlink escapes, git worktrees, BOM, Markdown/OSC/BiDi exfil, ReDoS scale latency, and `check-skills.mjs` negative proofs | Behavioral Test / CI | `python3 evals/_shared/test_shared_safety.py`, `evals/_shared/ledger_contract.py` |
+| Zero `__pycache__` pollution during Python test runs | Architecture / CI | `scripts/verify-all.mjs` (`PYTHONDONTWRITEBYTECODE=1` + post-test `check-skills.mjs`) |
+| All skill unit tests, frontend index validation, and macOS sandboxed fixture proofs | Test / CI | `node scripts/verify-all.mjs`, `.github/workflows/ci.yml` |
+| Pre-release 3-lens skill review gate, real-world dogfooding, blind pairwise judging, clean-control & anti-circularity fixtures | Prose | `CONTRIBUTING.md`, `docs/BENCHMARKING.md` (Rules 16–19) |
 
 ## Before running a benchmark
 

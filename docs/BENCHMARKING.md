@@ -21,6 +21,10 @@ Each rule exists because skipping it misled us, or would have.
 13. **Find where the failure happens, then test that step alone.** Before changing a skill, read the recorded runs to see at which step results are lost. Test a change on that step with recorded inputs and enough repeats, with the pass bar written first. Run the whole skill only to confirm.
 14. **Let a script do what a script can.** Facts that can be counted, such as import cycles or a dependency used once, are found every time by a script and only sometimes by a model.
 15. **Test on real code too.** Made-up projects stop teaching once a skill finds nearly everything in them. Real code shows other problems, such as library code the ledger had no way to quote.
+16. **Break 1-to-1 script/fixture circularity.** Never grade a skill solely on planted bugs that its own deterministic script trivially catches. Every suite needs at least one **clean-control** fixture (verifying the skill does not hallucinate blockers on clean work) and at least one **"passes-script-still-bad"** fixture (where deterministic checks pass green, forcing the skill's reasoning and playbooks to carry the load).
+17. **Never spoon-feed constraints in fixture prompts.** Fixture prompts must resemble realistic, messy user requests — never copy checklist items, exact word counts, or rubric criteria from the skill into the prompt, which lets a no-skill baseline or a brittle skill pass without exercising routing.
+18. **Keep judges blind to skill identity and scanner JSON.** Strip skill names, `SKILL.md` banners, and raw deterministic scanner JSON dumps before sending outputs to an LLM judge, and prefer blind pairwise quality grading (A vs. B with randomized order) for subjective craft dimensions (prose, positioning, UI quality).
+19. **Isolate sandboxes from host user dotfiles.** Every `evals/<name>/sandbox*.sb` profile must block reads/writes to host user agent configs (`~/.claude`, `~/.gemini`, `~/.agents`, `~/.codex`) as well as personal folders so clean-room runs never leak local rules, memories, or installed skills into benchmark scores.
 
 ## Running the review-receipts suite
 
