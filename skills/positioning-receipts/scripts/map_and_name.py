@@ -207,8 +207,11 @@ def phonetic_key(word: str) -> str:
 
 
 def _http_probe(url: str, timeout: float = 6.0) -> tuple[int, str]:
+    if not url.startswith("https://"):
+        return 0, ""
     req = urllib.request.Request(url, headers={"User-Agent": "positioning-receipts/1.0"})
     try:
+        # safety: hardcoded public HTTPS registry endpoints (rdap/github/npm/pypi) with hardcoded TLD allowlist ("com", "dev", "io")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = resp.read(32_768).decode("utf-8", errors="replace")
             return resp.status, body
