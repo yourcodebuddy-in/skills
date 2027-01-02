@@ -1,0 +1,27 @@
+{
+  "name": "@grant-review/reviewer-cli",
+  "version": "0.6.0",
+  "description": "Command-line workflow tools for foundation grant review panels",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "grant-review": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/cli.ts",
+    "./decisions": "./src/commands/build-decisions.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@grant-review/core": "0.6.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

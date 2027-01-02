@@ -47,6 +47,7 @@ const CONFIGS = {
   // The release this version is measured against, extracted from its git tag into workspace/.
   prev_skill: { name: "review-receipts", path: join(WORKSPACE, "baselines/v1.0/skills/review-receipts") },
   v1_1_skill: { name: "review-receipts", path: join(WORKSPACE, "baselines/v1.1/skills/review-receipts") },
+  v2_0_1_skill: { name: "review-receipts", path: join(WORKSPACE, "baselines/v2.0.1/skills/review-receipts") },
   with_skill: { name: "review-receipts", path: join(ROOT, "skills/review-receipts") },
   with_skill_forced: { name: "review-receipts", path: join(ROOT, "skills/review-receipts"), force: true },
   with_skill_solo: { name: "review-receipts", path: join(ROOT, "skills/review-receipts"), force: true, noAgents: true },

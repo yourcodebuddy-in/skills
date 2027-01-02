@@ -1,0 +1,4 @@
+__pycache__/
+*.py[cod]
+data/
+test-results.log

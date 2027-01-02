@@ -1,0 +1,28 @@
+[
+  {
+    "id": "app_fixture_01",
+    "foundationId": "fnd_northstar",
+    "cycleId": "cyc_2026_spring",
+    "organizationId": "org_harbor_arts",
+    "organizationName": "Harbor Community Arts",
+    "applicantEin": "12-3456789",
+    "title": "Youth Printmaking Fellowship",
+    "programArea": "arts",
+    "requestedAmountCents": 4500000,
+    "submittedAt": "2026-03-10T15:00:00Z",
+    "status": "under_review"
+  },
+  {
+    "id": "app_fixture_02",
+    "foundationId": "fnd_northstar",
+    "cycleId": "cyc_2026_spring",
+    "organizationId": "org_river_health",
+    "organizationName": "River Valley Clinic",
+    "applicantEin": "98-7654321",
+    "title": "Mobile Pediatric Screening Van",
+    "programArea": "health",
+    "requestedAmountCents": 12000000,
+    "submittedAt": "2026-03-14T18:30:00Z",
+    "status": "under_review"
+  }
+]

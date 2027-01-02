@@ -1,0 +1,21 @@
+{
+  "name": "grant-review-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "services/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "link-workspaces": "node scripts/link-workspaces.mjs",
+    "test": "node scripts/link-workspaces.mjs && node --test",
+    "test:core": "node scripts/link-workspaces.mjs && node --test packages/grant-core/test/*.test.ts",
+    "test:cli": "node scripts/link-workspaces.mjs && node --test apps/reviewer-cli/test/*.test.ts",
+    "test:api": "node scripts/link-workspaces.mjs && node --test services/intake-api/test/*.test.ts"
+  }
+}

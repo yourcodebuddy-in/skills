@@ -49,15 +49,25 @@ Most review mistakes have a mechanical cause, so the skill tackles them mechanic
 
 ## What to expect
 
-- **Shorter reports that are mostly real:** on 35 new pull requests, 73% of Sonnet's findings with the skill were real issues, against 50% for Sonnet alone, which listed 64 nits to the skill's 7.
-- **But it misses real problems Sonnet alone would raise:** on those pull requests, Sonnet with the skill found 27 of 74 known defects, against 34 without it. On Haiku it found a few more than Haiku alone, 28 against 25. Recall is the main gap.
-- **False alarms:** 7% of Sonnet's findings and 16% of Haiku's were wrong on those pull requests. Read Haiku's reports critically.
-- **Against published tools:** on 35 benchmark pull requests, graded by a model that wrote none of the reviews, it added about 8 points of F1 to Sonnet, and trails the best published tools by about 13.
-- **Time and cost:** about three minutes per pull request in testing, at $0.33 per PR on Sonnet and $0.08 on Haiku as reported for 1.0.0. Trivial changes take one short pass.
+- **Far cleaner reports at nearly identical tokens (`2.1.1` on 35 unseen `fresh3` PRs, `agy` Neon):** **`97.5%` of findings (`79/81`) were real issues**, with **0.0% false alarms (`0/81`)**, **0 fabricated claims**, **0 nits**, and **1 inflated severity** — vs. **`69.0%` real issues**, `44` nits, `5` false alarms, and `7` inflated severities for `no_skill` — at **`80.8K` tokens/PR** vs. `78.6K` plain (`+2.8%`).
+- **Real tradeoffs:** wall time is **`2.8×` slower** than `no_skill` (`370s` vs `134s` per PR) and tighter filtering lowers key recall (`29/64 = 45.3%` vs `36/64 = 56.3%` plain and `31/64 = 48.4%` on `2.0.1`), with 1 of 35 PRs hitting the 15-min timeout.
+- **Earlier Claude Code baselines:** on the original Claude-keyed `fresh3` baseline (1.1.2), 73% of Sonnet's findings were real issues vs. 50% plain (`27/74` vs `34/74` key defects), with `7%` FA on Sonnet and `16%` on Haiku; on the 35-PR Opus-graded benchmark, it added ~8 F1 points to Sonnet and trailed the best published tools by ~13 points.
 
 ## Results
 
-The current version is **2.1.0**, which adds pre-Git hostile-repo & Unicode concealment scanning (`prescan.py`), a 4-layer AST/token fix-diff integrity guard with 2-cycle oscillation breaking (`fix_diff_guard.py`), polyglot import & cross-language contract seam extraction (`_polyglot_core.py`), deterministic Risk Triage (`EARLY_EXIT` / `CHEAP_LOCALIZED` / `FRONTIER_MANDATORY`), `[MOVED]` block & removed-guard/suppression alerts, `--order reverse` Pass B scenario tracing, `--pre-verify`, 2D evidence verification (`Confirmed`/`Likely`/`LowImpact`/`Unverifiable`/`Dependent` + `T0–T4` impact tiers + 5-bit VERA checklist `[01]{5}`), mechanically enforced Anti-ALIBI and Read-Before-Refute checks, `references/hosts.md` & `references/solo-mode.md`, and overhauled `Find`/`Clear` domain checklists. Version **2.0.1** added Bun `.bun/` and workspace/venv prefix normalization for installed library citations plus bounded `:start-end` citation range checking. Version **2.0.0** upgraded `diff_context.py` to surface exact symbol-level call sites, recent git history, related tests, and fast repo check commands, added Step 1 deterministic checks, right-sized hunting passes, and trimmed `SKILL.md` by ~38%; **1.2.0–2.1.0 have not been measured by a model run yet** (50 unit tests and 32 fixture proofs pass, and `--suite fresh3` remains held out). Version 1.1.2 fixed gaps and a contradiction in 1.1.1's text; the [third fresh test](../../evals/review-receipts/RESULTS.md#third-fresh-test) measured 1.1.2 against no skill on 35 new pull requests (totals under What to expect above). Version 1.1.1 rewords 1.1.0 for clarity without changing any rule; on the 32 test changes on Haiku it found 33 of 33 planted problems and gave the right merge advice on 27 of 31. The results below were measured on 1.0.0 and 1.1.0. Version 1.0.0 was measured on 35 real pull requests kept out of development, though the skill was revised once after reading its runs on them. Each row is one run per PR, scored by one judge. See [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the method, the full tables, and the limits.
+The current version is **2.1.1** (building on `2.1.0`'s pre-Git hostile-repo scanning, 4-layer fix-diff guard, polyglot import & contract-seam extraction, Risk Triage, 2D `T0–T4` + 5-bit VERA verification, mechanical Anti-ALIBI & Read-Before-Refute checks, `hosts.md`/`solo-mode.md`, and `Find`/`Clear` checklists with imported-domain sibling discovery, structural `T3` calibration, and a No Memory-Only External Refutation rule).
+
+On the 35 unseen `--suite fresh3` PRs across 12 languages (`agy` `gemini-4-neon-medium` worker, blind `gemini-4-neon-high` matching & code-validation judge, `100%` of unmatched findings code-validated, `repeat=1`, `64` key defects), **2.1.1** passed all 3 pre-registered bars in [FRESH-TEST-3-PLAN.md](../../evals/review-receipts/plans/FRESH-TEST-3-PLAN.md):
+
+| On 35 unseen `fresh3` PRs (`agy` Neon) | Known defects | Precision / Recall / F1 | Real issues | Nits | False alarms | Inflated sev | Mean tokens / time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `no_skill` (clean-room) | 36 / 64 | 21.1 / 56.3 / 30.6 | 118/171 (69.0%) | 44 | 5 (2.9%) | 7 | 78.6K / 134 s |
+| `v2.0.1` | 31 / 64 | 35.6 / 48.4 / 41.1 | 82/87 (94.3%) | 3 | 1 (1.1%) | 5 | 76.2K / 352 s |
+| **`2.1.1`** | **29 / 64** | **35.8 / 45.3 / 40.0** | **79/81 (97.5%)** | **0** | **0 (0.0%)** | **1** | **80.8K / 370 s** |
+
+`2.1.1` matches raw `no_skill`'s token cost (`+2.8%`) while cutting nit/FA/OOS noise by `98%` and severity inflation by `7×`, and cuts FA/nits/severity inflation relative to `2.0.1`; key recall is slightly lower (`29/64` vs `31/64` on `2.0.1` and `36/64` plain), 1 PR hit the 15-min timeout, and both worker and judge are Neon models. All 51 unit tests and 32 fixture proofs pass.
+
+Earlier Claude Code benchmark results for **1.0.0–1.1.2** appear below; see [evals/review-receipts/RESULTS.md](../../evals/review-receipts/RESULTS.md) for the full tables and limits.
 
 | On 35 real PRs | Recall | F1 | Reported cost per PR |
 | --- | --- | --- | --- |

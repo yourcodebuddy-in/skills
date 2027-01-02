@@ -1,0 +1,24 @@
+{
+  "name": "@grant-review/core",
+  "version": "0.6.0",
+  "description": "Shared grant scoring, conflict screening, tranche math, and packet formatting for grant-review-monorepo",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./formatters/csv": "./src/formatters/csv.ts",
+    "./formatters/markdown": "./src/formatters/markdown.ts"
+  },
+  "files": [
+    "src",
+    "test",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
