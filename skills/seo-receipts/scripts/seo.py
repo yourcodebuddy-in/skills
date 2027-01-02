@@ -6,6 +6,7 @@ Subcommands:
   fetch  <url> [--header 'Name: Value'] [--out file.json]
   crawl  <url> [--limit 30] [--delay 0.2] [--probe-bots] [--header 'Name: Value'] [--summary] [--out file.json]
   repo   <path> [--no-html] [--max-html 200] [--summary] [--out file.json]
+  parity <live-url> <local-path> [--path / ...] [--max-pages 10] [--header 'Name: Value'] [--summary] [--out file.json]
   gsc    <export.csv> [--summary] [--out file.json]
   diff   <before.json> <after.json>
   check  <audit-dir>
@@ -24,7 +25,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from crawl_engine import crawl_site, fetch_and_audit_page
+from crawl_engine import check_live_local_parity, crawl_site, fetch_and_audit_page
 from gsc_audit import analyze_gsc_csv
 from ledger_report import check_ledger, diff_snapshots, render_report
 from repo_scan import scan_repo
@@ -54,6 +55,10 @@ def _format_summary(payload: dict) -> str:
         lines.append(
             f"Crawled: {payload['crawled_count']} (limit={payload['crawl_limit']}, sampled={payload['sampled']}) | "
             f"Soft-404: {payload.get('soft_404_probe', {}).get('soft_404_detected')}"
+        )
+    if "routes_compared" in payload:
+        lines.append(
+            f"Live-vs-Local Parity: {payload['routes_compared']} route(s) compared against {payload.get('local_build_root')}"
         )
     if "rows_parsed" in payload:
         lines.append(f"GSC rows: {payload['rows_parsed']} | Summary: {payload['summary']}")
@@ -136,6 +141,15 @@ def main(argv: list[str] | None = None) -> int:
     p_repo.add_argument("--summary", action="store_true", help="Print concise issue summary to stdout")
     p_repo.add_argument("--out", default=None)
 
+    p_par = sub.add_parser("parity", help="Compare live production URLs against local built HTML for undeployed commits or edge drift.")
+    p_par.add_argument("live_url")
+    p_par.add_argument("local_path")
+    p_par.add_argument("--path", action="append", dest="paths", help="Specific route(s) to compare (default: auto-sampled key routes)")
+    p_par.add_argument("--max-pages", type=int, default=10)
+    p_par.add_argument("--header", action="append")
+    p_par.add_argument("--summary", action="store_true")
+    p_par.add_argument("--out", default=None)
+
     p_gsc = sub.add_parser("gsc", help="Analyze a Google Search Console CSV export (Sep 2025 &num=100, decoupling, crashes, 4-gate pruning, cannibalization).")
     p_gsc.add_argument("csv_path")
     p_gsc.add_argument("--summary", action="store_true", help="Print concise issue summary to stdout")
@@ -175,6 +189,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "repo":
         _emit(scan_repo(args.path, scan_built_html=not args.no_html, max_html_files=args.max_html), args.out, summary_only=args.summary)
+        return 0
+    if args.cmd == "parity":
+        _emit(
+            check_live_local_parity(
+                args.live_url,
+                args.local_path,
+                sample_paths=args.paths,
+                max_pages=args.max_pages,
+                extra_headers=_parse_headers(args.header),
+            ),
+            args.out,
+            summary_only=args.summary,
+        )
         return 0
     if args.cmd == "gsc":
         _emit(analyze_gsc_csv(args.csv_path), args.out, summary_only=args.summary)

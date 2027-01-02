@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from html_audit import audit_html
 from robots_check import run_robots_command
@@ -81,6 +82,7 @@ def fetch_url_with_chain(
             res_headers = {k: v for k, v in exc.headers.items()} if exc.headers else {}
             loc = res_headers.get("Location") or res_headers.get("location")
             if code in (301, 302, 303, 307, 308) and loc:
+                exc.close()
                 next_url = urllib.parse.urljoin(current, loc)
                 chain.append({"url": current, "status": code, "location": next_url})
                 current = next_url
@@ -90,6 +92,8 @@ def fetch_url_with_chain(
                 body = exc.read(512 * 1024).decode("utf-8", errors="replace")
             except Exception:
                 pass
+            finally:
+                exc.close()
             return {
                 "url": url,
                 "final_url": current,
@@ -427,6 +431,201 @@ def crawl_site(
         "pages": pages,
         "summary": {
             "total_issues": len(all_issues),
+            "by_severity": dict(sev_counts),
+        },
+    }
+
+
+def _find_local_build_root(local_path: Path) -> Path:
+    if any(local_path.glob("*.html")):
+        return local_path
+    for sub in ("dist", "out", "build", "_site", "apps/docs/dist", "apps/web/dist", "apps/docs/out"):
+        cand = local_path / sub
+        if cand.is_dir() and any(cand.rglob("*.html")):
+            return cand
+    return local_path
+
+
+def _route_to_local_html(build_root: Path, route: str) -> Path | None:
+    resolved_root = build_root.resolve()
+    clean = route.strip("/")
+    if not clean:
+        cand = resolved_root / "index.html"
+        return cand if cand.is_file() else None
+    for cand in (resolved_root / clean / "index.html", resolved_root / f"{clean}.html", resolved_root / clean):
+        try:
+            resolved_cand = cand.resolve()
+        except OSError:
+            continue
+        if resolved_cand.is_relative_to(resolved_root) and resolved_cand.is_file():
+            return resolved_cand
+    return None
+
+
+def check_live_local_parity(
+    live_origin: str,
+    local_path: str,
+    sample_paths: list[str] | None = None,
+    max_pages: int = 10,
+    extra_headers: dict[str, str] | None = None,
+) -> dict:
+    """Compare live production HTTP/HTML/schema/headers against local built HTML to catch undeployed commits or edge drift."""
+    raw_origin = live_origin.strip()
+    if not raw_origin.startswith(("http://", "https://")):
+        raw_origin = "https://" + raw_origin
+    sp = urllib.parse.urlsplit(raw_origin)
+    origin = f"{sp.scheme}://{sp.netloc}"
+    root = Path(local_path).resolve()
+    if not root.exists():
+        raise FileNotFoundError(f"Local path not found: {local_path}")
+    build_root = _find_local_build_root(root)
+
+    # Select routes to compare
+    routes: list[str] = []
+    if sample_paths:
+        routes = [p if p.startswith("/") else "/" + p for p in sample_paths]
+    else:
+        priority = ["/", "/pricing", "/docs", "/templates", "/compare", "/convert", "/blog", "/changelog"]
+        for r in priority:
+            if _route_to_local_html(build_root, r) is not None and r not in routes:
+                routes.append(r)
+        for hf in sorted(build_root.rglob("*.html")):
+            if len(routes) >= max_pages:
+                break
+            rel = str(hf.relative_to(build_root)).replace("\\", "/")
+            if hf.name.lower() == "404.html":
+                continue
+            rt = "/" + re.sub(r"(?:^|/)index\.html$", "", rel)
+            rt = re.sub(r"\.html$", "", rt).rstrip("/") or "/"
+            if rt not in routes:
+                routes.append(rt)
+
+    comparisons: list[dict] = []
+    issues: list[dict] = []
+
+    if not routes:
+        issues.append({
+            "severity": "medium",
+            "code": "PARITY_NO_LOCAL_HTML_FOUND",
+            "file": str(build_root),
+            "message": f"No built .html files found under {build_root}; build the site first or pass the built output directory.",
+        })
+
+    for rt in routes[:max_pages]:
+        local_file = _route_to_local_html(build_root, rt)
+        live_url = origin + rt
+        live_res = fetch_url_with_chain(live_url, extra_headers=extra_headers)
+
+        entry: dict = {
+            "route": rt,
+            "live_url": live_url,
+            "local_file": str(local_file.relative_to(root)) if local_file else None,
+            "live_status": live_res["status"],
+            "live_final_url": live_res["final_url"],
+            "live_redirect_chain": live_res["redirect_chain"],
+            "diffs": [],
+        }
+
+        if live_res["status"] == 0 or live_res["status"] >= 500:
+            iss = {
+                "severity": "blocker",
+                "code": "PARITY_LIVE_HTTP_ERROR",
+                "file": rt,
+                "message": f"Live URL {live_url} returned HTTP {live_res['status']} ({live_res.get('error') or 'server error'}) while local build has {entry['local_file']}.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+            comparisons.append(entry)
+            continue
+
+        if live_res["status"] >= 400:
+            iss = {
+                "severity": "high",
+                "code": "PARITY_LIVE_HTTP_ERROR",
+                "file": rt,
+                "message": f"Live URL {live_url} returned HTTP {live_res['status']} while local build has {entry['local_file']}.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+            comparisons.append(entry)
+            continue
+
+        if live_res["redirect_chain"]:
+            statuses = [h["status"] for h in live_res["redirect_chain"]]
+            final_path = urllib.parse.urlsplit(live_res["final_url"]).path or "/"
+            is_temp = any(s in (302, 307) for s in statuses)
+            path_changed = final_path.rstrip("/") != rt.rstrip("/")
+            if is_temp or path_changed or len(statuses) > 1:
+                sev = "high" if is_temp else "medium"
+                iss = {
+                    "severity": sev,
+                    "code": "PARITY_LIVE_REDIRECT_DRIFT",
+                    "file": rt,
+                    "message": f"Live URL {live_url} redirected ({statuses}) to {live_res['final_url']}; verify edge html_handling/trailing-slash config.",
+                }
+                entry["diffs"].append(iss)
+                issues.append(iss)
+
+        if local_file is None:
+            comparisons.append(entry)
+            continue
+
+        local_rep = audit_html(local_file.read_text(encoding="utf-8", errors="replace"), url=live_url)
+        live_rep = audit_html(live_res["body"], url=live_res["final_url"], headers=live_res["headers"], status=live_res["status"])
+
+        if local_rep["title"] != live_rep["title"]:
+            iss = {
+                "severity": "high",
+                "code": "PARITY_TITLE_MISMATCH",
+                "file": rt,
+                "message": f"Live <title> '{live_rep['title']}' differs from local build '{local_rep['title']}' — commit may not be deployed or CDN cache is stale.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+
+        if (local_rep["canonical"] or "").rstrip("/") != (live_rep["canonical"] or "").rstrip("/"):
+            iss = {
+                "severity": "high",
+                "code": "PARITY_CANONICAL_MISMATCH",
+                "file": rt,
+                "message": f"Live canonical '{live_rep['canonical']}' differs from local build '{local_rep['canonical']}'.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+
+        if local_rep["is_noindex"] != live_rep["is_noindex"]:
+            iss = {
+                "severity": "blocker",
+                "code": "PARITY_ROBOTS_HEADER_DRIFT",
+                "file": rt,
+                "message": f"Indexability mismatch on {rt}: live is_noindex={live_rep['is_noindex']} (X-Robots-Tag='{live_rep['x_robots_tag']}') vs local is_noindex={local_rep['is_noindex']}.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+
+        local_types = sorted({t for blk in local_rep["jsonld_raw_html"] for t in blk.get("types", [])})
+        live_types = sorted({t for blk in live_rep["jsonld_raw_html"] for t in blk.get("types", [])})
+        if local_types != live_types:
+            iss = {
+                "severity": "medium",
+                "code": "PARITY_SCHEMA_DRIFT",
+                "file": rt,
+                "message": f"Live JSON-LD @types {live_types} differ from local build {local_types}.",
+            }
+            entry["diffs"].append(iss)
+            issues.append(iss)
+
+        comparisons.append(entry)
+
+    sev_counts = Counter(i["severity"] for i in issues)
+    return {
+        "origin": origin,
+        "local_build_root": str(build_root),
+        "routes_compared": len(comparisons),
+        "comparisons": comparisons,
+        "issues": issues,
+        "summary": {
+            "total_issues": len(issues),
             "by_severity": dict(sev_counts),
         },
     }

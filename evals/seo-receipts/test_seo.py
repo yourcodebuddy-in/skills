@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "skills" / "seo-receipts" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from crawl_engine import crawl_site  # noqa: E402
+from crawl_engine import check_live_local_parity, crawl_site  # noqa: E402
 from gsc_audit import analyze_gsc_csv  # noqa: E402
 from html_audit import audit_html  # noqa: E402
 from ledger_report import check_ledger, diff_snapshots, render_report  # noqa: E402
@@ -462,6 +462,165 @@ class TestRepoScanAndLedger(unittest.TestCase):
         codes_drop = {i["code"] for i in res_drop["issues"]}
         self.assertIn("HEADERS_CONTAINS_NOINDEX", codes_drop)
         self.assertNotIn("RAW_HTML_NEAR_EMPTY_CSR_RISK", codes_drop)
+
+    def test_v1_1_entity_hash_catalog_wrangler_fragments_body_inlinks_and_lazy_gap(self) -> None:
+        # 1. WebSite.name vs SoftwareApplication.name mismatch + #hash catalog trap
+        links = "".join(f'<a href="#starter-{i}">Template {i}</a>' for i in range(1, 8))
+        html = (
+            "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'>"
+            "<title>Mailquilt Editor Templates</title><link rel='canonical' href='https://editor.example/templates'>"
+            '<script type="application/ld+json">{"@context":"https://schema.org","@graph":['
+            '{"@type":"WebSite","name":"Mailquilt"},{"@type":"SoftwareApplication","name":"Mailquilt Editor","offers":{"@type":"Offer","price":"0"}}'
+            "]}</script></head><body><main><h1>Templates</h1>"
+            f"<p>Browse starter templates for transactional email campaigns and developer workflows.</p>{links}</main></body></html>"
+        )
+        rep = audit_html(html, url="https://editor.example/templates")
+        codes = {i["code"] for i in rep["issues"]}
+        self.assertIn("SCHEMA_ENTITY_NAME_MISMATCH", codes)
+        self.assertIn("HASH_TRAPPED_CATALOG_LINKS", codes)
+
+        # Normal 3-link TOC must NOT trigger HASH_TRAPPED_CATALOG_LINKS
+        clean_toc = (
+            "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'><title>Guide</title></head>"
+            "<body><main><h1>Guide</h1><a href='#intro'>Intro</a><a href='#setup'>Setup</a><a href='#faq'>FAQ</a>"
+            "<p>Substantive technical documentation explaining migrations and deployment pipelines for teams.</p></main></body></html>"
+        )
+        toc_codes = {i["code"] for i in audit_html(clean_toc)["issues"]}
+        self.assertNotIn("HASH_TRAPPED_CATALOG_LINKS", toc_codes)
+
+        # 2. wrangler.jsonc, 404.html missing noindex, broken #fragment anchor, and body-only inlinks
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "site"
+            (repo / "dist" / "compare").mkdir(parents=True)
+            (repo / "dist" / "docs").mkdir(parents=True)
+            (repo / "wrangler.jsonc").write_text('{"assets":{"html_handling":"drop-trailing-slash"}}\n', encoding="utf-8")
+            (repo / "dist" / "404.html").write_text(
+                "<!doctype html><html lang='en'><head><title>Not Found</title></head><body><main><h1>404</h1><p>Page missing.</p></main></body></html>",
+                encoding="utf-8",
+            )
+            # 10 pages so body-inlink starvation check activates; /compare/rival only linked inside <nav>
+            (repo / "dist" / "index.html").write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'><title>Home</title>"
+                "<link rel='canonical' href='https://editor.example/'></head><body>"
+                "<nav><a href='/compare/rival'>Compare</a></nav>"
+                "<main><h1 id='top-hero'>Home</h1><p>Read the <a href='/docs/page-1#missing-sec'>missing anchor</a> and <a href='/docs/page-1#real-sec'>real anchor</a>.</p></main></body></html>",
+                encoding="utf-8",
+            )
+            (repo / "dist" / "compare" / "rival.html").write_text(
+                "<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'><title>Compare Rival</title>"
+                "<link rel='canonical' href='https://editor.example/compare/rival'></head><body><main><h1>Compare Rival</h1>"
+                "<p>Detailed technical comparison of email editors with bundle sizes and compatibility tables.</p></main></body></html>",
+                encoding="utf-8",
+            )
+            for i in range(1, 9):
+                (repo / "dist" / "docs" / f"page-{i}.html").write_text(
+                    f"<!doctype html><html lang='en'><head><meta name='viewport' content='width=device-width'><title>Doc {i}</title>"
+                    f"<link rel='canonical' href='https://editor.example/docs/page-{i}'></head><body><main><h1 id='real-sec'>Doc {i}</h1>"
+                    f"<p>Documentation page {i} explaining installation, API usage, and deployment options.</p></main></body></html>",
+                    encoding="utf-8",
+                )
+            r = scan_repo(str(repo))
+            rcodes = {i["code"] for i in r["issues"]}
+            self.assertIn("CLOUDFLARE_HTML_HANDLING_REDIRECT_RISK", rcodes)
+            self.assertIn("ERROR_PAGE_MISSING_NOINDEX", rcodes)
+            self.assertIn("BROKEN_FRAGMENT_ANCHOR", rcodes)
+            self.assertIn("LOW_BODY_CONTEXTUAL_INLINKS", rcodes)
+
+        # 3. MODE full accepted and LAZY GAP rejected
+        with tempfile.TemporaryDirectory() as tmp:
+            adir = Path(tmp) / "audit"
+            adir.mkdir()
+            (adir / "ledger.txt").write_text(
+                "MODE full\nTARGET https://example.com\nSUMMARY Clean.\n"
+                "COVERAGE Crawl | 5 pages | Raw HTML\n"
+                "GAP Core Web Vitals | skipped\n"
+                "AREA Crawl | ready | strong | Clean\n",
+                encoding="utf-8",
+            )
+            ok, errs, _ = check_ledger(str(adir))
+            self.assertFalse(ok)
+            self.assertTrue(any("LAZY GAP" in e for e in errs))
+
+    def test_live_vs_local_parity_detects_undeployed_drift_and_307(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            dist.mkdir()
+            (dist / "index.html").write_text(
+                "<!doctype html><html lang='en'><head><title>New Deployed Title</title>"
+                "<link rel='canonical' href='http://127.0.0.1/'>"
+                '<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"App","offers":{"@type":"Offer","price":"0"}}</script>'
+                "</head><body><main><h1>New</h1></main></body></html>",
+                encoding="utf-8",
+            )
+            (dist / "preview.html").write_text(
+                "<!doctype html><html lang='en'><head><title>Preview</title><meta name='robots' content='noindex'></head><body><main><h1>Prev</h1></main></body></html>",
+                encoding="utf-8",
+            )
+
+            class ParityHandler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    if self.path == "/":
+                        body = b"<!doctype html><html lang='en'><head><title>Old Live Title</title><link rel='canonical' href='http://127.0.0.1/'></head><body><main><h1>Old</h1></main></body></html>"
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                    elif self.path == "/preview":
+                        self.send_response(307)
+                        self.send_header("Location", "/preview-final")
+                        self.end_headers()
+                    elif self.path == "/preview-final":
+                        body = b"<!doctype html><html lang='en'><head><title>Preview</title></head><body><main><h1>Prev</h1></main></body></html>"
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                    else:
+                        self.send_response(404)
+                        self.end_headers()
+
+                def log_message(self, format, *args):
+                    return
+
+            with socketserver.TCPServer(("127.0.0.1", 0), ParityHandler) as srv:
+                port = srv.server_address[1]
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                try:
+                    res = check_live_local_parity(f"http://127.0.0.1:{port}", str(dist), sample_paths=["/", "/preview"])
+                    cli = subprocess.run(
+                        [sys.executable, str(SCRIPTS / "seo.py"), "parity", f"http://127.0.0.1:{port}", str(dist), "--path", "/", "--summary"],
+                        capture_output=True, text=True,
+                    )
+                finally:
+                    srv.shutdown()
+
+            codes = {i["code"] for i in res["issues"]}
+            self.assertIn("PARITY_TITLE_MISMATCH", codes)
+            self.assertIn("PARITY_SCHEMA_DRIFT", codes)
+            self.assertIn("PARITY_LIVE_REDIRECT_DRIFT", codes)
+            self.assertIn("PARITY_ROBOTS_HEADER_DRIFT", codes)
+            self.assertEqual(cli.returncode, 0)
+            self.assertIn("PARITY_TITLE_MISMATCH", cli.stdout)
+
+        # Empty local dir reports PARITY_NO_LOCAL_HTML_FOUND instead of silent 0 issues; monorepo apps/*/dist scanned
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = Path(tmp) / "empty"
+            empty_dir.mkdir()
+            empty_res = check_live_local_parity("https://example.com", str(empty_dir))
+            self.assertIn("PARITY_NO_LOCAL_HTML_FOUND", {i["code"] for i in empty_res["issues"]})
+
+            mono = Path(tmp) / "mono"
+            (mono / "apps" / "docs" / "dist").mkdir(parents=True)
+            (mono / "apps" / "docs" / "dist" / "404.html").write_text(
+                "<!doctype html><html lang='en'><head><title>404</title></head><body><main><h1>404</h1></main></body></html>",
+                encoding="utf-8",
+            )
+            mono_res = scan_repo(str(mono))
+            self.assertEqual(mono_res["built_html_audited"], 1)
+            self.assertIn("ERROR_PAGE_MISSING_NOINDEX", {i["code"] for i in mono_res["issues"]})
 
 
 if __name__ == "__main__":

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from html_audit import PROMPT_INJECTION_PATTERNS, RETIRED_GOOGLE_SCHEMA, audit_html
 from robots_check import analyze_robots_text
@@ -98,10 +99,20 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
     # Walk source files first without letting huge build output dirs exhaust the scan budget.
     source_files = _walk_files(root, skip_extra={"dist", "build", "out", "_site"})
     built_files: list[Path] = []
+    built_roots: list[Path] = []
     for bdir in ("dist", "build", "out", "_site"):
         bp = root / bdir
         if bp.is_dir():
-            built_files.extend(_walk_files(bp, max_files=500))
+            built_roots.append(bp)
+        for mono_dir in ("apps", "packages"):
+            mp = root / mono_dir
+            if mp.is_dir():
+                for child in sorted(mp.iterdir(), key=lambda p: p.name)[:12]:
+                    cb = child / bdir
+                    if cb.is_dir() and not cb.is_symlink():
+                        built_roots.append(cb)
+    for bp in built_roots:
+        built_files.extend(_walk_files(bp, max_files=500))
     files = source_files + [
         f for f in built_files
         if f.suffix.lower() in (".html", ".xml") or f.name.lower() in ("robots.txt", "llms.txt", "llms-full.txt", "_headers", "_redirects")
@@ -150,7 +161,7 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
                             "message": f"{top_cnt}/{len(lastmods)} URLs in {rel} share identical <lastmod> '{top_ts}'. Derive <lastmod> from substantive content edits or omit it.",
                         })
 
-        if name_l in ("_headers", "_redirects", "vercel.json", "netlify.toml") or re.match(r"next\.config\.", name_l):
+        if name_l in ("_headers", "_redirects", "vercel.json", "netlify.toml", "wrangler.jsonc", "wrangler.toml", "wrangler.json") or re.match(r"next\.config\.", name_l):
             header_configs.append(rel)
             txt = f.read_text(encoding="utf-8", errors="replace")
             if "x-robots-tag" in txt.lower() and "noindex" in txt.lower():
@@ -160,6 +171,18 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
                     "file": rel,
                     "message": f"{rel} sets X-Robots-Tag with noindex; verify it applies only to preview/staging hosts and never production routes.",
                 })
+            if name_l.startswith("wrangler."):
+                active_lines = "\n".join(
+                    ln for ln in txt.splitlines()
+                    if not ln.lstrip().startswith(("//", "#"))
+                )
+                if re.search(r"html_handling[\"'\s:=]+(?:drop-trailing-slash|force-trailing-slash)", active_lines, re.I):
+                    issues.append({
+                        "severity": "medium",
+                        "code": "CLOUDFLARE_HTML_HANDLING_REDIRECT_RISK",
+                        "file": rel,
+                        "message": f"{rel} sets Cloudflare Workers html_handling redirect normalization; verify live .html asset/iframe URLs and trailing slashes do not incur unexpected 307 redirects.",
+                    })
 
         if name_l in ("llms.txt", "llms-full.txt"):
             txt = f.read_text(encoding="utf-8", errors="replace")
@@ -209,19 +232,44 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
             if any(part in BUILD_OUTPUT_DIRS for part in f.parts):
                 built_html_candidates.append(f)
 
-    # Audit sampled built HTML files + cross-page built checks (duplicate titles, bidirectional hreflang, Disallow+noindex conflict)
+    # Audit sampled built HTML files + cross-page built checks (duplicate titles, bidirectional hreflang, Disallow+noindex conflict, fragment & body in-link graph)
     from robots_check import evaluate_path, parse_robots_txt
     parsed_robots_groups = [g for rt in robots_texts for g in parse_robots_txt(rt)["groups"]]
+
+    def _rel_to_route(rel_path: str) -> str:
+        wp = re.sub(r"^(?:(?:apps|packages)/[^/]+/)?(?:dist|build|out|_site|public)/", "/", rel_path.replace("\\", "/"))
+        if wp.endswith("/index.html"):
+            wp = wp[: -len("index.html")]
+        elif wp.endswith(".html"):
+            wp = wp[: -len(".html")]
+        return wp.rstrip("/") or "/"
 
     html_reports: list[dict] = []
     title_map: dict[str, list[str]] = {}
     hreflang_graph: dict[str, set[str]] = {}
+    route_ids: dict[str, set[str]] = {}
+    route_rel: dict[str, str] = {}
+    page_anchors: list[tuple[str, str, list[dict]]] = []
+    site_hosts: set[str] = set()
+
     for hf in built_html_candidates[:max_html_files]:
         rel = str(hf.relative_to(root))
         html = hf.read_text(encoding="utf-8", errors="replace")
-        rep = audit_html(html, url=rel)
+        rep = audit_html(html, url=rel, include_link_graph=True)
+        elem_ids = rep.pop("_element_ids", set())
+        anchors_raw = rep.pop("_anchors", [])
+        route = _rel_to_route(rel)
+        route_ids[route] = elem_ids
+        route_rel[route] = rel
+        if rep["canonical"]:
+            cp = urlparse(rep["canonical"])
+            if cp.netloc:
+                site_hosts.add(cp.netloc.lower())
+        page_anchors.append((rel, route, anchors_raw))
+
         html_reports.append({
             "file": rel,
+            "route": route,
             "html_bytes": rep["html_bytes"],
             "word_count_raw_html": rep["word_count_raw_html"],
             "title": rep["title"],
@@ -230,12 +278,19 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
             "jsonld_count": len(rep["jsonld_raw_html"]),
             "issues": rep["issues"],
         })
+        if hf.name.lower() == "404.html" and not rep["is_noindex"]:
+            issues.append({
+                "severity": "low",
+                "code": "ERROR_PAGE_MISSING_NOINDEX",
+                "file": rel,
+                "message": f"Built error page {rel} omits <meta name='robots' content='noindex'>; add noindex to prevent accidental indexing if served with HTTP 200.",
+            })
         if rep["title"]:
             title_map.setdefault(rep["title"], []).append(rel)
         if rep["hreflang"] and rep["canonical"]:
             hreflang_graph[rep["canonical"].rstrip("/")] = {h["href"].rstrip("/") for h in rep["hreflang"]}
         if rep["is_noindex"]:
-            web_path = re.sub(r"^(?:dist|build|out|_site|public)/", "/", rel).replace("/index.html", "/")
+            web_path = re.sub(r"^(?:apps/[^/]+/)?(?:dist|build|out|_site|public)/", "/", rel).replace("/index.html", "/")
             norm_paths = {web_path.rstrip("/") or "/", re.sub(r"\.html$", "", web_path).rstrip("/") or "/"}
             if rep["canonical"]:
                 norm_paths.add(urlparse(rep["canonical"]).path.rstrip("/") or "/")
@@ -255,6 +310,68 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
                 })
         for iss in rep["issues"]:
             issues.append({**iss, "file": rel})
+
+    # Cross-page offline link graph: exact broken #fragment anchors + body vs chrome in-link counts
+    total_inlinks: dict[str, set[str]] = {r: set() for r in route_rel}
+    body_inlinks: dict[str, set[str]] = {r: set() for r in route_rel}
+    broken_fragments_seen: set[tuple[str, str]] = set()
+    for src_rel, src_route, anchors_raw in page_anchors:
+        for a in anchors_raw:
+            href = a["href"]
+            if not href or href.startswith(("mailto:", "tel:", "javascript:", "data:")):
+                continue
+            parsed_h = urlparse(href)
+            if parsed_h.scheme in ("http", "https") and parsed_h.netloc.lower() not in site_hosts:
+                continue
+            frag = parsed_h.fragment
+            if not parsed_h.path and frag:
+                tgt_route = src_route
+            else:
+                raw_p = parsed_h.path
+                if not raw_p.startswith("/"):
+                    base_dir = src_route.rsplit("/", 1)[0] if "/" in src_route else ""
+                    raw_p = f"{base_dir}/{raw_p}"
+                raw_p = posixpath.normpath(raw_p)
+                tgt_route = re.sub(r"\.html$", "", raw_p).rstrip("/") or "/"
+
+            if tgt_route in route_ids:
+                if tgt_route != src_route:
+                    total_inlinks.setdefault(tgt_route, set()).add(src_route)
+                    if not a["in_chrome"]:
+                        body_inlinks.setdefault(tgt_route, set()).add(src_route)
+                if frag and not frag.startswith("/"):
+                    frag_decoded = unquote(frag)
+                    if frag not in route_ids[tgt_route] and frag_decoded not in route_ids[tgt_route] and frag.lower() not in ("top",):
+                        fkey = (src_rel, f"{tgt_route}#{frag}")
+                        if fkey not in broken_fragments_seen:
+                            broken_fragments_seen.add(fkey)
+                            issues.append({
+                                "severity": "medium",
+                                "code": "BROKEN_FRAGMENT_ANCHOR",
+                                "file": src_rel,
+                                "message": f"Anchor link '{href}' targets #{frag} on {route_rel.get(tgt_route, tgt_route)}, which has no matching id/name attribute.",
+                            })
+
+    low_body_inlink_pages: list[dict] = []
+    if len(html_reports) >= 10:
+        commercial_re = re.compile(r"^/(?:compare|pricing|tools|templates|solutions|integrations|convert)(?:/|$)", re.I)
+        for rep_item in html_reports:
+            rt = rep_item["route"]
+            if rep_item["is_noindex"] or rt == "/" or rt == "/404":
+                continue
+            b_cnt = len(body_inlinks.get(rt, set()))
+            t_cnt = len(total_inlinks.get(rt, set()))
+            if b_cnt == 0:
+                low_body_inlink_pages.append({"route": rt, "file": rep_item["file"], "total_inlinks": t_cnt, "body_inlinks": b_cnt})
+        starved_commercial = [p for p in low_body_inlink_pages if commercial_re.match(p["route"])]
+        if starved_commercial:
+            sample_routes = ", ".join(p["route"] for p in starved_commercial[:5])
+            issues.append({
+                "severity": "info",
+                "code": "LOW_BODY_CONTEXTUAL_INLINKS",
+                "file": starved_commercial[0]["file"],
+                "message": f"{len(starved_commercial)} commercial/compare/tool page(s) have 0 body contextual in-links (excluding nav/header/footer): {sample_routes}.",
+            })
 
     for src_norm, targets in hreflang_graph.items():
         for tgt_norm in targets:
@@ -303,6 +420,11 @@ def scan_repo(repo_path: str, scan_built_html: bool = True, max_html_files: int 
         "catchall_routes": catchall_routes[:20],
         "built_html_audited": len(html_reports),
         "built_html_total_found": len(built_html_candidates),
+        "link_graph": {
+            "routes_indexed": len(route_rel),
+            "zero_body_inlink_count": len(low_body_inlink_pages),
+            "zero_body_inlink_sample": low_body_inlink_pages[:20],
+        },
         "built_html_reports": html_reports,
         "issues": issues,
         "summary": {
