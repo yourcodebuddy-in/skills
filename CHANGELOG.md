@@ -2,6 +2,12 @@
 
 Each skill has its own version, set in its `SKILL.md`. Newest first, per skill.
 
+## frontend-receipts 1.0.1
+
+- **Real-component preview rule for brownfield apps (`SKILL.md`, `references/verification-and-ledger.md`):** Explicitly prohibits hand-coded approximate standalone HTML/CSS mockups when previewing UI or building a Review Studio in a brownfield repo. Directs agents to render pre-build previews through the repo's actual app shell, CSS pipeline, and UI primitives backed by mocked/fixture state (keeping standalone HTML prototypes for greenfield explorations with no app shell yet).
+
+**Measured:** not re-run by a model (prose guidance refinement on top of `1.0.0`, whose unseen Holdout-1 results remain below). `validate_indexes.py`, `17/17` tests (`test_frontend.py`), `8/8` sandboxed fixture proofs (`6` dev + `2` holdout), and `node scripts/check-skills.mjs` all pass.
+
 ## frontend-receipts 1.0.0
 
 First release. Standalone, zero-dependency UI/UX & frontend engineering skill routing across `Task Modes × 5 Interface Surfaces` (`operate`, `persuade`, `read`, `dataviz`, `experience`) with 8 lazy-loaded craft references (visual craft, UX patterns + AI/streaming UI + Break-UI stress protocol, WCAG 2.2 + ARIA APG accessibility, data visualization, disciplined opt-in motion + 4 specialized motion workflows, frontend architecture/CSS/CWV/CLS-triage/security/i18n-RTL/`DESIGN.md`/`@media print`, testing & Figma handoff, verification & readiness ledger), 7 mathematically verified plain-text data indexes (`1,934` Google Fonts catalog entries, `76` curated open-source fonts w/ italic & fallback overrides, `48` varied-register dual light+dark OKLCH palettes verified against both WCAG 2.2 AA and APCA `0.0.98G-4g`, `28` structural layouts, `12` surface/motion grammars, `10` icon families + `140` concepts, and `17` CVD-safe data-viz rows), a stdlib-only Python 3 CLI (`scripts/frontend.py`: `inspect`, `query`, `icons`, `lint`, `verify`, `studio`, `diff`, `check`, `report`), a zero-dependency Node 20+ CDP headless Chromium verifier (`scripts/verify_browser.mjs` over `--remote-debugging-pipe` with real-`Tab` `:focus-visible`, read-only CDP `Fetch` guard, multi-state `--step`/`--block`/`--expect-visible`/`--states`, overlay overflow, sibling height parity, stacked dual borders, Check-0 blank-render, landscape `844x390`, `--deep` 200% font-scale & `forced-colors`, and fail-closed `COULD_NOT_LOOK` exit code `2`), and a self-contained offline HTML Review Studio (`scripts/_studio.py`).
