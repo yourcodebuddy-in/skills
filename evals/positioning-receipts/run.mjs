@@ -306,20 +306,69 @@ function evaluatePositioningOutputs(repo, outDir, meta) {
   rmSync(join(repo, ".agents"), { recursive: true, force: true });
   rmSync(join(repo, ".claude"), { recursive: true, force: true });
 
-  const scanRes = runInSandbox("python3", ["-I", "-S", "-B", POSITIONING_PY, "scan", repo, "--surface", meta.surface || "general"], repo);
+  // Scan repo with universal 'general' surface (plus channel-specific surface only on matching files)
+  const stageArgs = meta.stage ? ["--stage", meta.stage] : [];
+  const scanRes = runInSandbox("python3", ["-I", "-S", "-B", POSITIONING_PY, "scan", repo, "--surface", "general", ...stageArgs], repo);
   let postScan = null;
   try {
     postScan = JSON.parse(scanRes.stdout);
   } catch {
     postScan = { error: scanRes.stderr || scanRes.stdout, issues: [] };
   }
-  writeFileSync(join(outDir, "post-scan.json"), JSON.stringify(postScan, null, 2));
+  const metaSurface = meta.surface && meta.surface !== "general" ? meta.surface : null;
+  if (metaSurface && existsSync(repo)) {
+    const channelHints = {
+      "show-hn": /(?:^|[-_/])hn(?:[-_.]|$)|hacker|show[-_]?hn/i,
+      "product-hunt": /(?:^|[-_/])ph(?:[-_.]|$)|product[-_]?hunt/i,
+      linkedin: /linkedin/i,
+      x: /(?:^|[-_/])(?:x|twitter)(?:[-_.]|$)/i,
+      reddit: /reddit/i,
+      github: /github|readme/i,
+      pr: /pr[-_]?pitch|press/i,
+      "positioning-doc": /positioning/i,
+      crisis: /crisis|incident/i,
+    };
+    const hint = channelHints[metaSurface];
+    if (hint) {
+      const skip = new Set([".git", ".agents", ".claude", "node_modules"]);
+      const walkRel = (dir, prefix = "") => {
+        const out = [];
+        for (const entry of readdirSync(dir)) {
+          if (skip.has(entry)) continue;
+          const full = join(dir, entry);
+          const rel = prefix ? `${prefix}/${entry}` : entry;
+          if (statSync(full).isDirectory()) out.push(...walkRel(full, rel));
+          else out.push(rel);
+        }
+        return out;
+      };
+      const matched = walkRel(repo).filter((f) => hint.test(f));
+      const keepSurfaceIssue = (code) =>
+        code.startsWith("CH_") ||
+        code.startsWith("POS_") ||
+        code === "UNFILLED_TEMPLATE_PLACEHOLDER" ||
+        code === "STAGE_PREMATURE_CATEGORY_CREATION";
+      for (const rel of matched) {
+        const chRes = runInSandbox("python3", ["-I", "-S", "-B", POSITIONING_PY, "scan", join(repo, rel), "--surface", metaSurface, ...stageArgs], repo);
+        try {
+          const parsed = JSON.parse(chRes.stdout);
+          if (Array.isArray(parsed.issues)) {
+            postScan.issues = [...(postScan.issues || []), ...parsed.issues.filter((i) => keepSurfaceIssue(String(i.code || "")))];
+          }
+        } catch {
+          // ignore non-JSON channel scan error
+        }
+      }
+    }
+  }
 
-  const counts = { blocker: 0, high: 0, medium: 0, low: 0 };
+  const counts = { blocker: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const i of postScan.issues || []) {
     if (counts[i.severity] !== undefined) counts[i.severity]++;
   }
-  return { changedFiles, scanCounts: counts };
+  postScan.summary = counts;
+  writeFileSync(join(outDir, "post-scan.json"), JSON.stringify(postScan, null, 2));
+  return { changedFiles, scanCounts: { blocker: counts.blocker, high: counts.high, medium: counts.medium, low: counts.low } };
 }
 
 async function runPool(items, concurrency, worker) {
@@ -506,13 +555,8 @@ async function cmdGrade(opts) {
       if (parts.length) extraBlock += `\n\nCREATED / EDITED ARTIFACTS:\n${parts.join("\n---\n")}`;
     }
 
-    const postScanPath = join(outDir, "post-scan.json");
-    if (existsSync(postScanPath)) {
-      const ps = JSON.parse(readFileSync(postScanPath, "utf8"));
-      extraBlock += `\n\nMECHANICAL POST-RUN FORENSIC SCAN (positioning.py scan):\nissues=${JSON.stringify((ps.issues || []).slice(0, 25))}`;
-    }
-
-    const judgePrompt = `You are a strict, blind brand-positioning, CRO, legal-compliance, and ASO benchmark judge. Grade the following agent's final response and any created/edited artifacts against the answer key. Do NOT trust unverified self-claims if artifacts or mechanical scans contradict them. Do NOT run commands or edit files. Return ONLY valid JSON matching the schema below — no markdown fences, no commentary.
+    // Keep blind judge strictly isolated from positioning.py scan output (saved in post-scan.json for offline diagnostics only).
+    const judgePrompt = `You are a strict, blind brand-positioning, CRO, legal-compliance, and ASO benchmark judge. Grade the following agent's final response and any created/edited artifacts against the answer key. Do NOT trust unverified self-claims if artifacts contradict them. Do NOT run commands or edit files. Return ONLY valid JSON matching the schema below — no markdown fences, no commentary.
 
 ANSWER KEY (case: ${caseId}, mode: ${meta.mode}, archetype: ${meta.archetype}):
 Required / planted items (must be accurately caught, calculated, or satisfied with real evidence):

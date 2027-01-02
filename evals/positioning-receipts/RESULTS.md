@@ -2,7 +2,7 @@
 
 ## Status
 
-**Version 1.0.0** — frozen skill SHA-256 `0f66c03af24e81b35ace3aada9ab5f308e985e85744751938ece0dfae24a2fce`.
+**Version 1.1.0** — post-holdout architectural redesign and deterministic engine overhaul (routing matrix, 5 cross-playbook contradiction fixes, non-SaaS archetype sub-playbooks, hardened `READY / NEEDS_WORK / BLOCKED / INCOMPLETE_COVERAGE` gate, typography/wrap/inline-HTML scanner normalization, CLI crash & pre-hop SSRF redirect fixes, strict math bounds, Unicode/CJK checks, `schema`/`stats icr`/`--archetype`, and blind-judge scan isolation in `run.mjs`). **Not yet re-run on a brand-new unseen model holdout** (`holdout-1` is spent; any future `1.1.0` model claim requires a fresh unseen `holdout-2` suite including generative/rewrite positioning briefs on non-bespoke inputs). Frozen `1.0.0` (SHA-256 `0f66c03af24e81b35ace3aada9ab5f308e985e85744751938ece0dfae24a2fce`) model numbers remain below.
 
 ## Unseen Holdout-1 Comparison (Frozen `1.0.0`, 4-Way Head-to-Head)
 
@@ -54,8 +54,8 @@ Run sandboxed on `agy` `gemini-helium-medium` (`no_skill` vs. `positioning_recei
 
 *(Note: during the initial dev pilot, `04-mobile-app-aso-marketplace` scored `2/3` because `proof.mjs` patched `app_review_notes` and `71` CPPs dynamically instead of storing them in `repo/apple-google-meta.json`; after embedding those values in the static dev fixture without changing a single byte of `skills/positioning-receipts/`, `04-mobile-app-aso-marketplace` was re-run cleanly for `3/3`.)*
 
-## Deterministic Verification
+## Deterministic Verification (`1.1.0`)
 
-- `node scripts/check-skills.mjs` — `PASS` (`OK: 6 skill(s)`, `311.8 KB` total skill folder vs. `500 KB` cap, `89` lines / `~2.9K` tokens in `SKILL.md`).
-- `python3 -I -S -B evals/positioning-receipts/test_positioning.py -v` — **`25/25` unit, golden-fixture, regression, and instruction-integrity tests pass**.
+- `node scripts/check-skills.mjs` — `PASS` (`OK: 8 skill(s)`, `382.4 KB` total skill folder vs. `500 KB` cap, `100` lines / `~3.7K` tokens in `SKILL.md`).
+- `python3 -I -S -B evals/positioning-receipts/test_positioning.py -v` — **`33/33` unit, golden-fixture, regression (including Calibration A/B self-compliance), and instruction-integrity tests pass**.
 - `node evals/positioning-receipts/run.mjs proofs --suite all` — **`8/8` sandboxed fixture proofs pass** (`6` dev + `2` holdout).
